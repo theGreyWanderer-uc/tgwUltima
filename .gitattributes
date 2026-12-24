@@ -1,0 +1,2 @@
+# Shell scripts and the Dockerfile must keep LF, whatever core.autocrlf says.
+.githooks/* text eol=lf

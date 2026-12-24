@@ -118,13 +118,14 @@ def test_an_exult_custom_games_static_path_says_which_part_it_is(world) -> None:
 
 
 def test_configured_paths_win_and_missing_ones_are_reported(world) -> None:
+    missing = world.base.parent / "no-such" / "gamedat"  # absolute on any system
     world.config["u7bg"]["mods"] = {
-        "islefaq": {"paths": {"gamedat": "C:/no/such/gamedat", "saves": "elsewhere"}},
+        "islefaq": {"paths": {"gamedat": missing.as_posix(), "saves": "elsewhere"}},
         "Extra": {"paths": {"archive": "mods/extra/initgame.dat"}},
     }
     mods = _by_key(world.config)
     islefaq = mods["islefaq"]
-    assert islefaq.gamedat == Path("C:/no/such/gamedat")
+    assert islefaq.gamedat == missing
     assert islefaq.saves == world.base / "elsewhere"
     assert islefaq.problems == {"gamedat": "NOT FOUND", "saves": "NOT FOUND"}
     assert islefaq.configured == {"gamedat", "saves"}

@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import typer
 
 import titan
@@ -17,9 +18,12 @@ SRC = Path(titan.__file__).parent
 
 
 def test_contract_matches_the_desktop_impact_log() -> None:
-    log = (SRC.parents[1] / "reference" / "desktop-impact-log.md").read_text(
-        encoding="utf-8"
-    )
+    path = SRC.parents[1] / "reference" / "desktop-impact-log.md"
+    if not path.is_file():
+        pytest.skip(
+            "reference/ is git-ignored, so only the maintainer's checkout has it"
+        )
+    log = path.read_text(encoding="utf-8")
     match = re.search(r"^Current contract: `CONTRACT = (\d+)`", log, re.MULTILINE)
     assert match, (
         "desktop-impact-log.md needs a 'Current contract: `CONTRACT = N`' line"

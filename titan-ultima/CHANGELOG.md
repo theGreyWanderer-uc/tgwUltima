@@ -294,6 +294,10 @@ work for the next release.
   slot 0. That default now means the base world unless the save is there. A
   missing `U8SAVE.000` set to a path outside the save folder is still an error.
 
+- **U7 maps on Linux with a lowercase `palettes.flx`:** `u7 map-render`,
+  `map-render-json` and `map-sample` stopped with "Palette not found" unless
+  the file was named `PALETTES.FLX` exactly. They now find it in any casing,
+  as they already did for the game's other files.
 - **Map commands wrote into the current folder or the game install:** with no
   `--output`, Ultima 7's `map-render`, `map-render-json` and `map-sample`,
   Ultima 8's `map-render` and `map-sample`, and Ultima 9's `map-render` and

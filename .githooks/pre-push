@@ -1,7 +1,17 @@
 #!/bin/sh
 #
-# Run the titan-ultima test suite before anything leaves this machine.
-# Takes about a minute with pytest-xdist. Skip once with: git push --no-verify
+# Run the titan-ultima test suite before anything leaves this machine:
+#   - on Windows, in the working folder;
+#   - on Linux (Docker), on a clean export of the commit being pushed, with CI's
+#     packages and its oldest and newest Python. This catches what only fails on
+#     GitHub: path style, filename case, and files that are git-ignored or were
+#     never committed.
+#
+# Run it without pushing (tests HEAD on Linux): sh .githooks/pre-push
+# Skip only the Linux part:                     TITAN_SKIP_LINUX=1 git push
+# Skip everything:                              git push --no-verify
+
+LINUX_PYTHONS="3.10 3.13" # test-titan's matrix in build-release.yml
 
 # Python with the test deps: the titanDev env, else whatever is on PATH.
 PY="/c/Users/winUser/.conda/envs/titanDev/python.exe"
@@ -9,13 +19,30 @@ if [ ! -x "$PY" ]; then
     PY="python"
 fi
 
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT/titan-ultima" || exit 1
+
+# --- What is being pushed (git lists it on stdin) ----------------------------
+
+COMMITS=""
+if [ -t 0 ]; then
+    COMMITS=$(git rev-parse HEAD)
+else
+    while read -r _ sha _ _; do
+        case "$sha" in *[!0]*) ;; *) continue ;; esac # all zeros: a deletion
+        commit=$(git rev-parse "$sha^{commit}") || exit 1
+        case " $COMMITS " in *" $commit "*) ;; *) COMMITS="$COMMITS $commit" ;; esac
+    done
+    if [ -z "$COMMITS" ]; then
+        echo "No commits to push; skipping tests."
+        exit 0
+    fi
+fi
+
 if ! "$PY" -c "import pytest, xdist" >/dev/null 2>&1; then
     echo "WARNING: pytest/pytest-xdist not found for $PY; skipping tests."
     exit 0
 fi
-
-ROOT=$(git rev-parse --show-toplevel)
-cd "$ROOT/titan-ultima" || exit 1
 
 # Same lint CI runs ("Lint Titan" in build-release.yml), over the whole package.
 echo "Running ruff (as CI does) before push..."
@@ -26,11 +53,80 @@ if ! "$PY" -m ruff check . || ! "$PY" -m ruff format --check .; then
     exit 1
 fi
 
-echo "Running titan-ultima tests before push..."
+# --- Linux tests, in the background ------------------------------------------
 
-if ! "$PY" -m pytest -q -p no:cacheprovider; then
+DOCKER=$(command -v docker) ||
+    DOCKER="/c/Program Files/Docker/Docker/resources/bin/docker.exe"
+LOGS=$(mktemp -d)
+STARTED_DOCKER=""
+
+cleanup() {
+    trap - EXIT INT TERM
+    for name in $("$DOCKER" ps -q --filter "name=titan-prepush-$$-" 2>/dev/null); do
+        "$DOCKER" kill "$name" >/dev/null 2>&1
+    done
+    # Leave Docker as it was found, unless something else is using it by now.
+    if [ -n "$STARTED_DOCKER" ] && [ -z "$("$DOCKER" ps -q 2>/dev/null)" ]; then
+        "$DOCKER" desktop stop >/dev/null 2>&1
+    fi
+    rm -rf "$LOGS"
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT TERM
+
+linux_tests() { # python-version
+    image="titan-tests:py$1"
+    "$DOCKER" build -q --build-arg "PYTHON=$1" -t "$image" \
+        -f "$ROOT/.githooks/linux-tests.Dockerfile" constraints || return 1
+    for commit in $COMMITS; do
+        echo "Commit $commit"
+        git -C "$ROOT" archive "$commit" titan-ultima |
+            "$DOCKER" run -i --rm --name "titan-prepush-$$-py$1" "$image" || return 1
+    done
+}
+
+if [ -n "$TITAN_SKIP_LINUX" ]; then
+    echo "WARNING: skipping the Linux tests (TITAN_SKIP_LINUX is set); CI still runs them."
+    LINUX_PYTHONS=""
+elif ! "$DOCKER" version >/dev/null 2>&1; then
+    echo "Starting Docker for the Linux tests..."
+    if ! "$DOCKER" desktop start >/dev/null 2>&1 || ! "$DOCKER" version >/dev/null 2>&1; then
+        echo
+        echo "PUSH BLOCKED: Docker is not available, so the Linux tests cannot run."
+        echo "Start Docker Desktop, or push without them: TITAN_SKIP_LINUX=1 git push"
+        echo
+        exit 1
+    fi
+    STARTED_DOCKER=1
+fi
+
+for version in $LINUX_PYTHONS; do
+    echo "Running titan-ultima tests on Linux (Python $version) in the background..."
+    { linux_tests "$version" >"$LOGS/$version.log" 2>&1 && : >"$LOGS/$version.ok"; } &
+done
+
+# --- Windows tests, then the verdict -----------------------------------------
+
+echo "Running titan-ultima tests on this machine..."
+FAILED=""
+"$PY" -m pytest -q -p no:cacheprovider </dev/null || FAILED="this machine"
+
+[ -n "$LINUX_PYTHONS" ] && echo "Waiting for the Linux tests..."
+wait
+for version in $LINUX_PYTHONS; do
+    if [ -f "$LOGS/$version.ok" ]; then
+        echo "Linux, Python $version: $(tail -n 1 "$LOGS/$version.log")"
+    else
+        echo
+        echo "=== Linux, Python $version: FAILED ==="
+        tail -n 60 "$LOGS/$version.log"
+        FAILED="${FAILED:+$FAILED, }Linux Python $version"
+    fi
+done
+
+if [ -n "$FAILED" ]; then
     echo
-    echo "PUSH BLOCKED: tests failed (see above)."
+    echo "PUSH BLOCKED: tests failed on: $FAILED (see above)."
     echo
     exit 1
 fi
