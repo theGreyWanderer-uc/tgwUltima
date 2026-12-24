@@ -9,6 +9,7 @@ __all__ = [
     "U8_WORKING_DIRS",
     "U8_WORKING_DIR_ARCHIVES",
     "U8_WORKING_DIR_EXTS",
+    "base_correction",
     "discover_installs",
     "discover_u8_installs",
     "expand_u8_paths",
@@ -620,6 +621,24 @@ def discover_installs(path: Path) -> list[Installation]:
             resources["savegame"] = save_dir
         found.append(Installation("u8", base, resources, settings={"language": lang}))
     return found
+
+
+def base_correction(install: Installation, config: dict) -> tuple[dict, list[str]]:
+    """Install protocol hook: the base goes with its language folder and with USECODE,
+    which setup records as an absolute path."""
+    from titan._setup_config import plain_base_correction
+
+    language = install.settings.get("language", "")
+    update, messages = plain_base_correction(install, config, language=language)
+    section = config.get("u8", {})
+    previous = section.get("game", {}).get("base")
+    usecode = section.get("paths", {}).get("usecode")
+    if update and previous and usecode:
+        old_language = section["game"].get("language", "")
+        if Path(usecode) == u8_detected_paths(previous, old_language)[1]:
+            new = u8_detected_paths(str(install.root), language)[1]
+            update["paths"] = {"usecode": new.as_posix()}
+    return update, messages
 
 
 def install_config(install: Installation) -> dict:

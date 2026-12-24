@@ -162,6 +162,7 @@ def test_uo_omitted_client_is_filled_with_the_install_folder(
 
 
 def test_unextracted_working_folder_is_kept_for_extraction(config, tmp_path) -> None:
+    (tmp_path / "FIXED.DAT").touch()
     config({"u8": {"game": {"base": str(tmp_path)}, "paths": {"shapes": "shapes/"}}})
     install = _meta.configured_install("u8")
     assert install.resources["shapes"] == tmp_path / "shapes"
@@ -222,9 +223,9 @@ def test_u9_rules_read_only_the_install_they_are_given(tmp_path) -> None:
 def test_u9_mistyped_path_is_a_setup_error(config, tmp_path) -> None:
     from titan.cli import app
 
-    config(
-        {"u9": {"game": {"base": str(tmp_path)}, "paths": {"typenames": "NOPE.FLX"}}}
-    )
+    paths = {"types": "TYPES.DAT", "typenames": "NOPE.FLX"}
+    (tmp_path / "TYPES.DAT").touch()
+    config({"u9": {"game": {"base": str(tmp_path)}, "paths": paths}})
     assert _meta.configured_install("u9").problems == {"typenames": "NOT FOUND"}
     result = CliRunner().invoke(app, ["u9", "typename-dump"])
     assert result.exit_code == 78

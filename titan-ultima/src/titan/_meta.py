@@ -36,8 +36,10 @@ __all__ = [
     "has_saves",
     "inspect_install",
     "install_candidates",
+    "configure_install",
     "configured_install",
     "install_config",
+    "refresh_installs",
     "store_installs",
     "MapInfo",
     "has_maps",
@@ -66,7 +68,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, TypeVar
 from titan.errors import InvalidDataError, TitanError
 
-CONTRACT = 17
+CONTRACT = 19
 """Version of the front-end contract: this module, ``titan._config``, ``titan._results``,
 ``titan.errors`` exit codes, ``titan._version``'s update check and the ``@meta`` tags.
 
@@ -97,8 +99,8 @@ class GameMeta:
     game_option: Optional[str] = None
     """Value for commands in a shared group that take ``--game`` (``bg``/``si``)."""
     install: Optional[str] = None
-    """Module with the install protocol (``install_candidates``,
-    ``discover_installs``, ``install_config``, optionally ``configured_install``);
+    """Module with the install protocol (``install_candidates``, ``discover_installs``,
+    ``install_config``, optionally ``configured_install`` and ``base_correction``);
     ``None`` when titan finds no installs for the game."""
     saves: Optional[str] = None
     """Module with ``list_saves`` and ``resolve_save``, when titan lists saves."""
@@ -670,7 +672,9 @@ class Installation:
     has that section (UW1, UW2 and UO name their own keys)."""
     problems: Mapping[str, str] = field(default_factory=dict)
     """Resource key -> what's wrong (``"NOT FOUND"``, ``"INVALID: ..."``) for
-    the files a valid install needs. Empty for a usable install."""
+    the files a valid install needs. Empty for a usable install. The key ``"root"``
+    says the game isn't there at all: :attr:`root` doesn't exist (``"NOT FOUND"``) or
+    holds none of its files."""
     settings: Mapping[str, str] = field(default_factory=dict)
     """Other facts ``[<section>.game]`` records, e.g. U8 ``language``."""
     configured: frozenset[str] = frozenset()
@@ -834,6 +838,33 @@ def install_config(install: Installation) -> dict:
     return {section: provider.install_config(install)}
 
 
+def configure_install(install: Installation, path: Path) -> Optional[Path]:
+    """Make *install* the one the ``titan.toml`` at *path* selects for its game.
+
+    What ``titan setup`` does for one game, without questions: *install* comes from
+    :func:`find_installs` or, for a folder someone chose, :func:`inspect_install`.
+    Everything else in the file stays (its comments don't); paths set inside the old
+    folder become the new install's. Returns the backup of the file as it was, or
+    ``None`` when there was no file yet.
+
+    Raises :class:`~titan.errors.InvalidDataError` for an install with
+    :attr:`Installation.problems`, and :class:`~titan.errors.ConfigFileError` for a
+    file titan can't read; neither changes anything.
+    """
+    from titan._setup_config import configure_install as configure
+
+    return configure(install, path)
+
+
+def refresh_installs() -> None:
+    """Read the stores' and launchers' records again on the next question about
+    installs, to notice a game installed or removed since. They are kept for half a
+    minute otherwise."""
+    from titan import _stores
+
+    _stores.refresh()
+
+
 def configured_install(
     game_id: str, config: Optional[dict] = None
 ) -> Optional[Installation]:
@@ -843,7 +874,8 @@ def configured_install(
     what :func:`inspect_install` finds there, with each ``[<section>.paths]``
     key on top (relative paths are under the base). A configured path that
     doesn't exist is left out of ``resources`` and reported in ``problems``
-    as ``"NOT FOUND"``; a ``working-dir`` that doesn't exist yet stays in
+    as ``"NOT FOUND"``, and a folder without the game (deleted, moved, or never the
+    game's) as ``problems["root"]``; a ``working-dir`` that doesn't exist yet stays in
     ``resources`` (commands extract into it) and is reported as
     ``"NOT EXTRACTED"``. ``settings`` are the other ``[<section>.game]`` keys
     (U8 ``language``) over what detection found. ``None`` when the config
@@ -855,14 +887,44 @@ def configured_install(
     game = get_game(game_id)
     if game is None or game.config_section is None:
         return None
+    install = _selected_install(game, _loaded_config(config))
+    if install is None or _game_is_there(install, game.config_section):
+        return install
+    status = "INVALID: none of the game's files" if install.root.is_dir() else NOT_FOUND
+    return replace(install, problems={"root": status, **install.problems})
+
+
+NOT_FOUND = "NOT FOUND"
+"""An :attr:`Installation.problems` value: there is no such file or folder."""
+
+
+def _game_is_there(install: Installation, section: str) -> bool:
+    """Whether titan has any of the game's own files, in the configured folder or
+    elsewhere (Exult's copy, absolute paths). Saves and extracted data don't count."""
+    if install.root == Path():  # no folder configured: every path is the user's own
+        return True
+    for key, path in install.resources.items():
+        kind = path_kind(section, key)
+        if kind in ("install-file", "install-dir") or (
+            kind is None and path.is_relative_to(install.root)
+        ):
+            if path.exists():
+                return True
+    return False
+
+
+def _selected_install(game: GameMeta, config: dict) -> Optional[Installation]:
+    """:func:`configured_install` before checking that the game is there."""
+    game_id = game.id
+    section_name = game.config_section or game_id
     if game_id in _INSTALL_PROVIDERS:
         provider, extra = _install_provider(game_id)
         hook = getattr(provider, "configured_install", None)
         if hook is not None:
-            return hook(_loaded_config(config), *extra)
+            return hook(config, *extra)
     from titan._config import resolve_config_path
 
-    section = _loaded_config(config).get(game.config_section, {})
+    section = config.get(section_name, {})
     base = section.get("game", {}).get("base")
     if not base:
         return None
@@ -878,7 +940,7 @@ def configured_install(
         path = resolve_config_path(value, root)
         if path is not None and path.exists():
             resources[key] = path
-        elif path is not None and path_kind(game.config_section, key) == "working-dir":
+        elif path is not None and path_kind(section_name, key) == "working-dir":
             resources[key] = path
             problems[key] = "NOT EXTRACTED"
         else:

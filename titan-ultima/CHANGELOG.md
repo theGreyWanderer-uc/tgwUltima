@@ -51,6 +51,9 @@ work for the next release.
   `--region` stays full size), and file names say the size (`_25pct`). U9's
   `map-render` and `map-atlas` presets now default to `25` too. Pass
   `--resolution full` for the old size.
+- **Set up one game from a front end:** `titan._meta.configure_install` saves one
+  install in a `titan.toml`, keeping everything else and a backup, without
+  running `titan setup`. `refresh_installs` looks for newly installed games.
 - **Config problems, found and fixed:** `titan config` now ends with what's
   wrong with titan's config: an older copy that titan reads instead of your
   main config (e.g. a `titan.toml` in the folder you run titan from),
@@ -283,6 +286,22 @@ work for the next release.
 
 ### Fixed
 
+- **A game that was moved or deleted:** `titan config` now says the game's
+  folder is gone, once, and names the folder where titan found the game, if it
+  did. It used to list every file in the old folder (39 for Ultima IX), or
+  nothing for Ultima Online. `titan setup` then offers the folder it found
+  instead of the old one, for every game, and moves mod and USECODE paths inside
+  the old folder along with it. Setup could not change Ultima VIII's folder at
+  all before.
+- **`titan setup` with named Ultima Online clients:** it now asks about the one in
+  use (`[uo.game] install`) and corrects that client's folder if it is gone. It
+  used to set `[uo.game] base`, which a named client overrides.
+- **`titan setup` without Ultima VIII:** it recorded the current folder as
+  Ultima VIII's when it found none. It now leaves the game out. If your config
+  has such an entry, `titan config` points it out.
+- **Mistakes in `titan.toml`:** an entry of the wrong kind, such as `u6 = 5` or
+  `search = "D:/Games"`, stopped some commands with a traceback and was ignored
+  by others. Every command now names the entry and says what it should be.
 - **U8 gumps and other archives exported under world-object names:**
   `u8 shape-batch` named every slot after the usecode class with the same
   number, whatever the archive, so `U8GUMPS.FLX` gave files such as

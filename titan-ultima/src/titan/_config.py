@@ -188,18 +188,71 @@ def load_config(config_path: Optional[str] = None) -> dict:
     return _config
 
 
+_TABLES = ("game", "paths", "mods", "installs")
+"""What a game's section holds as tables of their own (``[u7bg.mods.*]``)."""
+
+
+def _shape_problems(data: dict) -> list[str]:
+    """Entries in raw TOML *data* that aren't the kind titan reads there."""
+    from titan._meta import GAMES
+
+    problems = []
+
+    def check(entry: str, value: object, kinds: tuple[type, ...], wanted: str) -> bool:
+        if isinstance(value, kinds):
+            return True
+        problems.append(f"{entry} should be {wanted}, not {value!r}")
+        return False
+
+    def section(name: str) -> dict:
+        value = data.get(name, {})
+        return value if check(name, value, (dict,), f"a section ([{name}])") else {}
+
+    for game_section in dict.fromkeys(g.config_section for g in GAMES):
+        if game_section is None:
+            continue
+        table = section(game_section)
+        for name in _TABLES:
+            entry = f"{game_section}.{name}"
+            check(entry, table.get(name, {}), (dict,), f"a section ([{entry}])")
+        game = table.get("game")
+        for key in ("base", "language") if isinstance(game, dict) else ():
+            if key in game:
+                check(f"[{game_section}.game] {key}", game[key], (str,), "text")
+    exult = section("exult").get("paths", {})
+    if check("exult.paths", exult, (dict,), "a section ([exult.paths])"):
+        for key, value in exult.items():
+            check(f"[exult.paths] {key}", value, (str,), "text")
+    folders = section("search").get("folders", [])
+    check("[search] folders", folders, (str, list), "a folder or a list of folders")
+    return problems
+
+
+def _unreadable(message: str) -> Exception:
+    """The error for a titan.toml no command can use, not even config or setup."""
+    from titan.errors import ConfigFileError
+
+    error = ConfigFileError(message)
+    error.hint = "Correct that file, or rename it and run `titan setup` for a new one."
+    return error
+
+
 def read_config(path: Path) -> dict:
     """Parse the titan.toml at *path* as :func:`load_config` does (legacy layout
-    migrated, U8 paths expanded) without making it titan's loaded config."""
+    migrated, U8 paths expanded) without making it titan's loaded config.
+
+    A file that isn't TOML, or that has something else where titan reads a section
+    or a text (``u6 = 5``), is a :class:`~titan.errors.ConfigFileError` naming it.
+    """
     if _tomllib is None:
         return {}
     try:
         with open(path, "rb") as f:
             data = _tomllib.load(f)
     except _tomllib.TOMLDecodeError as error:
-        from titan.errors import ConfigFileError
-
-        raise ConfigFileError(f"{path} is not valid TOML: {error}") from error
+        raise _unreadable(f"{path} is not valid TOML: {error}") from error
+    if problems := _shape_problems(data):
+        raise _unreadable(f"{path}: {'; '.join(problems)}")
 
     # titan's original U8-only layout ([game]/[paths]) is read as [u8].
     migrate_legacy_u8(data)

@@ -98,6 +98,29 @@ def test_invalid_titan_toml_is_reported_not_raised(isolated: Path) -> None:
     result = CliRunner().invoke(cli.app, ["-c", str(bad), "config"])
     assert result.exit_code == 78, result.output
     assert "is not valid TOML" in result.output
+    assert "rename it and run `titan setup`" in result.output
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("u6 = 5", "u6 should be a section ([u6]), not 5"),
+        ("[uo]\ninstalls = 'x'", "uo.installs should be a section ([uo.installs])"),
+        ("[u6.game]\nbase = 5", "[u6.game] base should be text, not 5"),
+        ("[exult.paths]\nbg_flx = 1", "[exult.paths] bg_flx should be text, not 1"),
+        ("search = 'D:/Games'", "search should be a section ([search])"),
+        ("[search]\nfolders = 5", "[search] folders should be a folder or a list"),
+    ],
+)
+def test_entries_of_the_wrong_kind_are_reported(
+    isolated: Path, text: str, message: str
+) -> None:
+    bad = isolated / "bad.toml"
+    bad.write_text(text, encoding="utf-8")
+    result = CliRunner().invoke(cli.app, ["-c", str(bad), "u6", "actor-list"])
+    assert result.exit_code == 78, result.output
+    assert message in result.output and str(bad) in result.output
+    assert "Traceback" not in result.output
 
 
 def test_main_exits_70_for_a_bug(monkeypatch: pytest.MonkeyPatch, capsys) -> None:

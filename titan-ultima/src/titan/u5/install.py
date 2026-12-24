@@ -18,6 +18,7 @@ from __future__ import annotations
 
 __all__ = [
     "U5LAZ_PATH_KINDS",
+    "base_correction",
     "configured_install",
     "discover_installs",
     "find_lazarus",
@@ -174,6 +175,14 @@ def discover_installs(path: Path) -> list[Installation]:
     except OSError:
         return []
     return [_inspect(game, lazarus) for game, lazarus in pairs if lazarus]
+
+
+def base_correction(install: Installation, config: dict) -> tuple[dict, list[str]]:
+    """Install protocol hook: the Lazarus folder goes with the new base."""
+    from titan._setup_config import plain_base_correction
+
+    update, messages = plain_base_correction(install, config)
+    return (install_config(install) if update else {}), messages
 
 
 def install_config(install: Installation) -> dict:

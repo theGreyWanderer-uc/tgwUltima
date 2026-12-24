@@ -11,7 +11,11 @@ from types import SimpleNamespace
 import pytest
 
 from titan import _config, _meta, cli
+from titan._config_health import config_report
+from titan._setup_config import section_lines
+from titan.u5 import install as u5_install
 from titan.u7.flex import U7FlexArchive
+from titan.uo import installs as uo_installs
 
 try:
     import tomllib
@@ -163,8 +167,6 @@ def test_discover_inspect_and_config_round_trip(workspace: Path, game_id: str) -
     assert list(config) == [section]
     assert config[section]["game"]["base"] == root.absolute().as_posix()
     # The section is plain TOML data a front end can write.
-    from titan._setup_config import section_lines
-
     assert tomllib.loads("\n".join(section_lines(config))) == config
 
 
@@ -284,6 +286,308 @@ def test_install_functions_load_no_command_tree() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert result.stdout.strip() == ""
+
+
+def _configure(config: dict) -> Path:
+    path = Path.cwd() / "titan.toml"
+    path.write_text("\n".join(section_lines(config)), encoding="utf-8")
+    return path
+
+
+def _warnings(path: Path) -> list:
+    return [i for i in config_report(str(path)) if i.severity == "warning"]
+
+
+@pytest.mark.parametrize("game_id", sorted(BUILDERS))
+def test_a_configured_game_that_is_gone(workspace: Path, game_id: str) -> None:
+    """One problem says so, however many files the config lists, and only then."""
+    root = BUILDERS[game_id](workspace / "games" / FOLDERS.get(game_id, game_id))
+    config = _meta.install_config(_meta.inspect_install(game_id, root))
+    section = _meta.get_game(game_id).config_section
+    path = _configure(config)
+
+    assert "root" not in _meta.configured_install(game_id, config).problems
+    assert "folder not found" not in str(config_report(str(path)))
+    for folder, status, words in (
+        ("gone", "NOT FOUND", "doesn't exist"),
+        ("other", "INVALID: none of the game's files", "has none of the game's files"),
+    ):
+        root.rename(workspace / folder)
+        if folder == "other":
+            root.mkdir()
+        for settings in (config, {section: {"game": config[section]["game"]}}):
+            path = _configure(settings)
+            install = _meta.configured_install(game_id, _config.read_config(path))
+            assert install.root == root.absolute()
+            assert install.problems["root"] == status
+            (issue,) = _warnings(path)
+            assert issue.title == f"{section}: game folder not found"
+            assert issue.message.startswith(f"[{section}.game] base is {root}")
+            assert words in issue.message
+            assert issue.action == "setup" and "titan setup" in issue.fix
+            assert issue.game_id == game_id
+        if folder == "gone":
+            (workspace / folder).rename(root)
+
+
+def test_a_named_uo_client_that_is_gone(workspace: Path) -> None:
+    client = _uo(workspace / "client")
+    path = _configure(
+        {
+            "uo": {
+                "game": {"base": client.as_posix(), "install": "shard"},
+                "installs": {"shard": {"path": (workspace / "gone").as_posix()}},
+            }
+        }
+    )
+    (issue,) = config_report(str(path))
+    assert issue.message.startswith("[uo.installs.shard] path is ")
+    assert f"which offers {client}" in issue.fix
+
+
+def test_setup_keeps_or_corrects_the_uo_client_in_use(workspace, monkeypatch) -> None:
+    """With named clients, Enter keeps the one in use, not the first one listed, and a
+    client that is gone is corrected where it is named."""
+    first, second = _uo(workspace / "first"), _uo(workspace / "second")
+    monkeypatch.setattr(uo_installs, "uo_install_candidates", lambda: [])
+
+    def setup(shard: Path) -> dict:
+        path = _configure(
+            {
+                "uo": {
+                    "game": {"install": "Shard"},
+                    "installs": {
+                        "a": {"path": first.as_posix()},
+                        "shard": {"path": shard.as_posix()},
+                    },
+                }
+            }
+        )
+        _answer(monkeypatch)
+        assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+        return tomllib.loads(path.read_text(encoding="utf-8"))["uo"]["installs"]
+
+    assert setup(second)["shard"]["path"] == second.as_posix()
+    corrected = setup(workspace / "gone")
+    assert corrected["shard"]["path"] == corrected["a"]["path"] == first.as_posix()
+
+
+def test_a_uo_client_name_that_is_not_configured(workspace: Path) -> None:
+    path = _configure({"uo": {"game": {"install": "shard"}}})
+    (issue,) = config_report(str(path))
+    assert issue.title == "uo: settings don't work"
+    assert "'shard' is not a configured [uo.installs.*] entry" in issue.message
+
+
+def test_files_outside_a_gone_folder_are_still_reported(workspace: Path) -> None:
+    palette = workspace / "palettes" / "U6PAL"
+    paths = {"palette": palette.as_posix(), "map": "MAP"}
+    gone = {"base": (workspace / "gone").as_posix()}
+    path = _configure({"u6": {"game": gone, "paths": paths}})
+    assert [i.key.split(":")[2] for i in config_report(str(path))] == [
+        "root",  # first, whatever else is wrong
+        "palette",
+    ]
+    # One of the game's files elsewhere is still something to work with.
+    _files(palette.parent, [palette.name])
+    assert (
+        "root"
+        not in _meta.configured_install(
+            "u6", {"u6": {"game": gone, "paths": paths}}
+        ).problems
+    )
+    (issue,) = config_report(str(path))
+    assert "titan uses files it finds elsewhere" in issue.message
+
+
+STANDARD = {
+    "u5laz": "GOG Games/Dungeon Siege",
+    "u6": "GOG Games/Ultima 6",
+    "md": "GOG Games/Martian Dreams/MARTIAN",
+    "uw1": "GOG Games/Ultima Underworld 1+2/UW",
+    "uw2": "GOG Games/Ultima Underworld 1+2/UW2",
+    "u7bg": "GOG Games/Ultima VII - Complete/ultima7bg",
+    "u8": "GOG Games/Ultima 8",
+    "u9": "GOG Games/Ultima 9",
+    "uo": "GOG Games/Ultima Online Classic",
+}
+
+
+@pytest.mark.parametrize("left", [False, True], ids=["gone", "empty"])
+@pytest.mark.parametrize("game_id", sorted(STANDARD))
+def test_setup_finds_a_moved_game_again(
+    workspace, monkeypatch, game_id: str, left: bool
+) -> None:
+    """Enter for every question is enough: setup offers the folder it found, not the
+    old one, also when that is still there without the game."""
+    old = BUILDERS[game_id](workspace / "games" / FOLDERS.get(game_id, game_id))
+    config = _meta.install_config(_meta.inspect_install(game_id, old))
+    path = _configure(config)
+    new = workspace / "home" / STANDARD[game_id]
+    new.parent.mkdir(parents=True)
+    monkeypatch.setattr(uo_installs, "uo_install_candidates", lambda: [new])
+    monkeypatch.setattr(u5_install, "_guessed_games", lambda: [new])
+    old.rename(new)
+    if left:
+        old.mkdir()
+    (issue,) = _warnings(path)
+    _answer(monkeypatch)
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    saved = _config.read_config(path)
+    install = _meta.configured_install(game_id, saved)
+    assert install.root == new.absolute()
+    assert not [i for i in _warnings(path) if str(old) in i.message]
+    assert "folder not found" not in str(_warnings(path))
+    assert list(tomllib.loads(path.read_text(encoding="utf-8"))) == list(config)
+    assert f"which offers {new}" in issue.fix
+
+
+def test_setup_keeps_a_gone_folder_when_it_finds_nothing(workspace, monkeypatch):
+    gone = {"base": (workspace / "gone").as_posix()}
+    path = _configure({"u6": {"game": gone}, "u8": {"game": {**gone, "language": ""}}})
+    _answer(monkeypatch)
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    saved = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert saved["u6"]["game"] == gone
+    assert saved["u8"]["game"] == {**gone, "language": ""}
+
+
+def test_setup_moves_paths_inside_a_moved_folder(workspace, monkeypatch) -> None:
+    """A mod's archive follows the game; paths elsewhere, or not there, stay."""
+    old = _u7(workspace / "ultima7bg")
+    _files(old, ["mods/keyring/data/initgame.dat"])
+    config = _meta.install_config(_meta.inspect_install("u7bg", old))
+    kept = {"root": "D:/profile/keyring", "saves": (old / "nope").as_posix()}
+    archive = (old / "mods" / "keyring" / "data" / "initgame.dat").as_posix()
+    mods = {"keyring": {"paths": {**kept, "archive": archive}}}
+    path = _configure({"u7bg": {**config["u7bg"], "mods": mods}})
+    new = workspace / "home" / STANDARD["u7bg"]
+    new.parent.mkdir(parents=True)
+    old.rename(new)
+    _answer(monkeypatch)
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    saved = tomllib.loads(path.read_text(encoding="utf-8"))["u7bg"]
+    assert saved["game"]["base"] == new.absolute().as_posix()
+    assert saved["mods"]["keyring"]["paths"] == {
+        **kept,
+        "archive": (new / "mods/keyring/data/initgame.dat").absolute().as_posix(),
+    }
+
+
+def test_setup_changes_the_u8_folder(workspace, monkeypatch) -> None:
+    """Another language's install, with the old one still there."""
+    old = _u8(workspace / "old")
+    new = _u8(workspace / "new", lang="FRENCH")
+    path = _configure(_meta.install_config(_meta.inspect_install("u8", old)))
+    _answer(monkeypatch, {"\nGame base path": str(new)})
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    saved = tomllib.loads(path.read_text(encoding="utf-8"))["u8"]
+    assert saved["game"] == {"base": new.as_posix(), "language": "FRENCH"}
+    usecode = new / "FRENCH" / "USECODE" / "EUSECODE.FLX"
+    assert saved["paths"]["usecode"] == usecode.as_posix()
+
+
+def _selected(path: Path, game_id: str) -> Path:
+    """The folder a titan.toml selects, with every game file read from inside it."""
+    install = _meta.configured_install(game_id, _config.read_config(path))
+    section = _meta.get_game(game_id).config_section
+    for key, file in install.resources.items():
+        if _meta.path_kind(section, key) in ("install-file", "install-dir"):
+            assert file.is_relative_to(install.root), key
+    return install.root
+
+
+@pytest.mark.parametrize("game_id", sorted(BUILDERS))
+def test_configure_install_selects_one_install(workspace: Path, game_id: str) -> None:
+    """A new file, a file with other games, and another folder instead of the first,
+    which may still be there: its files aren't read any more."""
+    name = FOLDERS.get(game_id, game_id)
+    first = BUILDERS[game_id](workspace / "games" / name)
+    second = BUILDERS[game_id](workspace / "more games" / name)
+    section = _meta.get_game(game_id).config_section
+    path = workspace / "new" / "config.toml"
+
+    assert _meta.configure_install(_meta.inspect_install(game_id, first), path) is None
+    assert _selected(path, game_id) == first.absolute()
+
+    other = "u9" if game_id == "u6" else "u6"
+    mine = {other: {"game": {"base": "elsewhere"}}, "custom": {"value": 1}}
+    path.write_text(
+        path.read_text(encoding="utf-8") + "\n".join(section_lines(mine)),
+        encoding="utf-8",
+    )
+    before = path.read_bytes()
+    backup = _meta.configure_install(_meta.inspect_install(game_id, second), path)
+    assert backup is not None and backup.read_bytes() == before
+    assert _selected(path, game_id) == second.absolute()
+    saved = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert {key: saved[key] for key in mine} == mine
+    assert first.as_posix() not in str(saved[section])
+
+
+def test_configure_install_takes_the_games_files_from_the_new_folder(workspace):
+    """Absolute and custom paths into the old folder go; those outside it stay."""
+    old, new = _u7(workspace / "old/ultima7bg"), _u7(workspace / "new/ultima7bg")
+    palette = workspace / "my.pal"
+    palette.touch()
+    path = _configure(
+        {
+            "u7bg": {
+                "game": {"base": old.as_posix()},
+                "paths": {
+                    "static": (old / "STATIC").as_posix(),
+                    "shapes": "STATIC/MINE.VGA",
+                    "palette": palette.as_posix(),
+                },
+            }
+        }
+    )
+    (old / "STATIC" / "MINE.VGA").touch()
+    _meta.configure_install(_meta.inspect_install("u7bg", new), path)
+    paths = tomllib.loads(path.read_text(encoding="utf-8"))["u7bg"]["paths"]
+    assert (paths["static"], paths["shapes"]) == ("STATIC", "STATIC/SHAPES.VGA")
+    assert paths["palette"] == palette.as_posix()
+
+
+def test_configure_install_changes_the_uo_client_in_use(workspace: Path) -> None:
+    client = _uo(workspace / "client")
+    for installs in ({"Shard": {"path": "gone"}}, {}):
+        path = _configure({"uo": {"game": {"install": "shard"}, "installs": installs}})
+        _meta.configure_install(_meta.inspect_install("uo", client), path)
+        assert _selected(path, "uo") == client
+
+
+def test_configure_install_changes_nothing_when_it_cannot(workspace: Path) -> None:
+    from titan.errors import ConfigFileError, InvalidDataError
+
+    root = _uw1(workspace / "UW")
+    good = _meta.inspect_install("uw1", root)
+    (root / "DATA" / "PALS.DAT").unlink()
+    path = _configure({"custom": {"value": 1}})
+    before = path.read_bytes()
+    with pytest.raises(InvalidDataError, match="palette NOT FOUND"):
+        _meta.configure_install(_meta.inspect_install("uw1", root), path)
+    assert path.read_bytes() == before
+    path.write_text("u6 = 5", encoding="utf-8")
+    with pytest.raises(ConfigFileError):
+        _meta.configure_install(good, path)
+    assert path.read_text(encoding="utf-8") == "u6 = 5"
+    assert not list(path.parent.glob("*.bak*"))
+
+
+def test_refresh_installs_notices_a_game_installed_since(workspace, monkeypatch):
+    from titan import _stores
+
+    root = _u6(workspace / "library" / "Ultima 6")
+    records: list = []
+    monkeypatch.setattr(_stores, "steam_records", lambda: list(records))
+    _meta.refresh_installs()
+    assert _meta.known_installs("u6", {}) == []
+    records.append(
+        _meta.InstallSource("steam", "1", "Ultima VI", root, "steam-manifest")
+    )
+    _meta.refresh_installs()
+    assert [i.root for i, _ in _meta.known_installs("u6", {})] == [root.absolute()]
 
 
 def _answer(monkeypatch: pytest.MonkeyPatch, answers: dict[str, str] | None = None):

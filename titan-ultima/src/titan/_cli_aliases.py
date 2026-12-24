@@ -154,11 +154,6 @@ def alias_group(aliases: Mapping[str, str | Sequence[str]]) -> type[AliasGroup]:
     return type("AliasGroup", (AliasGroup,), {"option_aliases": table})
 
 
-_CONFIG_HINT = (
-    "`titan config` shows the settings titan is using; `titan setup` finds installs."
-)
-
-
 class RootGroup(AliasGroup):
     """titan's root group: reports titan's errors cleanly and writes run results.
 
@@ -192,7 +187,7 @@ class RootGroup(AliasGroup):
             status = exit_code(error)
             typer.echo(f"ERROR: {error}", err=True)
             if isinstance(error, ConfigError):
-                typer.echo(_CONFIG_HINT, err=True)
+                typer.echo(error.hint, err=True)
             raise typer.Exit(status) from error
         except typer.Exit as stop:
             status = stop.exit_code

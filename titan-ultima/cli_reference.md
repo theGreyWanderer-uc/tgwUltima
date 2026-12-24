@@ -132,12 +132,16 @@ and `u9 map-render`/`map-atlas` (whose presets are pixels per cell). The minimap
 samplers keep their `--scale`, and fixed-size views their `--size`.
 
 `titan config` ends with any problems in titan's config (a copy that shadows
-your main config, entries only an older setup wrote, paths that no longer
-resolve), each with its fix. `titan config --fix` applies the automatic ones:
+your main config, entries only an older setup wrote, a game folder that is gone,
+other paths that no longer resolve), each with its fix. `titan config --fix` applies the automatic ones:
 a shadowing copy is renamed to `.old`, an edited file is backed up to `.bak`
 first, and nothing is deleted. A `[u7bg]` base whose files are Serpent Isle's (or
 a `[u7si]` base with the Black Gate's) is replaced with the right install when
 titan finds one; otherwise the report says what to do.
+
+A `titan.toml` that isn't valid TOML, or has something else where titan reads a
+section or a text (`u6 = 5`), stops every command with exit status 78 and names
+the entries to correct.
 
 `titan setup` also extracts what U8's maps read (`U8SHAPES.FLX` into `shapes/`,
 `GLOB.FLX` into `globs/`) into titan's data folder when those are empty, so the
@@ -5528,7 +5532,7 @@ titan --config path/to/config.toml setup
 ```
 
 No arguments. Prompts, each auto-detected from common GOG, Steam, EA, Heroic
-and manual locations where possible, and all optional except U8:
+and manual locations where possible, and all optional:
 1. **Ultima 8 base path** and **language folder** (`ENGLISH`, `FRENCH`, `GERMAN`, or flat).
 2. **Ultima 7 Black Gate base** and **Serpent Isle base**.
 3. **Ultima IX base**, **Ultima VI base**, **Ultima Underworld base** and
@@ -5545,13 +5549,16 @@ The wizard writes one section per game found: `[u8.*]`, `[u7bg.*]`, `[u7si.*]`,
 
 Front ends can run the same detection without the prompts through
 `titan._meta`: `find_installs(game_id)`, `inspect_install(game_id, path)`,
-and `install_config(install)` for the section to write.
+and `configure_install(install, path)` to save one game's install in a `titan.toml`
+(`install_config(install)` returns the section alone).
 
 Rerunning setup retains existing values, including custom paths, mod settings,
-and sections for other games, and fills in missing entries. U7 base corrections
-and explicitly selected manual STATIC paths are shown for confirmation and
-applied when saving. Custom relative paths retain their original locations when
-a base changes. Legacy U8 configs
+and sections for other games, and fills in missing entries. If a configured
+folder no longer has the game (moved or deleted) and setup finds it elsewhere, it
+offers that folder instead. Base corrections and explicitly selected manual
+STATIC paths are shown for confirmation and applied when saving. Custom relative
+paths retain their original locations when a U7 base changes, and absolute paths
+inside a moved folder move with it. Legacy U8 configs
 are retained without introducing a new `[u8]` section. To change existing values,
 use `titan config --edit` (with the same global `--config` option when needed).
 Before updating an existing config, setup saves its original contents, including

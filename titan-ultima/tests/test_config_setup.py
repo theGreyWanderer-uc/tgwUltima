@@ -587,10 +587,20 @@ def test_setup_records_u8_save_folder_and_prunes_only_stale_default(
     assert ("nonfixed" in saved) is save_exists
 
 
+def test_setup_without_u8_writes_no_u8_section(
+    setup_workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """The current folder isn't recorded as an Ultima VIII that isn't there."""
+    _answer_setup(monkeypatch)
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    assert tomllib.loads((Path.cwd() / "titan.toml").read_text()) == {}
+    assert "U8 base:      (empty)" in capsys.readouterr().out
+
+
 def test_setup_fresh_u8_config_has_no_default_save(
     setup_workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _answer_setup(monkeypatch)
+    _answer_setup(monkeypatch, {"\nGame base path": str(setup_workspace / "Ultima 8")})
 
     assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
 
@@ -605,12 +615,13 @@ def test_setup_honors_global_config_and_creates_parent_directories(
     original = '[u9.game]\nbase="leave-this-file-alone"\n'
     cwd_path.write_text(original)
     target = setup_workspace / "new" / "nested" / "config.toml"
+    u6 = _u6_install(setup_workspace / "home" / "GOG Games" / "Ultima 6")
     _answer_setup(monkeypatch)
 
     result = CliRunner().invoke(cli.app, ["--config", str(target), "setup"])
 
     assert result.exit_code == 0, result.output
-    assert "u8" in tomllib.loads(target.read_text())
+    assert tomllib.loads(target.read_text())["u6"]["game"]["base"] == u6.as_posix()
     assert cwd_path.read_text() == original
 
 
@@ -620,6 +631,7 @@ def test_setup_updates_explicit_existing_config_only(
     target = setup_workspace / "config.toml"
     original = '[uw2.game]\nbase="custom-uw2"\n'
     target.write_text(original)
+    _u6_install(setup_workspace / "home" / "GOG Games" / "Ultima 6")
     _answer_setup(monkeypatch)
 
     result = CliRunner().invoke(cli.app, ["-c", str(target), "setup"])
@@ -627,7 +639,7 @@ def test_setup_updates_explicit_existing_config_only(
     assert result.exit_code == 0, result.output
     saved = tomllib.loads(target.read_text())
     assert saved["uw2"]["game"]["base"] == "custom-uw2"
-    assert "u8" in saved
+    assert "u6" in saved
     assert target.with_name("config.toml.bak").read_text() == original
     assert not (Path.cwd() / "titan.toml").exists()
 
@@ -1482,7 +1494,7 @@ def test_config_fix_repairs_swapped_folders_together(setup_workspace, chosen):
 
 @pytest.mark.parametrize(
     "case",
-    ["right", "unknown", "missing", "collection", "static", "exult", "malformed"],
+    ["right", "unknown", "missing", "collection", "static", "exult"],
 )
 def test_config_leaves_other_u7_folders_alone(setup_workspace, monkeypatch, case):
     """Only files that prove the base is the other game's count, and only when
@@ -1510,8 +1522,6 @@ def test_config_leaves_other_u7_folders_alone(setup_workspace, monkeypatch, case
         monkeypatch.setattr(
             u7_install, "exult_game_paths", lambda game: paths if game == "BG" else {}
         )
-    elif case == "malformed":
-        path.write_text('u7bg = "nothing"\n', encoding="utf-8")
     assert _stale(path) == []
 
 
