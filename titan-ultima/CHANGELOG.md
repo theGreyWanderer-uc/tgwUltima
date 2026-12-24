@@ -71,13 +71,15 @@ work for the next release.
 - **Front-end contract number:** `titan._meta.CONTRACT` versions what front ends
   such as titan-desktop use from titan, separately from the release number, so
   a front end can check one number instead of probing for features.
-- **`u7 map-render --mod`:** renders a mod's or Exult custom game's map from
-  its own folders, with its art fixes, without pointing `--map-root` at them
-  by hand.
+- **`u7 map-render --mod`:** renders a mod's or Exult custom game's map with
+  its art fixes, without pointing `--map-root` at its folders by hand. The
+  mod's map files replace the base game's one by one, as in Exult, so a mod
+  that changes a few areas shows the rest of the world as the game has it.
 - **Map lists, for front ends:** `titan._meta.list_maps()` lists the maps a
   flavor has and how to render each: Ultima 7's main world and Exult's
   extra maps (a mod's own maps included), Ultima 8's maps with items and
-  Ultima 9's regions.
+  Ultima 9's regions, by name ("Britannia", "Covetous Level 2") with the
+  region number; development and test maps are marked.
   Ultima 6 and Martian Dreams (the surface and each underground level),
   Ultima Underworld II (each level in `LEV.ARK`, by name) and Ultima Online
   (each facet the client ships, exported whole by `uo map-export`) are listed

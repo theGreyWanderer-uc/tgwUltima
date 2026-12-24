@@ -711,6 +711,8 @@ def test_the_map_list(install, monkeypatch: pytest.MonkeyPatch) -> None:
         ("region:doom1", "doom1: Doom"),
         ("region:ow-2", "ow-2"),
     ]
-    assert found[2].args == {"region": "doom1"}
+    # each map leaves out the option that would choose another one
+    assert found[0].args == {"layer": "overworld", "region": ""}
+    assert found[2].args == {"region": "doom1", "layer": ""}
     assert _meta.has_maps("u5laz")
     assert _meta.map_command("u5laz") == ("u5", "map-render")

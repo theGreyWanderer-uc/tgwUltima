@@ -66,7 +66,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, TypeVar
 from titan.errors import InvalidDataError, TitanError
 
-CONTRACT = 14
+CONTRACT = 17
 """Version of the front-end contract: this module, ``titan._config``, ``titan._results``,
 ``titan.errors`` exit codes, ``titan._version``'s update check and the ``@meta`` tags.
 
@@ -1105,13 +1105,15 @@ class MapInfo:
     key: str
     """Stable within the flavor: ``"0"``, ``"0x01"``, ``"region:12"``."""
     title: str
-    """What to call it (``"Main world"``, ``"Map 01"``, ``"Region 12"``)."""
+    """What to call it (``"Main world"``, ``"Map 01"``, ``"Britannia"``)."""
     args: Mapping[str, str] = field(default_factory=dict)
     """:func:`map_command` parameter name -> value that renders this map
     (``{"map_num": "1", "map_root": "..."}``, U9 ``{"terrain": "..."}``); give
-    them to the command's form, then its other inputs come from the flavor."""
+    them to the command's form, then its other inputs come from the flavor. ``""``
+    means leave that parameter out and don't offer it: it would choose another map
+    (U5's ``region`` while a whole ``layer`` is drawn)."""
     notes: tuple[str, ...] = ()
-    """Facts to show (e.g. where a mod's map comes from)."""
+    """Facts to show (e.g. where a mod's map comes from, or a U9 region's number)."""
 
 
 _MAP_PROVIDERS = {entry.id: entry.maps for entry in GAMES if entry.maps}

@@ -13,6 +13,23 @@ MAP_COMMAND = ("u9", "map-render")
 MAP_OPTIONS = ("resolution", "hillshade", "water", "objects")
 
 
+def _name(region_id: int) -> tuple[str, tuple[str, ...]]:
+    """A region's title and notes, from titan's catalogue of the shipped maps."""
+    from titan.u9.save_wording import describe_u9_browser_map
+
+    known = describe_u9_browser_map(region_id)
+    number = f"Region {region_id}"
+    title = str(known.get("player_name", known["name"])).strip()
+    notes = [number]  # what the files, commands and other titan output call it
+    if title == f"Map {region_id}":  # the catalogue has no name for it either
+        title, notes = number, []
+    if known["development"]:
+        notes.append("Development/test map")
+    elif known["category"] == "unresolved":
+        notes.append("Unclear if the game uses it")
+    return title, tuple(notes)
+
+
 def list_maps(flavor: Flavor, config: dict) -> list[MapInfo]:
     """Every region with a terrain file in the flavor's STATIC folder."""
     from titan.u9.map_atlas import U9MapAtlasError, discover_region_files
@@ -30,7 +47,6 @@ def list_maps(flavor: Flavor, config: dict) -> list[MapInfo]:
         args = {"terrain": str(region.terrain_path)}
         if region.fixed_path is not None:
             args["fixed"] = str(region.fixed_path)
-        maps.append(
-            MapInfo(f"region:{region.region_id}", f"Region {region.region_id}", args)
-        )
+        title, notes = _name(region.region_id)
+        maps.append(MapInfo(f"region:{region.region_id}", title, args, notes))
     return maps

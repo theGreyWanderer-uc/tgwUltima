@@ -13,7 +13,8 @@ _NOTES = {"underworld": ("Separate caves, placed side by side",)}
 
 
 def list_maps(flavor: Flavor, config: dict) -> list[MapInfo]:
-    """The overworld and the Underworld whole, then every region."""
+    """The overworld and the Underworld whole, then every region. Each map leaves out the
+    option that chooses the other kind (a region wins over a layer)."""
     from titan.u5.maps import LAYERS, LazarusMap
 
     install = configured_install("u5laz", flavor_config(flavor, config))
@@ -25,7 +26,12 @@ def list_maps(flavor: Flavor, config: dict) -> list[MapInfo]:
     except (OSError, TitanError):
         return []
     maps = [
-        MapInfo(layer, layer.capitalize(), {"layer": layer}, _NOTES.get(layer, ()))
+        MapInfo(
+            layer,
+            layer.capitalize(),
+            {"layer": layer, "region": ""},
+            _NOTES.get(layer, ()),
+        )
         for layer in LAYERS
         if any(region.layer == layer for region in regions)
     ]
@@ -33,7 +39,7 @@ def list_maps(flavor: Flavor, config: dict) -> list[MapInfo]:
         MapInfo(
             f"region:{region.name}",
             f"{region.name}: {region.title}" if region.title else region.name,
-            {"region": region.name},
+            {"region": region.name, "layer": ""},
         )
         for region in regions
     ]

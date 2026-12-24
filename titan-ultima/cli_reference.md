@@ -3098,7 +3098,7 @@ titan u7 map-render [static] [--game bg|si]
 |----------|-------------|
 | `static` | Optional path to a base `STATIC/` or Exult mod `patch/` containing `SHAPES.VGA`, `TFA.DAT`, and related rendering assets. It also supplies map data unless `--map-root` is used. If omitted, resolved from `titan.toml` (`[u7bg.paths]` / `[u7si.paths]`) |
 | `--game bg|si` | Select which config section supplies defaults and the base graphics for sparse mod patches (`bg` = `[u7bg.*]`, `si` = `[u7si.*]`) |
-| `--mod NAME` | Render a mod's or Exult game's map (`titan u7 mods` lists them): its own map folder, patch before STATIC as Exult reads it, unless `--map-root` is given; its patch folder's art overrides; an Exult game's own STATIC. A mod without maps renders the base world with its art |
+| `--mod NAME` | Render a mod's or Exult game's map (`titan u7 mods` lists them). Its patch folder's map files and art replace those in STATIC one by one, as Exult reads them; anything it doesn't bring comes from STATIC: its own if it has one, else the base game's. With `--map-root`, all map files come from that folder instead |
 | `--map-root DIR` | Optional separate map-data root containing shared `U7CHUNKS` and root `U7MAP`/`U7IFIX*` or secondary `mapNN/` data. Rendering assets still come from `static`. When omitted, map data continues to come from `static` |
 | `--superchunk N`, `--sc N` | Superchunk number 0–143 (hex ok, e.g. `0x55`). Renders a 16×16 chunk region |
 | `--cx0`, `--cy0`, `--cx1`, `--cy1` | Chunk-level bounding box (0–191). Alternative to `--superchunk` |

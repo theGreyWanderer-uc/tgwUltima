@@ -1094,8 +1094,8 @@ def map_render_cmd(
         Optional[str],
         typer.Option(
             "--mod",
-            help="Render this mod's or Exult game's map: its own map folder (patch first) "
-            "and art overrides; see `titan u7 mods`",
+            help="Render this mod's or Exult game's map: its map files and art over the "
+            "base game's; see `titan u7 mods`",
             autocompletion=_common.complete_mod,
         ),
     ] = None,
@@ -1107,7 +1107,6 @@ def map_render_cmd(
     patch_dir: str | None = None
     if mod:
         from titan._config import get_config
-        from titan.u7.map_list import mod_map_root
         from titan.u7.mods import configured_u7_mods, find_u7_mod
 
         game_id = "u7si" if game == "si" else "u7bg"
@@ -1115,10 +1114,9 @@ def map_render_cmd(
         if found is None:
             print(_common.mod_gamedat_error(game, mod), file=sys.stderr)
             raise SystemExit(1)
-        if map_root is None:
-            root = mod_map_root(found, map_num)
-            map_root = str(root) if root is not None else None
-        if static is None and found.kind == "exult-game" and found.static is not None:
+        # A patch holds only the files it changes. The renderer lays it over STATIC file
+        # by file, as Exult does; a map_root would cut it off from STATIC's files.
+        if static is None and found.static is not None:
             static = str(found.static)
         if found.patch is not None:
             patch_dir = str(found.patch)
