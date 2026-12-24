@@ -222,3 +222,20 @@ def test_depth_sort_swaps_asymmetric_xy_footpads_for_flipped_items(tmp_path):
 
     assert ordered(0) == [11, 10]
     assert ordered(32) == [10, 11]
+
+
+@pytest.mark.parametrize("command", ["map-render", "map-sample"])
+def test_an_omitted_output_goes_to_titans_exports(
+    tmp_path, assets, monkeypatch, command
+):
+    fixed, _, shapes, globs, palette, _ = assets
+    here, data = tmp_path / "here", tmp_path / "data"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    monkeypatch.setenv("TITAN_DATA", str(data))
+    paths = dict(fixed=fixed, shapes=shapes, globs=globs, palette=palette)
+    args = [part for key, path in paths.items() for part in (f"--{key}", str(path))]
+    result = CliRunner().invoke(u8_app, [command, "--map", "3", *args])
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert list(here.iterdir()) == []
+    assert len(list((data / "u8" / "exports" / command).glob("*.png"))) == 1

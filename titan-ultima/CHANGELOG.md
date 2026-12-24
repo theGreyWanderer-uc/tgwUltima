@@ -10,6 +10,33 @@ work for the next release.
 
 ### Added
 
+- `u5 font-inspect` reports Siege font metrics and ink coverage. `u5 font-compare`
+  checks a scaled atlas against stock and previews point and linear sampling.
+
+- **Ultima V: Lazarus:** `titan setup` now finds the Dungeon Siege remake of
+  Ultima V. It looks up the first Dungeon Siege in Steam and the other
+  launchers, then finds Lazarus in `u5ll\Lazarus` or `Lazarus` inside the game
+  folder, or in `C:\Lazarus` (any drive). You can also give it either folder.
+  It writes `[u5laz.game] base` and `[u5laz.paths] lazarus`. Dungeon Siege
+  without Lazarus isn't listed.
+- **`u5 lazarus-check`:** checks every file Lazarus needs, its own and the
+  base game's, against Lazarus 1.20 and Dungeon Siege build 1486, as text or
+  JSON. A missing or damaged file fails the check; a file from another build is
+  only reported as unrecognized.
+- **Dungeon Siege font remaster** — `u5 font-remaster` redraws marked font
+  textures at a whole-number `--scale` (2× by default). Draft editable PNGs
+  from an outline font and rebuild the RAW after editing. Titan can read
+  `--fonts-gas` or infer the layout, including digit-only fonts. It pads
+  truncated final rows and converts antialiased fallback ink to binary masks.
+- **Lazarus maps:** `u5 map-render` draws the Lazarus overworld, its Underworld
+  or any region (or several: `--region uw-4,uw-5`) from the game's own 3D
+  terrain and models, from above or
+  (`--view south`) at an angle. Trees, crops, furniture, signs, ships and items
+  on the ground are drawn (`--no-objects` for bare terrain); people and monsters
+  aren't. `u5 map-export-glb` writes the same as a textured 3D scene for
+  Blender, and `u5 region-list` lists the 94 regions. New library package
+  `titan.dungeon_siege` reads Dungeon Siege tanks, GAS, SNO, ASP and RAW files
+  and object templates.
 - **Saves started before the Forgotten World patch:** `save-check` and the
   save browser now say when a save misses part of the 1.19G/1.19H fan patch.
   `FWP01` (INFO): the installed maps have the companion fix but the save's own
@@ -137,6 +164,17 @@ work for the next release.
 
 ### Changed
 
+- **U9 3D map renders draw leaves and sails solid:** `u9 map-render-3d` used to
+  draw trees, fences, banners and sails as if they were glass, in no particular
+  order, so sails looked see-through and far branches could show in front of
+  near ones. Water and glass are still see-through. `u9 map-export-glb` also
+  stops hidden texture colours from tinting the edges of leaves; export a scene
+  again to get that part.
+- **No purple outlines on U9 maps:** U9's artists marked see-through areas in
+  magenta, and some textures kept pixels a shade off it as a purple outline
+  (snow on pines, sails, window panes). `u9 map-export-glb` and the object layer
+  of `u9 map-render` now treat those pixels as see-through. Texture exports still
+  give the game's exact pixels.
 - **`titan setup` prepares U8's maps:** it extracts U8SHAPES.FLX and GLOB.FLX
   into titan's `u8/shapes` and `u8/globs` working folders when they're empty,
   so map commands (and front ends) find them ready.
@@ -253,7 +291,8 @@ work for the next release.
 - **U8 maps with an old setup's default save:** early `titan setup` releases
   wrote `[u8.paths] nonfixed = "U8SAVE.000"` whether or not that save
   existed, so map commands failed with "No such file" on installs without
-  slot 0. That default now means the base world unless the save is there.
+  slot 0. That default now means the base world unless the save is there. A
+  missing `U8SAVE.000` set to a path outside the save folder is still an error.
 
 - **Map commands wrote into the current folder or the game install:** with no
   `--output`, Ultima 7's `map-render`, `map-render-json` and `map-sample`,
@@ -265,7 +304,8 @@ work for the next release.
   (an `exult.cfg` game such as one made in Exult Studio) now appears only
   under the part its own data comes from, Serpent Isle when it has Serpent
   Isle's paperdolls or speech, the Black Gate when it has the Black Gate's
-  endgame or speech, and under both only when its data says neither.
+  endgame or speech, and under both only when its data says neither. The data
+  is read from the game's `static_path` when `exult.cfg` sets one.
 - **Ultima 7 installs found as the wrong game:** setup and install detection
   could list a Serpent Isle folder as a Black Gate install (or the reverse)
   when the folder's name didn't say which game it was, such as
@@ -273,7 +313,11 @@ work for the next release.
   ships (`SISPEECH.SPC` and `PAPERDOL.VGA` for Serpent Isle; `ENDGAME.DAT`
   and `U7SPEECH.SPC` for the Black Gate), then by Exult's settings and the
   folder name. A folder you choose yourself still counts as the game you
-  asked for when nothing says otherwise.
+  asked for unless its files are the other game's: setup then says so and
+  doesn't use it. If an older setup recorded the wrong game's folder,
+  `titan config` now says so, and `titan config --fix` (or running
+  `titan setup` again) replaces it, and its game files and GAMEDAT, with the
+  right install when titan finds one.
 - **`u7 monster-report --game si`:** the world-object part of the report
   (`monster_world_objects.csv`) was read with Black Gate's shape metadata;
   it now uses Serpent Isle's.

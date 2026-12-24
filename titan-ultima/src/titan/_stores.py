@@ -56,6 +56,15 @@ class CatalogueEntry:
 
 
 CATALOGUE: dict[str, CatalogueEntry] = {
+    # Lazarus is a mod, so stores record the Dungeon Siege it plays on (the first one
+    # only). A bare "Lazarus" isn't enough: that's also a Pascal IDE.
+    "u5laz": CatalogueEntry(
+        (
+            r"\bdungeon siege\b(?! ?(2|3|ii|iii)\b)",
+            r"\bultima ?(v|5)\b.*\blazarus\b",
+        ),
+        frozenset({("steam", "39190")}),
+    ),
     "u6": CatalogueEntry((r"\bultima ?(vi|6)\b", r"false prophet")),
     "md": CatalogueEntry((r"martian dreams",)),
     "uw1": CatalogueEntry(

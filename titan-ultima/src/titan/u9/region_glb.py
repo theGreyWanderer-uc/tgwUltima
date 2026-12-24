@@ -44,6 +44,7 @@ from titan.u9.object_placement import (
 from titan.u9.region_scene import TERRAIN_POINT_WORLD_XY, U9RegionScene
 from titan.u9.transform import mat4_trs
 from titan.u9.types_dat import U9TypesDat
+from titan._cutout import fill_hidden_colour
 from titan.u9.model import material_alpha
 from titan.errors import TitanError
 
@@ -290,7 +291,9 @@ def _pbr_material(
     if alpha_mode == "MASK":
         kwargs["alphaCutoff"] = 0.1
     if image is not None:
-        kwargs["baseColorTexture"] = image.convert("RGBA")
+        kwargs["baseColorTexture"] = (
+            fill_hidden_colour(image) if alpha_mode == "MASK" else image.convert("RGBA")
+        )
     if additive:
         # Core glTF has no additive blend mode; emissive colour preserves the
         # intent without claiming exact U9 renderer compositing.

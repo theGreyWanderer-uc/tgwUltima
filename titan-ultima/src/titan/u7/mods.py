@@ -169,9 +169,9 @@ def _exult_games(
 ) -> list[dict]:
     """Exult's custom games (``exult.cfg`` ``<disk><game>`` entries other than
     the two retail ones). With *game* (``"BG"``/``"SI"``), only those built on
-    it: a custom game's own STATIC data says which (Serpent Isle's paperdolls
-    and speech vs the Black Gate's endgame and speech); one whose data says
-    neither is kept for both."""
+    it: a custom game's own STATIC data (its ``static_path``, else the folder in
+    its ``path``) says which (Serpent Isle's paperdolls and speech vs the Black
+    Gate's endgame and speech); one whose data says neither is kept for both."""
     from titan.u7.install import content_game
 
     games = []
@@ -184,12 +184,12 @@ def _exult_games(
         root = Path(base_path).expanduser()
         if not root.is_dir():
             continue
-        built_on = content_game(root)
-        if game and built_on and built_on != game.upper():
-            continue
         static = resolve_config_path(entry.findtext("static_path") or "static", root)
         patch = resolve_config_path(entry.findtext("patch") or "patch", root)
         if static is None or patch is None:
+            continue
+        built_on = content_game(root, static)
+        if game and built_on and built_on != game.upper():
             continue
         saves = _game_save_root(entry, entry.tag, cfg_path, root)
         games.append(

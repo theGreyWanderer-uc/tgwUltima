@@ -66,7 +66,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, TypeVar
 from titan.errors import InvalidDataError, TitanError
 
-CONTRACT = 8
+CONTRACT = 14
 """Version of the front-end contract: this module, ``titan._config``, ``titan._results``,
 ``titan.errors`` exit codes, ``titan._version``'s update check and the ``@meta`` tags.
 
@@ -120,6 +120,12 @@ class GameMeta:
 
 GAMES: tuple[GameMeta, ...] = (
     GameMeta("u3nes", "u3", "u3", "nes", None),
+    # Ultima V: Lazarus, the Dungeon Siege remake; family "u5" so it shares Ultima V's card.
+    GameMeta(
+        "u5laz", "u5laz", "u5", "windows", "u5laz",
+        install="titan.u5.install", path_kinds="U5LAZ_PATH_KINDS", family="u5",
+        maps="titan.u5.map_list",
+    ),
     GameMeta(
         "u6", "u6", "u6", "dos", "u6",
         install="titan.u6.install", saves="titan.u6.saves", path_kinds="U6_PATH_KINDS",

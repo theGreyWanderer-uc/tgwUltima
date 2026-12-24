@@ -103,10 +103,11 @@ _BG_MARKERS = ("ENDGAME.DAT", "ENDSHAPE.FLX", "U7SPEECH.SPC")
 Isle's speech, paperdolls and OFX). Add-ons (Forge of Virtue, Silver Seed) keep them."""
 
 
-def content_game(root: Path) -> str | None:
+def content_game(root: Path, static: Path | None = None) -> str | None:
     """``"BG"`` or ``"SI"`` from the STATIC files only that game ships; ``None``
-    when neither (or both) kind is there."""
-    static = existing_path(root / "STATIC")
+    when neither (or both) kind is there. *static* is the game's STATIC folder
+    when it isn't *root*'s own (Exult's ``static_path``)."""
+    static = existing_path(root / "STATIC" if static is None else static)
     si = any(existing_path(static / name).is_file() for name in _SI_MARKERS)
     bg = any(existing_path(static / name).is_file() for name in _BG_MARKERS)
     if si == bg:
@@ -131,10 +132,20 @@ def name_game(root: Path) -> str | None:
     return None
 
 
-def detect_game(root: Path, hint: str | None = None) -> str | None:
-    """Which U7 game *root* holds: its files first, then *hint* (Exult's settings
-    for that folder), then its folder names; ``None`` when nothing says."""
-    return content_game(root) or hint or name_game(root)
+def detect_game(
+    root: Path, hint: str | None = None, static: Path | None = None
+) -> str | None:
+    """Which U7 game *root* holds: its files first (in *static* when given), then
+    *hint* (Exult's settings for that folder), then its folder names; ``None``
+    when nothing says."""
+    return content_game(root, static) or hint or name_game(root)
+
+
+def holds_other_game(root: Path, game: str, static: Path | None = None) -> bool:
+    """Whether *root*'s files are the other U7 game's, not *game*'s. A folder
+    name alone never counts: only the files are proof."""
+    found = content_game(root, static)
+    return found is not None and found != game
 
 
 def install_game(root: Path) -> str:
@@ -398,23 +409,44 @@ def u7_install_candidates(
     return candidates, exult_hints, exult_statics
 
 
+def _roots_for_game(
+    value: str, game: str, exult_statics: dict[Path, Path]
+) -> list[Path]:
+    """The game roots a user-chosen base holds (the base itself when none are
+    found), without those whose files are the other game's."""
+    candidate = Path(value).expanduser().absolute()
+    return [
+        root
+        for root in install_roots(candidate) or [candidate]
+        if not holds_other_game(root, game, exult_statics.get(root))
+    ]
+
+
 def select_u7_install(
     value: str,
     game: str,
     exult_hints: dict[Path, str],
     exult_statics: dict[Path, Path],
 ) -> U7Installation | None:
-    """Inspect the game root a user-chosen base holds, including nested roots."""
+    """Inspect the game root a user-chosen base holds, including nested roots.
+
+    ``None`` when no base is given, or when its files are the other game's.
+    """
     if not value:
         return None
-    candidate = Path(value).expanduser().absolute()
-    roots = install_roots(candidate)
+    roots = _roots_for_game(value, game, exult_statics)
+    if not roots:
+        return None
     matching = [
         root
         for root in roots
-        if (detect_game(root, exult_hints.get(root.absolute())) or "BG") == game
+        if (
+            detect_game(root, exult_hints.get(root.absolute()), exult_statics.get(root))
+            or "BG"
+        )
+        == game
     ]
-    root = next(iter(matching or roots), candidate)
+    root = next(iter(matching or roots))
     # Selecting a base explicitly chooses the game even with a custom name.
     return inspect_install(root, game, static=exult_statics.get(root))
 
@@ -438,7 +470,9 @@ def u7_base_correction(
 
     Returns the config update and the messages describing it. Custom relative
     paths are rewritten as absolute so they keep their meaning under the new
-    base; both are empty when the configured base is already right.
+    base; both are empty when the configured base is already right. When the
+    configured base holds the other game (older setups could record that), its
+    game files and GAMEDAT are replaced with *selected*'s instead.
     """
     previous = config.get(section_key, {}).get("game", {}).get("base")
     if not (
@@ -453,8 +487,26 @@ def u7_base_correction(
     update: dict = {"game": {"base": selected.root.as_posix()}}
     # Preserve the meaning of custom relative paths when changing base.
     previous_section = config[section_key]
+    old_root = Path(str(previous)).expanduser().resolve()
+    replacements: dict[str, str] = {}
+    if select_u7_install(str(previous), _GAME_LETTERS[section_key], {}, {}) is None:
+        replacements = {
+            **relative_install_paths(selected),
+            "gamedat": preferred_u7_gamedat(
+                selected.root.as_posix(), _VARIANTS[section_key], exult_profile_dir()
+            ),
+        }
     for key, value in previous_section.get("paths", {}).items():
         old_path = _config.resolve_config_path(value, previous)
+        if (
+            key in replacements
+            and old_path is not None
+            and old_path.resolve().is_relative_to(old_root)
+        ):
+            if str(value) != replacements[key]:
+                update.setdefault("paths", {})[key] = replacements[key]
+                messages.append(f"    Replace {key}: {value} -> {replacements[key]}")
+            continue
         if not value or Path(str(value)).expanduser().is_absolute():
             continue
         standard = str(value).replace("\\", "/").upper().rstrip("/") in {
@@ -478,6 +530,43 @@ def u7_base_correction(
             update.setdefault("mods", {})[mod_name] = {"paths": preserved}
             messages.append(f"    Preserve custom paths for mod: {mod_name}")
     return update, messages
+
+
+def records_other_game(section_key: str, config: dict) -> bool:
+    """Whether ``[<section_key>.game] base`` is an install of the other U7 game,
+    which setups up to titan 0.8.0 could record.
+
+    Only the files count (:func:`holds_other_game`). ``False`` when the game's
+    data is read from somewhere else: a ``static`` path outside the base, or
+    the folder Exult's ``static_path`` names for it.
+    """
+    section = config.get(section_key)
+    base = section.get("game", {}).get("base") if isinstance(section, dict) else None
+    if not base:
+        return False
+    game = _GAME_LETTERS[section_key]
+    if _roots_for_game(str(base), game, {}):
+        return False
+    static = _section_path(section, "static")
+    root = Path(str(base)).expanduser().resolve()
+    if static is not None and not static.resolve().is_relative_to(root):
+        return False
+    return not _roots_for_game(str(base), game, u7_install_candidates(config)[2])
+
+
+def replacement_install(section_key: str, config: dict) -> U7Installation | None:
+    """The install setup would pick for *section_key*'s game: the first valid one
+    in :func:`install_candidates` order, or ``None``."""
+    from titan._meta import find_installs
+
+    for install in find_installs(section_key, config):
+        if install.valid:
+            return inspect_install(
+                install.root,
+                _GAME_LETTERS[section_key],
+                static=install.resources["static"],
+            )
+    return None
 
 
 def exult_profile_dir() -> Path | None:
@@ -677,12 +766,11 @@ def discover_installs(path: Path, game_id: str) -> list[Installation]:
     roots = [root.absolute() for root in install_roots(candidate)]
     if candidate in statics and not roots:
         roots = [candidate]
-    matching = [root for root in roots if detect_game(root, hints.get(root)) == game]
-    if (
-        not matching
-        and candidate in roots
-        and detect_game(candidate, hints.get(candidate)) is None
-    ):
+    detected = {
+        root: detect_game(root, hints.get(root), statics.get(root)) for root in roots
+    }
+    matching = [root for root in roots if detected[root] == game]
+    if not matching and candidate in roots and detected[candidate] is None:
         matching = [candidate]
     return [
         as_installation(game_id, inspect_install(root, game, static=statics.get(root)))
