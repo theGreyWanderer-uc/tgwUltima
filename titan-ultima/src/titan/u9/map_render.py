@@ -25,6 +25,7 @@ from typing import Literal, Protocol
 import numpy as np
 from PIL import Image, ImageDraw
 
+from titan._cutout import clear_magenta_fringe
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.object_placement import (
     U9ModelBoundsProvider,
@@ -275,7 +276,11 @@ class U9MapTextureSource:
         )
 
     def frame_image(self, texture_id: int, frame: int) -> Image.Image:
-        """Decode one full-resolution texture frame for 2D or 3D rendering."""
+        """Decode one full-resolution texture frame for 2D or 3D rendering.
+
+        The purple outline left by the artists' key colour is cleared, so this can
+        differ from :func:`titan.u9.texture.decode_frame`.
+        """
         key = (texture_id, frame)
         cached = self._frame_cache.get(key)
         if cached is not None:
@@ -299,6 +304,7 @@ class U9MapTextureSource:
         image = Image.frombytes(
             "RGBA", (surface.width, surface.height), surface.pixels_rgba
         )
+        image = clear_magenta_fringe(image)
         self._frame_cache[key] = image
         return image
 

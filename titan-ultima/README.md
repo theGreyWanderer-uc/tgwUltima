@@ -14,10 +14,11 @@ objects, saves, dialogue, and Exult runtime data. Early *Ultima 9: Ascension*
 support (FLX archives, `TYPENAME.FLX`, and `sound/*.flx` decoding) is also
 available under `titan u9`.
 Deterministic *Ultima III: Exodus* NES Sosaria-to-U7 map conversion is
-available under `titan u3`.
+available under `titan u3`. `titan u5` finds and checks installs of
+*Ultima V: Lazarus*, the Dungeon Siege remake, and renders its maps.
 
 Run `titan --help`, `titan uw1 --help`, `titan uw2 --help`, `titan u8 --help`, `titan u7 --help`,
-`titan u6 --help`, `titan md --help`, `titan u3 --help`, `titan u9 --help`, `titan uo --help`, or see the full
+`titan u6 --help`, `titan md --help`, `titan u3 --help`, `titan u5 --help`, `titan u9 --help`, `titan uo --help`, or see the full
 [CLI reference](cli_reference.md).
 
 ---
@@ -50,7 +51,7 @@ Optional:
 
 ## Quick Start
 
-Run setup once. It detects common Ultima 6, Ultima 7, Ultima 8, Ultima 9, Martian Dreams, and UO install locations,
+Run setup once. It detects common Ultima 6, Ultima 7, Ultima 8, Ultima 9, Martian Dreams, Ultima V: Lazarus, and UO install locations,
 detects Exult runtime folders and the Exult install directory (for
 `exult_bg.flx` / `exult_si.flx`), writes `titan.toml`, and can extract the
 U8 shape/glob data used by map rendering.

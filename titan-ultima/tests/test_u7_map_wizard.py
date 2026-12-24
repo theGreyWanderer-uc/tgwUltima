@@ -495,3 +495,26 @@ def test_supplied_patch_defaults_keep_its_base_and_overrides(world, monkeypatch)
     assert Path(args.static) == Path(args.base_static) == world.static
     assert args.patch_dir == str(world.patch)
     assert args.palette == "explicit.pal" and args.map_num == 4
+
+
+def test_map_commands_without_an_output_write_to_titans_exports(
+    world, tmp_path, monkeypatch
+):
+    here, data = tmp_path / "here", tmp_path / "data"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    monkeypatch.setenv("TITAN_DATA", str(data))
+    static, exports = str(world.static), data / "u7" / "exports"
+
+    def run(*argv: str) -> None:
+        result = CliRunner().invoke(cli.u7_app, [*argv])
+        assert result.exit_code == 0, (argv, result.output, result.exception)
+
+    run("map-render", static, "--sc", "0")
+    run("map-sample", static, "--sc", "0")
+    run("map-export-json", static)
+    (exported,) = (exports / "map-export-json").glob("*.json")
+    run("map-render-json", str(exported), "--sc", "0", "--static", static)
+    assert list(here.iterdir()) == []
+    for command in ("map-render", "map-sample", "map-render-json"):
+        assert len(list((exports / command).glob("*.png"))) == 1, command

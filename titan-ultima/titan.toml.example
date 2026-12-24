@@ -85,6 +85,14 @@ savegame  = "cloud_saves/SAVEGAME"
 # globs    = "globs/"
 # savegame = "cloud_saves/SAVEGAME"
 #
+# [u5laz.game]
+# # Ultima V: Lazarus, detected by `titan setup`: the Dungeon Siege 1 folder.
+# base = "C:/Program Files (x86)/Steam/steamapps/common/Dungeon Siege 1"
+#
+# [u5laz.paths]
+# # The Lazarus folder: relative to base, or a full path such as "C:/Lazarus".
+# lazarus = "u5ll/Lazarus"
+#
 # [u6.game]
 # # Detected by `titan setup`; the directory containing U6PAL and MAP.
 # base = "C:/Program Files (x86)/GOG Galaxy/Games/Ultima 6"

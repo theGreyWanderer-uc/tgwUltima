@@ -26,7 +26,7 @@ __all__ = [
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -45,7 +45,7 @@ class ConfigIssue:
     """The config file the issue is in (or is), if any."""
     action: str = ""
     """What :func:`fix_config` does: ``"retire"``, ``"prune"``, ``"migrate"``,
-    ``"extract-u8"``; ``"setup"`` (run ``titan setup``) and ``""`` aren't automatic."""
+    ``"u7-base"``, ``"extract-u8"``; ``"setup"`` (run ``titan setup``) and ``""`` aren't automatic."""
     fix: str = ""
     """The fix in words, for a button or a hint."""
     key: str = ""
@@ -54,7 +54,7 @@ class ConfigIssue:
 
     @property
     def fixable(self) -> bool:
-        return self.action in ("retire", "prune", "migrate", "extract-u8")
+        return self.action in ("retire", "prune", "migrate", "u7-base", "extract-u8")
 
 
 def _same(a: Path, b: Path) -> bool:
@@ -100,6 +100,9 @@ class StaleRule:
     fix: str
     applies: Callable[[dict], bool]
     """Called with the file's raw (unexpanded) TOML."""
+    refine: Optional[Callable[[dict], dict[str, str]]] = None
+    """Issue fields that depend on the config, such as a fix that is automatic only
+    when titan finds what it needs. Called with the same TOML once *applies* holds."""
 
 
 def _legacy_u8_save(raw: dict) -> bool:
@@ -114,6 +117,39 @@ def _legacy_u8_layout(raw: dict) -> bool:
     from titan._config import has_legacy_u8_tables
 
     return has_legacy_u8_tables(raw)
+
+
+def _u7_other_game_rule(section: str, game: str, other: str) -> StaleRule:
+    """``[<section>.game] base`` naming an install of the other Ultima 7 game."""
+
+    def applies(raw: dict) -> bool:
+        from titan.u7.install import records_other_game
+
+        return records_other_game(section, raw)
+
+    def refine(raw: dict) -> dict[str, str]:
+        from titan.u7.install import replacement_install
+
+        found = replacement_install(section, raw)
+        if found is None:
+            return {}
+        base = raw[section]["game"]["base"]
+        return {
+            "action": "u7-base",
+            "fix": f"Use {found.root} instead of {base} (the file is backed up first)",
+        }
+
+    return StaleRule(
+        f"{section}-other-game",
+        f"{game} is set to a {other} folder",
+        f"[{section}.game] base holds {other}, which an older titan setup could mix "
+        f"up, so {game} commands read {other}'s data.",
+        "setup",
+        f"Run `titan setup` and enter your {game} folder, or remove [{section}] if "
+        "you don't have the game",
+        applies,
+        refine,
+    )
 
 
 STALE_RULES: tuple[StaleRule, ...] = (
@@ -135,6 +171,8 @@ STALE_RULES: tuple[StaleRule, ...] = (
         "Move them under [u8] (the file is backed up first)",
         _legacy_u8_layout,
     ),
+    _u7_other_game_rule("u7bg", "Black Gate", "Serpent Isle"),
+    _u7_other_game_rule("u7si", "Serpent Isle", "Black Gate"),
 )
 """Entries only an older ``titan setup`` wrote; ``titan setup`` and :func:`fix_config`
 tidy them, never values someone set on purpose."""
@@ -245,18 +283,19 @@ def config_report(explicit: Optional[str] = None) -> list[ConfigIssue]:
             continue
         for rule in STALE_RULES:
             if rule.applies(raw):
-                issues.append(
-                    ConfigIssue(
-                        "stale",
-                        "warning",
-                        rule.title,
-                        rule.message,
-                        path,
-                        rule.action,
-                        rule.fix,
-                        f"stale:{rule.id}:{path}:{_mtime(path)}",
-                    )
+                issue = ConfigIssue(
+                    "stale",
+                    "warning",
+                    rule.title,
+                    rule.message,
+                    path,
+                    rule.action,
+                    rule.fix,
+                    f"stale:{rule.id}:{path}:{_mtime(path)}",
                 )
+                if rule.refine is not None:
+                    issue = replace(issue, **rule.refine(raw))
+                issues.append(issue)
     # A stale entry already explains its own missing path (the old U8SAVE.000).
     covered = (
         {("u8", "nonfixed")}
@@ -328,6 +367,40 @@ def _migrate_layout(path: Path) -> str:
     return f"Moved [game]/[paths] under [u8] in {path} (backup: {backup.name})"
 
 
+def _correct_u7_bases(path: Path) -> str:
+    """Point ``[u7bg]``/``[u7si]`` at the right game's install, as ``titan setup``
+    would. When both are wrong they are swapped, and each entry may be the only
+    record of the other's folder: both corrections come from the original file."""
+    import tomli_w
+
+    from titan._setup_config import _apply_updates
+    from titan.u7.install import (
+        records_other_game,
+        replacement_install,
+        u7_base_correction,
+    )
+
+    raw = _raw(path)
+    updates = {}
+    changes = []
+    for section in ("u7bg", "u7si"):
+        if not records_other_game(section, raw):
+            continue
+        update, _ = u7_base_correction(section, replacement_install(section, raw), raw)
+        if update:
+            updates[section] = update
+            changes.append(
+                f"[{section}.game] base from {raw[section]['game']['base']} to "
+                f"{update['game']['base']}"
+            )
+    if not updates:
+        return ""
+    _apply_updates(raw, updates)
+    backup = _backup(path)
+    path.write_text(tomli_w.dumps(raw), encoding="utf-8")
+    return f"Changed {' and '.join(changes)} in {path} (backup: {backup.name})"
+
+
 def _retire(path: Path) -> str:
     retired = _free_name(path, ".old")
     os.replace(path, retired)
@@ -360,6 +433,8 @@ def fix_config(
             message = _prune_legacy_save(issue.file)
         elif issue.action == "migrate":
             message = _migrate_layout(issue.file)
+        elif issue.action == "u7-base":
+            message = _correct_u7_bases(issue.file)
         elif issue.action == "retire":
             message = _retire(issue.file)
         else:  # extract-u8

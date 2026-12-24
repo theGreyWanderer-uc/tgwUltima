@@ -449,6 +449,7 @@ def test_map_commands_take_every_map_argument() -> None:
         "u7bg": {"map_num", "mod"},
         "u8": {"map_num"},
         "u9": {"terrain", "fixed"},
+        "u5laz": {"layer", "region"},
     }
     for game in _meta.GAMES:
         command = _meta.map_command(game.id)

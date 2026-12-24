@@ -184,6 +184,14 @@ def test_every_game_with_installs_is_in_the_catalogue() -> None:
         ("Worlds of Ultima: Martian Dreams", {"md"}),
         ("Ultima™ 8 Gold Edition", {"u8"}),
         ("Ultima Online", {"uo"}),
+        ("Dungeon Siege", {"u5laz"}),
+        ("Dungeon Siege 1", {"u5laz"}),
+        ("Dungeon Siege: Legends of Aranna", {"u5laz"}),
+        ("Dungeon Siege II", set()),
+        ("Dungeon Siege 2", set()),
+        ("Dungeon Siege III", set()),
+        ("Ultima V: Lazarus", {"u5laz"}),
+        ("Lazarus 3.4", set()),  # the Pascal IDE
         ("Pagan Online", set()),
         ("Ascension Saga", set()),
     ],
@@ -315,12 +323,14 @@ def test_ea_uo_and_uninstall_registry_records(tmp_path, monkeypatch) -> None:
 @pytest.mark.parametrize(
     "value, folder",
     [
-        (r'"C:\Games\UO\uninst.exe" /S', r"C:\Games\UO"),
-        (r"C:\Games\UO\UO.exe,0", r"C:\Games\UO"),
-        (r"C:\Program Files\X\unins000.exe /SILENT", r"C:\Program Files\X"),
+        ('"{exe}" /S', "Games/UO"),
+        ("{exe},0", "Games/UO"),
+        ("{exe} /SILENT", "Program Files/X"),
         ("", None),
     ],
 )
-def test_exe_folder_reads_registry_command_values(value, folder) -> None:
-    result = _stores._exe_folder(value)
-    assert (str(result) if result else None) == (str(Path(folder)) if folder else None)
+def test_exe_folder_reads_registry_command_values(value, folder, tmp_path) -> None:
+    # The host's own path style: "C:\\..." is not a folder path on Linux, where CI runs.
+    expected = tmp_path / folder if folder else None
+    exe = expected / "unins000.exe" if expected else ""
+    assert _stores._exe_folder(value.format(exe=exe)) == expected

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import struct
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -303,3 +304,25 @@ def test_cli_explicit_shape_patch_clears_defaults_and_reports_semantic_warnings(
     assert result.exit_code == 0 and "unsupported behavior category 6" in result.output
     row = next(csv.DictReader(io.StringIO(output.read_text())))
     assert row["effective_can_teleport"] == "0"
+
+
+@pytest.mark.parametrize("game", ["bg", "si"])
+def test_report_reads_world_objects_with_the_games_own_metadata(
+    tmp_path, monkeypatch, game
+):
+    static, gamedat = tmp_path / "STATIC", tmp_path / "gamedat"
+    static.mkdir()
+    gamedat.mkdir()
+    (static / "MONSTERS.DAT").write_bytes(b"\1" + record())
+    (static / "EQUIP.DAT").write_bytes(b"\0")
+    resource = bundle(tmp_path / "defaults.flx", game=game)
+    asked = []
+    monkeypatch.setattr(
+        "titan.u7.monster.run_query",
+        lambda params: asked.append(params) or SimpleNamespace(records=[]),
+    )
+    monster_report(
+        str(static), str(gamedat), None, game=game, exult_flx_path=str(resource)
+    )
+    (params,) = asked
+    assert (params.game, params.exult_flx_path) == (game, str(resource))

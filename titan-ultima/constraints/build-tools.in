@@ -2,3 +2,4 @@
 # Input for constraints/ci.txt; see the regenerate command at the top of it.
 build
 hatchling
+editables

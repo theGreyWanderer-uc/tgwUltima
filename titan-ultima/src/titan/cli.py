@@ -6,6 +6,7 @@ Root commands (game-agnostic):
     music-export, music-batch, setup, config.
 
 Sub-apps:
+    u5  — Ultima V: Lazarus commands (install check)
     uw1 — Ultima Underworld I commands (texture archives)
     uw2 — Ultima Underworld II commands (palette, GR shapes, object metadata)
     u8  — Ultima 8: Pagan commands (shape, map, sound, save, etc.)
@@ -31,7 +32,7 @@ import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Literal, Optional, Sequence
 
 import typer
 
@@ -53,7 +54,7 @@ from titan.flex import (
     get_extension_for_flex,
 )
 from titan.music import XMIDIConverter
-from titan._meta import meta
+from titan._meta import Installation, meta
 from titan.errors import exit_code
 
 
@@ -679,17 +680,26 @@ def cmd_config(args: SimpleNamespace) -> int:
     u7bg = config.get("u7bg", {})
     u7si = config.get("u7si", {})
     uo = config.get("uo", {})
+    u5laz = config.get("u5laz", {})
     u9 = config.get("u9", {})
     md = config.get("md", {})
     u6 = config.get("u6", {})
     exult = config.get("exult", {})
-    if any((u8, uw1, uw2, u7bg, u7si, uo, u9, md, u6, exult)):
+    if any((u5laz, u8, uw1, uw2, u7bg, u7si, uo, u9, md, u6, exult)):
         _print_kv_section("[u8.game]", u8.get("game", {}))
         _print_kv_section(
             "[u8.paths]",
             u8.get("paths", {}),
             check_exists=True,
             kinds="u8",
+        )
+        _print_kv_section("[u5laz.game]", u5laz.get("game", {}), check_exists=True)
+        _print_kv_section(
+            "[u5laz.paths]",
+            u5laz.get("paths", {}),
+            check_exists=True,
+            base=u5laz.get("game", {}).get("base"),
+            kinds="u5laz",
         )
         _print_kv_section("[uw1.game]", uw1.get("game", {}), check_exists=True)
         _print_kv_section("[uw2.game]", uw2.get("game", {}), check_exists=True)
@@ -815,7 +825,7 @@ def _setup_detect_install(
         ui.path(f"{prompt} [{default or 'optional'}]: ", default).strip().strip('"')
     ) or default
     return _setup_select_install(
-        game_id, value, previous, setup_updates, rejected=rejected
+        game_id, value, previous, setup_updates, rejected=rejected, known=found
     )
 
 
@@ -826,22 +836,28 @@ def _setup_select_install(
     setup_updates: dict,
     *,
     rejected: str,
+    known: Sequence[Installation] = (),
 ):
-    """The valid install at *value* (or ``None``), recording a base correction."""
-    from titan._meta import discover_installs, get_game
+    """The valid install at *value* (or ``None``), recording a base correction.
+
+    *known* installs count too: a Lazarus folder configured by hand can't be
+    found again from its Dungeon Siege folder alone.
+    """
+    from titan._meta import discover_installs, get_game, install_config
 
     if not value:
         return None
     section = get_game(game_id).config_section  # type: ignore[union-attr]
-    selected = next(
-        (item for item in discover_installs(game_id, Path(value)) if item.valid),
-        None,
-    )
+    root = Path(value).expanduser().absolute()
+    found = [*discover_installs(game_id, root), *(i for i in known if i.root == root)]
+    selected = next((item for item in found if item.valid), None)
     if selected is None:
         print(f"  {rejected}; existing settings kept.")
     elif previous and selected.root != Path(previous).expanduser().absolute():
         print(f"  Proposed {section} base correction: {previous} -> {selected.root}")
         setup_updates[section] = {"game": {"base": selected.root.as_posix()}}
+        if game_id == "u5laz":  # its Lazarus folder goes with the new base
+            setup_updates[section] = install_config(selected)[section]
     return selected
 
 
@@ -851,8 +867,10 @@ def cmd_setup(args: SimpleNamespace) -> int:
     from titan.u7.install import (
         U7Installation,
         discover_u7_mod_sources,
+        detect_game,
         exult_profile_dir,
         find_exult_flx,
+        holds_other_game,
         inspect_install,
         install_roots,
         preferred_u7_gamedat,
@@ -886,7 +904,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
     print("=" * 55)
     print(
         "This will create titan.toml for Ultima 6, Ultima 7, Ultima 8, Ultima 9, Martian Dreams,\n"
-        "Ultima Underworld I and II, and UO installs.\n"
+        "Ultima Underworld I and II, Ultima V: Lazarus, and UO installs.\n"
     )
     if toml_path.exists():
         print(f"Existing config: {toml_path}")
@@ -944,8 +962,10 @@ def cmd_setup(args: SimpleNamespace) -> int:
             root = root.absolute()
             if root in inspected_u7:
                 continue
+            static = exult_statics.get(root)
+            # The files decide; what the config or Exult says is only a hint.
             installation = inspect_install(
-                root, exult_hints.get(root), static=exult_statics.get(root)
+                root, detect_game(root, exult_hints.get(root), static), static=static
             )
             inspected_u7[root] = installation
             label = "Serpent Isle" if installation.game == "SI" else "Black Gate"
@@ -962,13 +982,24 @@ def cmd_setup(args: SimpleNamespace) -> int:
                 detected_u7bg = root
                 print(f"  Verified Black Gate:   {root}")
 
-    def _u7_default(section_key: str, detected: Optional[Path]) -> str:
+    u7_names = {"BG": "Black Gate", "SI": "Serpent Isle"}
+
+    def _u7_select(value: str, game: str) -> Optional[U7Installation]:
+        selected = select_u7_install(value, game, exult_hints, exult_statics)
+        if value and selected is None:
+            other = u7_names["SI" if game == "BG" else "BG"]
+            print(f"  Not a {u7_names[game]} folder, it holds {other}: {value}")
+        return selected
+
+    def _u7_default(section_key: str, game: str, detected: Optional[Path]) -> str:
         previous = existing_config.get(section_key, {}).get("game", {}).get("base")
         # Keep custom selections; normalize nested roots after the user's prompt.
+        if previous and _u7_select(str(previous), game) is None:
+            previous = None  # recorded by an older setup that mixed up the games
         return str(previous or detected or "")
 
-    bg_default = _u7_default("u7bg", detected_u7bg)
-    si_default = _u7_default("u7si", detected_u7si)
+    bg_default = _u7_default("u7bg", "BG", detected_u7bg)
+    si_default = _u7_default("u7si", "SI", detected_u7si)
 
     u7bg_input = ui.path(
         f"Ultima VII Black Gate base [{bg_default or 'optional'}]: ", bg_default
@@ -980,12 +1011,10 @@ def cmd_setup(args: SimpleNamespace) -> int:
     u7bg_base = (u7bg_input or bg_default).replace("\\", "/")
     u7si_base = (u7si_input or si_default).replace("\\", "/")
 
-    selected_bg = select_u7_install(u7bg_base, "BG", exult_hints, exult_statics)
-    selected_si = select_u7_install(u7si_base, "SI", exult_hints, exult_statics)
-    if selected_bg:
-        u7bg_base = selected_bg.root.as_posix()
-    if selected_si:
-        u7si_base = selected_si.root.as_posix()
+    selected_bg = _u7_select(u7bg_base, "BG")
+    selected_si = _u7_select(u7si_base, "SI")
+    u7bg_base = selected_bg.root.as_posix() if selected_bg else ""
+    u7si_base = selected_si.root.as_posix() if selected_si else ""
 
     bg_paths = relative_install_paths(selected_bg)
     si_paths = relative_install_paths(selected_si)
@@ -999,7 +1028,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
         if correction:
             setup_updates[section_key] = correction
 
-    # -- U9, U6, UW1 and UW2 install detection ---------------------
+    # -- U9, U6, UW1, UW2 and U5 Lazarus install detection ---------
     simple_games = (
         # game id, label, prompt, what a rejected path lacks
         (
@@ -1020,6 +1049,12 @@ def cmd_setup(args: SimpleNamespace) -> int:
             "Ultima Underworld II",
             "Ultima Underworld II base",
             "No Ultima Underworld II data at that path",
+        ),
+        (
+            "u5laz",
+            "Ultima V: Lazarus",
+            "Dungeon Siege folder for Ultima V: Lazarus (or its Lazarus folder)",
+            "No Dungeon Siege with Ultima V: Lazarus at that path",
         ),
     )
     selected_installs = {
@@ -1246,6 +1281,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
             "u6": "U6 game directory",
             "uw1": "UW1 installation base",
             "uw2": "UW2 installation base",
+            "u5laz": "U5 Lazarus: Dungeon Siege or Lazarus folder",
         }
         for game_id, _, _, rejected in simple_games:
             manual = (
@@ -1294,6 +1330,14 @@ def cmd_setup(args: SimpleNamespace) -> int:
             if not value:
                 continue
             static_path = Path(value).expanduser().absolute()
+            if holds_other_game(static_path.parent, game, static_path):
+                other = u7_names["SI" if game == "BG" else "BG"]
+                print(f"  Not {u7_names[game]} data, it is {other}'s: {value}")
+                if game == "BG":
+                    manual_u7bg_static = ""
+                else:
+                    manual_u7si_static = ""
+                continue
             selected = inspect_install(static_path.parent, game, static=static_path)
             for key, status in selected.checks.items():
                 print(f"  U7 {game} {key}: {selected.paths[key]} [{status}]")
@@ -1628,7 +1672,7 @@ def config_cmd(
         typer.Option(
             "--fix",
             help="Fix config drift titan knows how to: set aside a copy that shadows the "
-            "main config (renamed .old), drop entries only an older setup wrote "
+            "main config (renamed .old), drop or correct entries only an older setup wrote "
             "(backed up .bak), extract U8 map data",
         ),
     ] = False,
@@ -1654,6 +1698,7 @@ def config_cmd(
 from titan.u8.cli import u8_app  # noqa: E402
 from titan.u7.cli import u7_app  # noqa: E402
 from titan.u3.cli import u3_app  # noqa: E402
+from titan.u5.cli import u5_app  # noqa: E402
 from titan.u6.cli import u6_app  # noqa: E402
 from titan.md.cli import md_app  # noqa: E402
 from titan.u9.cli import u9_app  # noqa: E402
@@ -1665,6 +1710,7 @@ from titan.dialogue.cli import dialogue_app  # noqa: E402
 app.add_typer(u8_app)
 app.add_typer(u7_app)
 app.add_typer(u3_app)
+app.add_typer(u5_app)
 app.add_typer(u6_app)
 app.add_typer(md_app)
 app.add_typer(u9_app)

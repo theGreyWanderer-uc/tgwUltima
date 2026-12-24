@@ -9,8 +9,12 @@ colorama==0.4.6 ; os_name == 'nt' or sys_platform == 'win32'
     #   build
     #   pytest
     #   typer
+editables==0.6
+    # via -r constraints/build-tools.in
 exceptiongroup==1.3.1 ; python_full_version < '3.11'
     # via pytest
+execnet==2.1.2
+    # via pytest-xdist
 freetype-py==2.5.1
     # via titan-ultima (pyproject.toml)
 hatchling==1.32.4
@@ -48,6 +52,7 @@ pluggy==1.6.0
     # via
     #   hatchling
     #   pytest
+    #   pytest-xdist
 prompt-toolkit==3.0.53
     # via
     #   titan-ultima (pyproject.toml)
@@ -59,6 +64,10 @@ pygments==2.21.0
 pyproject-hooks==1.3.3
     # via build
 pytest==9.1.1
+    # via
+    #   titan-ultima (pyproject.toml)
+    #   pytest-xdist
+pytest-xdist==3.9.0
     # via titan-ultima (pyproject.toml)
 questionary==2.1.1
     # via titan-ultima (pyproject.toml)

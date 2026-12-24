@@ -6,6 +6,7 @@ import importlib.util
 import tempfile
 import unittest
 from math import atan2, degrees
+from types import SimpleNamespace
 from pathlib import Path
 
 from PIL import Image
@@ -117,3 +118,18 @@ class VtkRenderIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_u9_draws_leaves_and_sails_solid_unless_told_otherwise(monkeypatch) -> None:
+    from titan.u9 import region_vtk
+
+    asked = []
+
+    def render(*_args, **options):
+        asked.append(options["solid_cutouts"])
+        return SimpleNamespace(image_path=None, diagnostics=None)
+
+    monkeypatch.setattr(region_vtk, "render_glb", render)
+    region_vtk.render_region_glb("a.glb", "a.png")
+    region_vtk.render_region_glb("a.glb", "a.png", solid_cutouts=False)
+    assert asked == [True, False]

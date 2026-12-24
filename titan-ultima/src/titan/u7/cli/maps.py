@@ -71,6 +71,14 @@ def _parse_highlight_tile_rect(
     return (tx0, ty0, tx1, ty1, rgba, label)
 
 
+def _static_palette(static_dir: str) -> str:
+    """*static_dir*'s PALETTES.FLX, whatever its filename casing on disk."""
+    from titan.u7.shape_archive import find_archive
+
+    folder = Path(static_dir)
+    return str(find_archive(folder, "PALETTES.FLX") or folder / "PALETTES.FLX")
+
+
 def cmd_map_render(args: SimpleNamespace) -> int:
     """Render a U7 map region (superchunk, chunk range, or full world) to PNG."""
     from titan.u7.map import U7MapRenderer, U7TileRectOverlay
@@ -109,9 +117,9 @@ def cmd_map_render(args: SimpleNamespace) -> int:
     if not palette_path:
         palette_path = configured_palette
         if (not palette_path or not os.path.isfile(palette_path)) and base_static_dir:
-            palette_path = os.path.join(base_static_dir, "PALETTES.FLX")
+            palette_path = _static_palette(base_static_dir)
     if not palette_path:
-        palette_path = os.path.join(static_dir, "PALETTES.FLX")
+        palette_path = _static_palette(static_dir)
     if not os.path.isfile(palette_path):
         raise FileNotFoundError(f"Palette not found: {palette_path}")
 
@@ -397,7 +405,7 @@ def cmd_map_render_json(args: SimpleNamespace) -> int:
         if not palette_path:
             _, palette_path = install.resolve_u7_static_and_palette(document["game"])
         if not palette_path:
-            palette_path = os.path.join(static_dir, "PALETTES.FLX")
+            palette_path = _static_palette(static_dir)
 
         palette = U7Palette.from_file(palette_path)
         renderer = renderer_from_u7_map_document(
@@ -524,7 +532,7 @@ def cmd_map_sample(args: SimpleNamespace) -> int:
             getattr(args, "game", "bg")
         )
     if not palette_path:
-        palette_path = os.path.join(static_dir, "PALETTES.FLX")
+        palette_path = _static_palette(static_dir)
     if not os.path.isfile(palette_path):
         raise FileNotFoundError(f"Palette not found: {palette_path}")
 

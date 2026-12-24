@@ -9,6 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from titan import _config, cli
+from titan._config_health import config_report, fix_config
 from titan._meta import configured_install
 from titan._setup_config import write_setup_config
 from titan.errors import EXIT_CODES
@@ -1085,7 +1086,7 @@ def test_library_modules_read_no_config():
         for path in package.iterdir()
         if (path / "__init__.py").is_file() and path.name != "third_party"
     )
-    games = {"md", "u6", "u7", "u8", "u9", "uo", "uw1", "uw2", "fonts"}
+    games = {"md", "u5", "u6", "u7", "u8", "u9", "uo", "uw1", "uw2", "fonts"}
     assert games <= {folder.name for folder in folders}
     offenders = []
     for folder in folders:
@@ -1352,3 +1353,190 @@ def test_setup_finds_uo_through_the_install_protocol(
     assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
     assert "No Ultima Online Classic Client at that path" in capsys.readouterr().out
     assert tomllib.loads(path.read_text())["uo"]["game"]["base"] == client.as_posix()
+
+
+def _serpent_isle(root: Path) -> Path:
+    """An install whose files say Serpent Isle, whatever its folder is called."""
+    _u7_install(root)
+    (root / "STATIC" / "PAPERDOL.VGA").write_bytes(b"\0")
+    return root
+
+
+def test_setup_repairs_a_serpent_isle_folder_recorded_as_black_gate(
+    setup_workspace, monkeypatch, capsys
+):
+    """What titan 0.8.0 could write: [u7bg] naming a Serpent Isle copy, with its
+    paths and GAMEDAT. The files outrank that entry, so setup must not keep it."""
+    si = _serpent_isle(setup_workspace / "copy")
+    (si / "gamedat").mkdir()
+    (si / "gamedat" / "npc.dat").touch()
+    bg = _u7_install(setup_workspace / "home" / "GOG Games" / "Ultima VII" / "ULTIMA7")
+    custom = setup_workspace / "custom.pal"
+    custom.write_bytes(bytes(768))
+    path = Path.cwd() / "titan.toml"
+    path.write_text(
+        f'[u7bg.game]\nbase="{si.as_posix()}"\nvariant="blackgate"\n'
+        '[u7bg.paths]\nstatic="STATIC"\nshapes="STATIC/SHAPES.VGA"\n'
+        f'text="{si.as_posix()}/STATIC/TEXT.FLX"\npalette="{custom.as_posix()}"\n'
+        f'gamedat="{si.as_posix()}/gamedat"\n'
+    )
+    _answer_setup(monkeypatch)
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+
+    saved = tomllib.loads(path.read_text())
+    assert saved["u7bg"]["game"]["base"] == bg.as_posix()
+    paths = saved["u7bg"]["paths"]
+    assert paths["palette"] == custom.as_posix()  # the user's own file is kept
+    for key in ("static", "shapes", "text", "gamedat"):
+        assert (bg / paths[key]).is_relative_to(bg), key
+        assert not Path(paths[key]).is_relative_to(si), key
+    assert saved["u7si"]["game"]["base"] == si.as_posix()
+    out = capsys.readouterr().out
+    assert f"Verified Serpent Isle: {si}" in out
+    assert "Not a Black Gate folder, it holds Serpent Isle" in out
+
+
+def _u7_config(**bases: Path) -> Path:
+    """A titan.toml with ``u7bg``/``u7si`` sections as setup writes them."""
+    path = Path.cwd() / "titan.toml"
+    path.write_text(
+        "".join(
+            f'[{section}.game]\nbase = "{base.as_posix()}"\n'
+            f'[{section}.paths]\nstatic = "STATIC"\nshapes = "STATIC/SHAPES.VGA"\n'
+            f'gamedat = "{base.as_posix()}/gamedat"\n'
+            for section, base in bases.items()
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _stale(path: Path) -> list:
+    return [issue for issue in config_report(str(path)) if issue.kind == "stale"]
+
+
+def test_config_fix_replaces_the_other_games_folder(
+    setup_workspace, monkeypatch, capsys
+):
+    """The same repair as setup's, for someone who never reruns setup."""
+    si = _serpent_isle(setup_workspace / "copy")
+    bg = _u7_install(setup_workspace / "home" / "GOG Games" / "Ultima VII" / "ULTIMA7")
+    custom = setup_workspace / "custom.pal"
+    custom.write_bytes(bytes(768))
+    path = _u7_config(u7bg=si, u7si=si)
+    original = path.read_text(encoding="utf-8").replace(
+        "[u7bg.paths]\n", f'[u7bg.paths]\npalette = "{custom.as_posix()}"\n'
+    )
+    path.write_text(original, encoding="utf-8")
+
+    (issue,) = _stale(path)
+    assert (issue.action, issue.severity, issue.fixable) == ("u7-base", "warning", True)
+    assert issue.title == "Black Gate is set to a Serpent Isle folder"
+    assert str(bg) in issue.fix and si.as_posix() in issue.fix
+    assert path.read_text(encoding="utf-8") == original  # reporting changes nothing
+
+    monkeypatch.setattr(_config, "explicit_config_path", str(path))
+    assert cli.cmd_config(SimpleNamespace(config=None, edit=False, fix=True)) == 0
+    assert "Changed [u7bg.game] base" in capsys.readouterr().out
+    saved = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert saved["u7bg"]["game"]["base"] == bg.as_posix()
+    assert saved["u7bg"]["paths"]["palette"] == custom.as_posix()
+    for key in ("static", "shapes", "gamedat"):
+        assert (bg / saved["u7bg"]["paths"][key]).is_relative_to(bg), key
+    assert saved["u7si"]["game"]["base"] == si.as_posix()
+    assert (path.parent / "titan.toml.bak").read_text(encoding="utf-8") == original
+    assert _stale(path) == []
+
+
+def test_config_names_the_problem_when_the_right_game_is_not_found(setup_workspace):
+    path = _u7_config(u7bg=_serpent_isle(setup_workspace / "copy"))
+    original = path.read_bytes()
+    (issue,) = _stale(path)
+    assert issue.action == "setup" and not issue.fixable
+    assert "titan setup" in issue.fix and "[u7bg]" in issue.fix
+    assert fix_config([issue], str(path)) == []
+    assert path.read_bytes() == original
+    assert not list(path.parent.glob("*.bak*"))
+
+
+@pytest.mark.parametrize("chosen", [["u7bg"], ["u7si"], ["u7bg", "u7si"]])
+def test_config_fix_repairs_swapped_folders_together(setup_workspace, chosen):
+    """Each entry is the only record of the other game's folder, so fixing one
+    first must not lose the other."""
+    si = _serpent_isle(setup_workspace / "one")
+    bg = _u7_install(setup_workspace / "two")
+    (bg / "STATIC" / "ENDGAME.DAT").write_bytes(b"\0")
+    path = _u7_config(u7bg=si, u7si=bg)
+    issues = {issue.key.split(":")[1]: issue for issue in _stale(path)}
+    assert set(issues) == {"u7bg-other-game", "u7si-other-game"}
+    assert all(issue.fixable for issue in issues.values())
+
+    done = fix_config([issues[f"{key}-other-game"] for key in chosen], str(path))
+    assert len(done) == 1
+    saved = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert saved["u7bg"]["game"]["base"] == bg.as_posix()
+    assert saved["u7si"]["game"]["base"] == si.as_posix()
+    assert len(list(path.parent.glob("*.bak*"))) == 1
+    assert _stale(path) == []
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["right", "unknown", "missing", "collection", "static", "exult", "malformed"],
+)
+def test_config_leaves_other_u7_folders_alone(setup_workspace, monkeypatch, case):
+    """Only files that prove the base is the other game's count, and only when
+    the game is really read from there."""
+    base = setup_workspace / "Serpent Isle"  # the name alone is no proof
+    other = _u7_install(setup_workspace / "elsewhere")
+    if case in ("right", "unknown"):
+        _u7_install(base)
+        if case == "right":
+            (base / "STATIC" / "ENDGAME.DAT").write_bytes(b"\0")
+    elif case == "collection":
+        _serpent_isle(base / "SERPENT")
+        _u7_install(base / "ULTIMA7")
+    elif case != "missing":
+        _serpent_isle(base)
+    path = _u7_config(u7bg=base)
+    if case == "static":
+        text = path.read_text(encoding="utf-8")
+        path.write_text(
+            text.replace('"STATIC"', f'"{(other / "STATIC").as_posix()}"'),
+            encoding="utf-8",
+        )
+    elif case == "exult":
+        paths = {"base": base, "static": other / "STATIC"}
+        monkeypatch.setattr(
+            u7_install, "exult_game_paths", lambda game: paths if game == "BG" else {}
+        )
+    elif case == "malformed":
+        path.write_text('u7bg = "nothing"\n', encoding="utf-8")
+    assert _stale(path) == []
+
+
+def test_setup_rejects_the_other_games_folder(setup_workspace, monkeypatch, capsys):
+    si = _serpent_isle(setup_workspace / "copy")
+    _answer_setup(monkeypatch, {"Ultima VII Black Gate": str(si)})
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    assert "u7bg" not in tomllib.loads((Path.cwd() / "titan.toml").read_text())
+    assert "Not a Black Gate folder" in capsys.readouterr().out
+
+
+def test_manual_static_entry_rejects_the_other_games_data(
+    setup_workspace, monkeypatch, capsys
+):
+    si = _serpent_isle(setup_workspace / "copy")
+    _answer_setup(
+        monkeypatch,
+        {
+            "Are these paths correct?": "n",
+            "U7 BG STATIC path": str(si / "STATIC"),
+            "U7 SI STATIC path": str(si / "STATIC"),
+        },
+    )
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    saved = tomllib.loads((Path.cwd() / "titan.toml").read_text())
+    assert "u7bg" not in saved
+    assert saved["u7si"]["game"]["base"] == si.as_posix()
+    assert "Not Black Gate data" in capsys.readouterr().out

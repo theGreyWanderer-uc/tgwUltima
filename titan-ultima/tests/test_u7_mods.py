@@ -100,14 +100,32 @@ def test_an_exult_custom_game_belongs_to_the_part_its_data_is_from(world) -> Non
     assert "mygame" in {m.key for m in configured_u7_mods(si_config, "u7si")}
 
 
+def test_an_exult_custom_games_static_path_says_which_part_it_is(world) -> None:
+    """Exult's ``static_path`` can put a custom game's data outside its folder."""
+    data = world.profile / "data" / "static"
+    data.mkdir(parents=True)
+    (data / "PAPERDOL.VGA").write_bytes(b"\0")
+    cfg = world.profile / "exult.cfg"
+    cfg.write_text(
+        cfg.read_text().replace(
+            "<title>My", f"<static_path>{data}</static_path><title>My"
+        )
+    )
+    si_config = {"u7si": {"game": {"base": world.base.as_posix()}}}
+    assert "mygame" not in _by_key(world.config)
+    (found,) = [m for m in configured_u7_mods(si_config, "u7si") if m.key == "mygame"]
+    assert found.static == data
+
+
 def test_configured_paths_win_and_missing_ones_are_reported(world) -> None:
+    missing = world.base.parent / "no-such" / "gamedat"  # absolute on any system
     world.config["u7bg"]["mods"] = {
-        "islefaq": {"paths": {"gamedat": "C:/no/such/gamedat", "saves": "elsewhere"}},
+        "islefaq": {"paths": {"gamedat": missing.as_posix(), "saves": "elsewhere"}},
         "Extra": {"paths": {"archive": "mods/extra/initgame.dat"}},
     }
     mods = _by_key(world.config)
     islefaq = mods["islefaq"]
-    assert islefaq.gamedat == Path("C:/no/such/gamedat")
+    assert islefaq.gamedat == missing
     assert islefaq.saves == world.base / "elsewhere"
     assert islefaq.problems == {"gamedat": "NOT FOUND", "saves": "NOT FOUND"}
     assert islefaq.configured == {"gamedat", "saves"}

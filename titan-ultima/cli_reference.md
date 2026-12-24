@@ -29,6 +29,7 @@ TITAN organises commands into **game-specific sub-apps** and **shared
 ```
 titan <shared-command>          # Flex archives, XMIDI music, config/setup
 titan dialogue <command>        # U8 dialogue web pipeline + local viewer
+titan u5 <command>              # Ultima V: Lazarus (the Dungeon Siege remake)
 titan uw1 <command>             # Ultima Underworld: The Stygian Abyss
 titan uw2 <command>             # Ultima Underworld II: Labyrinth of Worlds
 titan u8 <command>              # Ultima 8: Pagan
@@ -134,7 +135,9 @@ samplers keep their `--scale`, and fixed-size views their `--size`.
 your main config, entries only an older setup wrote, paths that no longer
 resolve), each with its fix. `titan config --fix` applies the automatic ones:
 a shadowing copy is renamed to `.old`, an edited file is backed up to `.bak`
-first, and nothing is deleted.
+first, and nothing is deleted. A `[u7bg]` base whose files are Serpent Isle's (or
+a `[u7si]` base with the Black Gate's) is replaced with the right install when
+titan finds one; otherwise the report says what to do.
 
 `titan setup` also extracts what U8's maps read (`U8SHAPES.FLX` into `shapes/`,
 `GLOB.FLX` into `globs/`) into titan's data folder when those are empty, so the
@@ -155,6 +158,184 @@ Bare names such as `OBJECTS.GR` resolve below install's `DATA` directory.
 See [Configuration (titan.toml)](#configuration-titantoml) below.
 
 ---
+
+## Ultima V: Lazarus commands (`titan u5`)
+
+*Ultima V: Lazarus* is a fan remake that plays on the first Dungeon Siege, so
+an install is two folders. `titan setup` finds and records both:
+
+```toml
+[u5laz.game]
+base = "G:/SteamLibrary/steamapps/common/Dungeon Siege 1"   # DungeonSiege.exe is here
+
+[u5laz.paths]
+lazarus = "u5ll/Lazarus"   # relative to base, or a full path such as "C:/Lazarus"
+```
+
+Without a `lazarus` setting, titan looks in `<base>/u5ll/Lazarus`,
+`<base>/Lazarus`, then `Lazarus` at the top of each drive, and prefers a
+complete copy. It recognizes Lazarus by its files, not the folder's name.
+
+### `u5 lazarus-check`
+
+```text
+titan u5 lazarus-check [-g DIR] [--format json]
+```
+
+Check the files Lazarus needs. `-g` takes the Dungeon Siege folder or the
+Lazarus folder; the default is the configured install.
+
+| Status | Meaning |
+|---|---|
+| `verified` | Identical to Lazarus 1.20 or Dungeon Siege build 1486 (`DS1-1486`) |
+| `unrecognized` | Readable, but from another build |
+| `present` | Readable; titan has no known hash for this file |
+| `missing` | Not there (`DevLogic.dsres` and the campaign maps are optional) |
+| `invalid` | Not a Dungeon Siege tank |
+
+The exit status is 65 when a needed file is missing or invalid. An
+`unrecognized` file doesn't fail the check, but if it's `DungeonSiege.exe`,
+patches made for build 1486 must not be applied to it. In JSON,
+`engine_build` and `lazarus_release` are null unless the files are exactly
+those releases.
+
+The report also shows the game's `Documents/Dungeon Siege` folder (settings and
+saves). Dungeon Siege creates it when first started.
+
+### `u5 font-inspect` and `u5 font-compare`
+
+```text
+titan u5 font-inspect STOCK.raw --fonts-gas fonts.gas --format json
+titan u5 font-compare STOCK.raw REMASTER.raw --scale 2 --fonts-gas fonts.gas -o checks
+```
+
+Both read the same stock layout as `font-remaster`, including optional
+`--fonts-gas`, `--line-height` and `--first-char`. The inspection JSON has
+hexadecimal byte keys, top-down cell coordinates, advances, nonzero alpha
+counts, solid 2×2 block counts and eight-connected ink components. Accents
+and punctuation can have several components. These counts guide visual review.
+
+Comparison scans the candidate using the scaled stock line height and the
+same starting byte. It checks physical dimensions, coverage, cell positions,
+advances, visible candidate markers and loss of all ink in a previously
+visible glyph. A mismatch returns invalid-data. For readable inputs,
+`comparison.json` records both reports and any differences. `sampling.png`
+simulates point and bilinear filtering at 1×, 1.5× and 2×. It cannot verify
+the game's texture selection, character identity or pixel alignment.
+
+### `u5 font-remaster`
+
+```text
+titan u5 font-remaster STOCK.raw --font family.ttf [--fonts-gas fonts.gas] [--scale 2] -o work
+titan u5 font-remaster STOCK.raw --glyph-dir work/glyphs [--fonts-gas fonts.gas] [--scale 2] -o work
+```
+
+Use a Dungeon Siege `ipaR8888` font RAW with magenta cell markers, such as
+12p Copperplate Light from `Objects.dsres` (`art/bitmaps/gui/fonts`). Give
+both passes the original texture, scale and layout. Choose a separate output
+folder. A plain image without markers cannot supply the advances.
+
+When available, give `--fonts-gas` the extracted `ui/fonts/fonts.gas`. Titan
+matches the RAW to a font by its `texture` field. It reads `height` and
+`startrange` and warns if the scanned range disagrees with `endrange`.
+Without that file Titan infers the line height from marker spacing and
+starts at byte 32. For a single band it assumes the full texture height.
+
+| Override | Meaning in the original 1× texture |
+| --- | --- |
+| `--line-height` | Scan every Nth row starting at the visual top. Overrides GAS height. |
+| `--first-char` | First Windows-1252 byte, overriding GAS startrange. |
+| `--cap-height` | Capital or digit ink height in pixels. |
+| `--baseline` | Distance from the cell top to the first row below capital ink. |
+
+For example, the stock 30p numbers font takes `--first-char 48 --line-height 31`.
+Titan reads the capital metrics from H when possible, then tries other letters,
+digits or the first visible glyph. It uses a and b to distinguish small capitals
+from ordinary lowercase. It fits the replacement to each advance and chooses
+the closest hinted size for lowercase a. At 2× the 12p Copperplate Light targets
+14-pixel capitals and 12-pixel small capitals. Missing glyphs use enlarged stock
+ink converted to black and white. Titan lists their Windows-1252 bytes in hex.
+
+Titan pads incomplete final bands to a full line and reports the extra rows.
+It preserves the measured cells even when a GAS range extends beyond them.
+Check those character mappings before installing. The integer scale starts
+at 2. Output is limited to 65,535 pixels per dimension, 16,777,216 pixels
+total and a 1,024-pixel line height.
+
+Edit the masks in `work/glyphs` at their native size. For example, `48.png`
+is H and `68.png` is h. White is ink and black is empty.
+Use an opaque pencil with smoothing off. A one-bit raster can have strokes
+several pixels wide, so check stems and crossbars at high zoom. Keep the
+top-right pixel black for the engine marker. The draft command refuses to
+overwrite an existing glyph folder.
+
+The second command reads every mask, restores the stock row shading and
+writes the enlarged RAW (512×256 for a 256×128 font at 2×) under its original
+name, plus `preview.png`. The mask folder is left alone. The game draws the
+remastered font at the original size only with help: something must divide
+the font's measurements by the scale and enlarge the interface (in U5LL, its
+2× font fix with sharp 2× interface scaling, and line height 26 in
+`fonts.gas`). Titan does not install the files.
+
+### `u5 region-list`
+
+```text
+titan u5 region-list [-g DIR] [--format json]
+```
+
+List the 94 regions of the Lazarus map with their layer and, where the designers
+gave one, a title: `ow-*` is the overworld, `uw-*` the Underworld, and the rest are
+dungeons, shrines and other separate places.
+
+### `u5 map-render`
+
+```text
+titan u5 map-render [--layer overworld|underworld] [--region NAME[,NAME...]]
+                    [--view top|south] [--resolution full|75|50|25]
+                    [--no-objects] [-o FILE.png] [-g DIR]
+```
+
+Draw the map, north up: terrain, buildings, and what stands there (trees, crops,
+furniture, doors, signs, ships, items on the ground). `--no-objects` leaves only
+the terrain and buildings. Without `--region` it draws a whole layer
+(`overworld` by default). `--view south` looks from the south at an angle.
+
+```bash
+titan u5 map-render                             # the overworld at 25%: 3690x3630
+titan u5 map-render --region ow-20 --view south # Lord British's castle
+titan u5 map-render --layer underworld
+titan u5 map-render --region uw-4,uw-5          # two regions that make one cave
+```
+
+| | Full size | Default |
+|---|---|---|
+| Whole layer | 6 pixels per metre (overworld 14760x14520) | `25` |
+| `--region` | 16 pixels per metre | `full` |
+
+The longer edge is at most 16384 pixels. The overworld takes about a minute and
+a half and needs several GB of memory.
+
+- The Lazarus overworld repeats: walk far enough east and you return from the west.
+  The picture is one copy, cut through open sea. `--view south` looks under the water
+  at the cut, so it also draws 40 m of the northern sea again along the south edge.
+- The Underworld is six caves whose terrain never connects. They are placed side by
+  side, so the distances between them mean nothing. For more detail draw them one by
+  one: `uw-1`, `uw-2`, `uw-3`, `uw-4,uw-5`, `uw-6` and `uw-7`.
+- People, monsters, decals, effects, mist and the game's baked lighting aren't drawn. The
+  spots to click for sailing, docking and climbing are left out too.
+
+Needs the optional `trimesh`, `pyvista` and `vtk` packages.
+
+### `u5 map-export-glb`
+
+```text
+titan u5 map-export-glb [--layer overworld|underworld] [--region NAME[,NAME...]]
+                        [--no-objects] [-o FILE.glb] [-g DIR]
+```
+
+Write the same map as one textured 3D scene for Blender and other viewers. One
+unit is a metre, Y is up and north is -Z. The whole overworld is about 760 MB
+(290 MB with `--no-objects`); a region is up to about 50 MB. Needs the optional `trimesh` package.
 
 ## Ultima Underworld commands (`titan uw1`)
 
@@ -5409,15 +5590,16 @@ titan u8 map-render -m 5
 Show or edit the active `titan.toml` configuration.
 
 ```
-titan config [--edit]
+titan config [--edit | --fix]
 titan --config FILE config
 ```
 
 | Flag | Description |
 |------|-------------|
 | `--edit` | Open `titan.toml` in the system editor (`$VISUAL`, `$EDITOR`, `notepad`, or `nano`) |
+| `--fix` | Apply the automatic fixes for the problems `titan config` lists, backing up each file it edits |
 
-Without `--edit`, prints:
+Without either, prints:
 - Config file path
 - Multi-game sections when present: `[u8.*]`, `[u7bg.*]`, `[u7si.*]`
 - Legacy `[game]`/`[paths]` only when using legacy config format
@@ -9528,6 +9710,8 @@ capabilities including the selected GPU.
 Lighting combines VTK's light kit with a white camera headlight and an ambient
 material contribution; `--ambient-strength` and `--headlight-intensity` tune
 those two additions for dark source textures.
+Textures with holes (leaves, fences, banners, sails) are drawn solid with the
+holes cut out; water, glass and glowing effects stay see-through.
 `--resolution full` is the default 16,384x16,384 VTK window; `half` selects
 8,192x8,192. Supplying either `--width` or `--height` creates a square custom
 render at that edge, while supplying both allows an explicit rectangular
@@ -9981,6 +10165,10 @@ A value on the command line always wins.
 | `u9 color-cube-csv` | Export colour-cube tree nodes to CSV |
 | `u9 save-check` | Verify a save archive and its working files: allocator structure, every stored item handle's target, and fixed-file compatibility, reported as separate custody, structure and compatibility verdicts |
 | `u9 save-browse` | Browse selected or historical saves, plain integrity findings, maps, NPCs and activities; export offline reports and verified preserving backups |
+| `u5 lazarus-check` | Check an Ultima V: Lazarus install and the Dungeon Siege under it |
+| `u5 region-list` | List the regions of the Lazarus map |
+| `u5 map-render` | Render the Lazarus overworld, Underworld or one region to PNG |
+| `u5 map-export-glb` | Export Lazarus maps as a textured 3D scene (GLB) |
 | `uo art-export` | Export UO land/static art to PNG |
 | `uo gump-export` | Export UO gumps to PNG |
 | `uo texture-export` | Export UO land textures to PNG |

@@ -313,6 +313,13 @@ def u8_save_dir(config: dict) -> Optional[Path]:
     )
 
 
+def _save_dir_without_nonfixed(config: dict) -> Optional[Path]:
+    """The save folder old setups' ``U8SAVE.000`` default was in."""
+    section = u8_section(config)
+    paths = {k: v for k, v in section.get("paths", {}).items() if k != "nonfixed"}
+    return u8_save_dir({"u8": {**section, "paths": paths}})
+
+
 def resolve_u8_save(value: Optional[str], config: dict) -> Optional[Path]:
     """Resolve the save a U8 command should read, or ``None`` for the base world.
 
@@ -320,7 +327,8 @@ def resolve_u8_save(value: Optional[str], config: dict) -> Optional[Path]:
     (``U8SAVE.003``) or a path. A relative path that exists from the current
     folder is used as given; a bare name or slot is looked up in the save
     folder. With no *value*, ``[u8.paths] nonfixed`` is the default save (the
-    ``U8SAVE.000`` old setups wrote counts only when that file exists).
+    ``U8SAVE.000`` old setups wrote, in the save folder, counts only when that
+    file exists; a path anywhere else is always used as given).
 
     Raises ``ValueError`` for a slot number when no save folder is known.
     """
@@ -340,7 +348,12 @@ def resolve_u8_save(value: Optional[str], config: dict) -> Optional[Path]:
             legacy = Path(value).expanduser()
             if not legacy.is_absolute() and save_dir is not None:
                 legacy = _save_in_folder(value, save_dir)
-            return legacy if legacy.is_file() else None
+            if legacy.is_file():
+                return legacy
+            default_dir = _save_dir_without_nonfixed(config)
+            if legacy.is_absolute() and legacy.parent != default_dir:
+                return legacy  # chosen by the user: report it missing, don't hide it
+            return None
     save_dir = u8_save_dir(config)
     if save_dir is not None and (value.isdigit() or len(Path(value).parts) == 1):
         return _save_in_folder(value, save_dir)

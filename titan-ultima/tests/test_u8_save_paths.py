@@ -58,6 +58,19 @@ def test_old_setups_default_save_counts_only_when_it_exists(tmp_path: Path) -> N
     assert resolve_u8_save("0", section) == saves / "U8SAVE.000"  # asked for: as given
 
 
+def test_a_missing_default_save_outside_the_save_folder_is_not_hidden(
+    tmp_path: Path,
+) -> None:
+    """Old setups only ever named the save folder's U8SAVE.000; any other path was
+    the user's choice, so commands must report it missing, not use the base world."""
+    gone = tmp_path / "backup" / "U8SAVE.000"
+    for extra in ({}, {"savegame": (tmp_path / "saves").as_posix()}):
+        section = _section(tmp_path, nonfixed=gone.as_posix(), **extra)
+        assert resolve_u8_save(None, section) == gone
+    # The old default itself, with no save folder configured, still means the base world.
+    assert resolve_u8_save(None, _section(tmp_path, nonfixed="U8SAVE.000")) is None
+
+
 def test_flag_wins_over_config_default(tmp_path: Path) -> None:
     saves = tmp_path / "saves"
     section = _section(tmp_path, savegame=saves.as_posix(), nonfixed="3")

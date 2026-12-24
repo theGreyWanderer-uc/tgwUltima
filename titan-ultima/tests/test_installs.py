@@ -112,7 +112,15 @@ def _uo(root: Path) -> Path:
     return _files(root, ["tiledata.mul", "hues.mul"])
 
 
+def _u5laz(root: Path) -> Path:
+    from tests.test_u5_lazarus import make_game, make_lazarus
+
+    make_lazarus(make_game(root) / "u5ll" / "Lazarus")
+    return root
+
+
 BUILDERS = {
+    "u5laz": _u5laz,
     "u6": _u6,
     "md": _md,
     "uw1": _uw1,
