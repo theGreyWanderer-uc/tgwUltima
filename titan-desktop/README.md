@@ -35,15 +35,13 @@ offers to run titan's own `titan setup` in a terminal, then picks up the new con
 
 ## Install
 
-> Not on PyPI yet. Until the first release, run it from source as described below.
-
 ```bash
 pip install titan-desktop
 titan-desktop
 ```
 
-Needs Python 3.10 or newer. On Linux, Qt also needs the `libxcb-cursor0` package
-(`sudo apt install libxcb-cursor0` on Debian and Ubuntu).
+This installs titan too. It needs Python 3.10 or newer. On Linux, Qt also needs the
+`libxcb-cursor0` package (`sudo apt install libxcb-cursor0` on Debian and Ubuntu).
 
 You need your own copies of the games. The desktop comes with no game files.
 
@@ -110,5 +108,5 @@ tests/
 
 ## License
 
-MIT, see [LICENSE](LICENSE). `titan-ultima` and PySide6 are installed separately and have their
+MIT, see [LICENSE](LICENSE). `titan-ultima` and PySide6 are separate packages with their
 own licenses.

@@ -50,14 +50,14 @@ def _titan():
     except ImportError as exc:  # pragma: no cover - env problem, surfaced in UI
         raise TitanMissing(
             "titan-ultima is not installed in this Python environment "
-            f"({sys.executable}). Activate the 'titanDev' conda env."
+            f"({sys.executable}). Install it there with: pip install -U titan-ultima"
         ) from exc
     have = titan_contract()
     if have < CONTRACT:
         raise TitanMissing(
             f"titan {TITAN_VERSION} is too old: it has front-end contract {have}, "
-            f"titan-desktop needs {CONTRACT}. Run the desktop with a newer titan "
-            "(the 'titanDev' env's editable build)."
+            f"titan-desktop needs {CONTRACT}. Update it with: "
+            "pip install -U titan-ultima"
         )
     return config
 
