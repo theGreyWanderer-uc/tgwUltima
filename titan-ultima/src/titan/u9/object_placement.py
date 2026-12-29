@@ -30,13 +30,13 @@ import os
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from titan.errors import TitanError
 from titan.u9.flx_archive import U9FlxArchive
 from titan.u9.model import U9Model, U9ModelError
 from titan.u9.nonfixed import U9ExtraData
 from titan.u9.region_scene import U9RegionScene, U9WorldPosition
 from titan.u9.transform import mat4_trs, transform_point
 from titan.u9.types_dat import U9TypesDat
-from titan.errors import TitanError
 
 Vec2 = tuple[float, float]
 Vec3 = tuple[float, float, float]

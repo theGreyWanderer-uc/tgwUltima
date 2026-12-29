@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
-__all__ = ["case_insensitive_child", "rows_to_csv", "sha256_file", "write_csv"]
+__all__ = [
+    "GOG_SAVES",
+    "case_insensitive_child",
+    "game_file",
+    "numbered_name",
+    "rows_to_csv",
+    "sha256_file",
+    "write_csv",
+]
 
 import csv
 import hashlib
 import io
 import os
+import re
+import unicodedata
 from pathlib import Path
 
 
@@ -21,6 +31,33 @@ def case_insensitive_child(directory: Path, filename: str) -> Path | None:
         )
     except OSError:
         return None
+
+
+GOG_SAVES = "cloud_saves"
+"""Where a DOS game from GOG has what it writes: its DOSBox lays this folder over the game's own,
+so a save there has only the files that were written since."""
+
+
+def game_file(folder: str | os.PathLike[str], name: str) -> Path:
+    """The file *name* in *folder* as a DOS game sees it: one missing from a folder in
+    :data:`GOG_SAVES` is the one in the game's own folder."""
+    folder = Path(folder)
+    found = folder / name
+    for above in folder.parents:
+        if above.name.casefold() == GOG_SAVES and not found.is_file():
+            below = above.parent / folder.relative_to(above) / name
+            return below if below.is_file() else found
+    return found
+
+
+def numbered_name(number: int, name: str, digits: int = 4) -> str:
+    """What to call the file of the thing *number*, without the extension: its number and the
+    first words of its *name*, in letters every system takes."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    words = re.sub(r"[^A-Za-z0-9-]+", "_", plain.replace("'", "")).strip("_-")
+    if len(words) > 40:
+        words = words[:41].rpartition("_")[0] or words[:40]
+    return f"{number:0{digits}d}" + (f"_{words}" if words else "")
 
 
 def sha256_file(path: str | os.PathLike[str]) -> str:

@@ -19,11 +19,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from titan.errors import TitanError
 from titan.u9.animation_model_report import (
     U9AnimationModelReportError,
     build_animation_model_report,
 )
-from titan.errors import TitanError
 
 ANIMATION_LIBRARY_PLAN_SCHEMA = "titan.u9.animation-library-plan"
 ANIMATION_LIBRARY_PLAN_SCHEMA_VERSION = 1

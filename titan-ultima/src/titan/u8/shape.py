@@ -124,6 +124,14 @@ class U8Shape:
 
         return shape
 
+    @staticmethod
+    def count_frames(data: bytes) -> int:
+        """How many frames :meth:`from_data` would find, without decoding them."""
+        if len(data) < 6:
+            return 0
+        count = struct.unpack_from("<H", data, 4)[0]
+        return 0 if count > 20000 else min(count, (len(data) - 6) // 6)
+
     @classmethod
     def from_file(cls, filepath: str) -> U8Shape:
         """Load a shape from a ``.shp`` file."""

@@ -72,7 +72,14 @@ Example::
 
 from __future__ import annotations
 
-__all__ = ["U6Actor", "U6Actors", "U6ActorError", "U6ActorLayout", "U6_ACTOR_LAYOUT"]
+__all__ = [
+    "ALIGNMENT_NAMES",
+    "U6Actor",
+    "U6Actors",
+    "U6ActorError",
+    "U6ActorLayout",
+    "U6_ACTOR_LAYOUT",
+]
 
 import struct
 from dataclasses import dataclass
@@ -138,6 +145,9 @@ STATUS_ATTACK_EVIL = 0x20
 STATUS_ATTACK_GOOD = 0x40
 STATUS_IN_PARTY = 0x80
 STATUS_ALIGNMENT_MASK = 0x60
+
+ALIGNMENT_NAMES = {1: "neutral", 2: "evil", 3: "good", 4: "chaotic"}
+"""By :attr:`U6Actor.alignment`, and by the last digit of an egg's quality."""
 
 
 class U6ActorError(InvalidDataError):

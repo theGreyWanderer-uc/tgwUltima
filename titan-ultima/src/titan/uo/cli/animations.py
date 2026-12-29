@@ -259,7 +259,7 @@ def cmd_animation_export(args: SimpleNamespace) -> int:
 
     entries = _common._entry_iter(indexed, args.range_start, args.range_end)
     mobtypes = load_mobtypes(client / "mobtypes.txt")
-    outdir = _common._out(args) / "animations" / args.set_name
+    outdir = _common._out(args, "animations", args.set_name)
     outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
     saved_entries = 0
@@ -374,7 +374,7 @@ def cmd_animation_resolution_export(args: SimpleNamespace) -> int:
     # Temporarily disable body-name-based naming/metadata for resolution export.
     body_names: UOAnimationBodyNames | None = None
 
-    outdir = _common._out(args) / "animation_resolution"
+    outdir = _common._out(args, "animation_resolution")
     outdir.mkdir(parents=True, exist_ok=True)
     start = 0 if args.body_start is None else args.body_start
     end = 2048 if args.body_end is None else args.body_end
@@ -491,7 +491,12 @@ def cmd_animation_body_names_export(args: SimpleNamespace) -> int:
     return 1
 
 
-@meta(category="models", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="animations",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def animation_export_cmd(
     client: Annotated[
         Optional[str],
@@ -532,7 +537,12 @@ def animation_export_cmd(
     raise SystemExit(cmd_animation_export(SimpleNamespace(**locals())))
 
 
-@meta(category="models", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="animations",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def animation_resolution_export_cmd(
     client: Annotated[
         Optional[str],
@@ -573,7 +583,12 @@ def animation_resolution_export_cmd(
     raise SystemExit(cmd_animation_resolution_export(SimpleNamespace(**locals())))
 
 
-@meta(category="models", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="animations",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def animation_body_names_export_cmd(
     client: Annotated[
         Optional[str],

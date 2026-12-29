@@ -142,7 +142,8 @@ def _looks_like_text(data: bytes) -> bool:
 
 
 @meta(
-    category="audio",
+    subject="music",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )
@@ -181,7 +182,8 @@ def music_export_cmd(
 
 
 @meta(
-    category="audio",
+    subject="sounds",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )
@@ -207,7 +209,8 @@ def voc_export_cmd(
 
 
 @meta(
-    category="audio",
+    subject="sounds",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )

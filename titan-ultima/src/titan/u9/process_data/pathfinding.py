@@ -23,7 +23,6 @@ from titan.u9.process_data._base import (
     _validate_object_reference_index,
 )
 
-
 PATHFINDER_PROCESS_VERSION = 6
 # Fixed part up to and including the grid-present byte, then the tail after
 # the optional grid.
@@ -74,6 +73,9 @@ class U9PathGridState:
     and best-cell links are saved as raw pointers into the grid;
     ``grid_address`` is the grid's own address at save time, so
     :meth:`cell_index` converts any of them to a cell index.
+
+    The game never sets or reads ``cylinder_height``: it is whatever was in
+    memory, which can be NaN.
     """
 
     from_position: tuple[float, float, float]
@@ -133,7 +135,7 @@ class U9PathGridState:
             raise U9ProcessDataError(f"invalid path-grid size {x_cells}x{y_cells}")
         if v[27] not in (0, 1):
             raise U9ProcessDataError(f"invalid path-grid path-found flag {v[27]}")
-        _validate_finite(v[0:19] + v[23:25], "path-grid geometry")
+        _validate_finite(v[0:19] + v[23:24], "path-grid geometry")
         cursor = offset + PATH_GRID_HEADER.size
         count = x_cells * y_cells
         _require_bytes(data, cursor, count * PATH_GRID_CELL.size, "path-grid cells")

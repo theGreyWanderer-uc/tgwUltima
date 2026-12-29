@@ -193,36 +193,35 @@ class FormatInstructionsTests(unittest.TestCase):
 
 class KnownVariableAnnotationTests(unittest.TestCase):
     def test_known_int_variable_is_annotated(self):
-        data = bytes([OP_IF, OP_VAR, 0x14, OP_ENDIF])  # VAR 0x14 = KARMA
+        data = bytes([OP_IF, 0x14, OP_VAR, OP_ENDIF])  # 0x14 VAR = KARMA
         text = format_instructions(disassemble(data))
-        self.assertIn("VAR 20 ; KARMA", text)
+        self.assertIn("20 ; KARMA VAR", text)
 
     def test_svar_uses_the_string_table_not_the_int_table(self):
         # Slot 0x19 means PLAYER_NAME as a string var, HP as an int var.
-        data = bytes([OP_IF, OP_SVAR, 0x19, OP_ENDIF])
+        data = bytes([OP_IF, 0x19, OP_SVAR, OP_ENDIF])
         text = format_instructions(disassemble(data))
-        self.assertIn("SVAR 25 ; PLAYER_NAME", text)
+        self.assertIn("25 ; PLAYER_NAME SVAR", text)
         self.assertNotIn("HP", text)
 
     def test_var_with_the_same_slot_number_uses_the_int_table(self):
-        data = bytes([OP_IF, OP_VAR, 0x19, OP_ENDIF])
+        data = bytes([OP_IF, 0x19, OP_VAR, OP_ENDIF])
         text = format_instructions(disassemble(data))
-        self.assertIn("VAR 25 ; HP", text)
+        self.assertIn("25 ; HP VAR", text)
 
     def test_unknown_variable_number_is_not_annotated(self):
         data = bytes(
-            [OP_IF, OP_VAR, 0x02, OP_ENDIF]
+            [OP_IF, 0x02, OP_VAR, OP_ENDIF]
         )  # a per-script local, no known name
         text = format_instructions(disassemble(data))
-        self.assertIn("VAR 2", text)
+        self.assertIn("2 VAR", text)
         self.assertNotIn(";", text)
 
     def test_annotation_does_not_leak_to_a_later_operand(self):
-        # VAR KARMA GT 5 -- the literal 5 (GT's other operand) must stay plain.
-        data = bytes([OP_IF, OP_VAR, 0x14, OP_GT, 5, OP_ENDIF])
+        # KARMA > 20: the second 20 is a number, not the variable of that number.
+        data = bytes([OP_IF, 0x14, OP_VAR, 0xD3, 0x14, OP_GT, OP_ENDIF])
         text = format_instructions(disassemble(data))
-        self.assertIn("VAR 20 ; KARMA GT 5", text)
-        self.assertNotIn("5 ;", text)
+        self.assertIn("20 ; KARMA VAR 20 GT", text)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ import os
 import struct
 from dataclasses import dataclass
 from pathlib import Path
+
 from titan.errors import InvalidDataError
 
 MODEL_SLOT_COUNT = 8_000

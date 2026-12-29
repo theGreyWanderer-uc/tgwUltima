@@ -39,9 +39,15 @@ class TankEntry:
 
 
 class Tank:
-    """One open tank. Use as a context manager, or :meth:`close` it."""
+    """One open tank. Use as a context manager, or :meth:`close` it.
 
-    def __init__(self, path: str | Path) -> None:
+    Reading the index takes a tenth of a second. *entries*, from an earlier look at the same
+    tank, opens it again without.
+    """
+
+    def __init__(
+        self, path: str | Path, entries: Optional[dict[str, TankEntry]] = None
+    ) -> None:
         self.path = Path(path)
         self._stream = open(self.path, "rb")
         try:
@@ -53,7 +59,8 @@ class Tank:
             if self._data[:8] != b"DSigTank":
                 raise InvalidDataError(f"{self.path}: not a Dungeon Siege tank")
             (self.priority,) = struct.unpack_from("<I", self._data, 0x34)
-            self.entries = self._read_index()
+            (self._base,) = struct.unpack_from("<I", self._data, 24)
+            self.entries = self._read_index() if entries is None else entries
         except (struct.error, IndexError, KeyError, RecursionError) as error:
             self.close()
             raise InvalidDataError(f"{self.path}: damaged tank index") from error
@@ -82,7 +89,7 @@ class Tank:
 
     def _read_index(self) -> dict[str, TankEntry]:
         data = self._data
-        dirs_at, files_at, _index, self._base = struct.unpack_from("<4I", data, 12)
+        dirs_at, files_at = struct.unpack_from("<2I", data, 12)
 
         (count,) = struct.unpack_from("<I", data, dirs_at)
         parents: dict[int, tuple[int, str]] = {}
@@ -153,11 +160,16 @@ class Tank:
 
 class TankSet:
     """Several tanks read as one tree. Where two have the same file, the tank with the
-    higher :attr:`Tank.priority` wins, as in the game; between equals, the later one."""
+    higher :attr:`Tank.priority` wins, as in the game; between equals, the later one.
+
+    A closed set can still be read: that opens a tank for one file at a time, which suits a
+    list kept for long, of which little is looked at.
+    """
 
     def __init__(self, paths: Iterable[str | Path]) -> None:
         self.tanks: list[Tank] = []
         self._owner: dict[str, Tank] = {}
+        self._closed = False
         try:
             for path in paths:
                 self.tanks.append(Tank(path))
@@ -174,6 +186,7 @@ class TankSet:
         self.close()
 
     def close(self) -> None:
+        self._closed = True
         for tank in self.tanks:
             tank.close()
 
@@ -186,7 +199,11 @@ class TankSet:
     def read(self, path: str) -> bytes:
         """The contents of *path*; ``KeyError`` if no tank has it."""
         path = path.lower().lstrip("/")
-        return self._owner[path].read(path)
+        tank = self._owner[path]
+        if not self._closed:
+            return tank.read(path)
+        with Tank(tank.path, tank.entries) as again:
+            return again.read(path)
 
     def owner(self, path: str) -> Optional[Tank]:
         """The tank *path* is read from."""

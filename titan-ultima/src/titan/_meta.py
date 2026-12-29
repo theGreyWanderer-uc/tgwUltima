@@ -9,7 +9,7 @@ from __future__ import annotations
 
 __all__ = [
     "ANY_PARAM",
-    "COMMAND_CATEGORIES",
+    "ACTIONS",
     "CONTRACT",
     "PARAM_KINDS",
     "PATH_KINDS",
@@ -17,6 +17,9 @@ __all__ = [
     "RESULT_KINDS",
     "RecipeField",
     "RecipeSpec",
+    "SECTIONS",
+    "SUBJECTS",
+    "Subject",
     "ModInfo",
     "SaveInfo",
     "GAMES",
@@ -31,20 +34,64 @@ __all__ = [
     "discover_installs",
     "find_installs",
     "get_game",
+    "get_subject",
     "has_install_support",
     "has_mods",
     "has_saves",
     "inspect_install",
     "install_candidates",
+    "configure_install",
     "configured_install",
     "install_config",
+    "refresh_installs",
     "store_installs",
     "MapInfo",
     "has_maps",
     "list_maps",
     "map_command",
     "map_options",
+    "PaletteCycle",
+    "PaletteInfo",
+    "all_palettes_args",
+    "has_palettes",
+    "list_palettes",
+    "palette_command",
+    "ArchiveInfo",
+    "archive_command",
+    "has_archives",
+    "list_archives",
+    "PictureSetInfo",
+    "SoundSetInfo",
+    "OWN_PALETTE",
+    "PICTURE_COMMANDS",
+    "has_pictures",
+    "list_pictures",
+    "picture_command",
+    "has_sounds",
+    "list_sounds",
+    "sound_command",
+    "PLACED_COMMANDS",
+    "PlacedSetInfo",
+    "has_placed",
+    "list_placed",
+    "placed_command",
+    "TEXT_COMMANDS",
+    "TextSetInfo",
+    "has_texts",
+    "list_texts",
+    "text_command",
+    "MODEL_COMMAND",
+    "ModelSetInfo",
+    "has_models",
+    "list_models",
+    "model_command",
+    "ANIMATION_COMMAND",
+    "AnimationSetInfo",
+    "has_animations",
+    "list_animations",
+    "animation_command",
     "Flavor",
+    "bare_flavor",
     "default_flavors",
     "families",
     "flavor_config",
@@ -63,10 +110,20 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from importlib import import_module
 from pathlib import Path
-from typing import Callable, Iterable, Mapping, Optional, TypeVar
-from titan.errors import InvalidDataError, TitanError
+from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, TypeVar
 
-CONTRACT = 14
+from titan._vocabulary import ACTIONS, SECTIONS, SUBJECTS, Subject, get_subject
+from titan.errors import InvalidDataError, TitanError, UnsupportedError
+
+if TYPE_CHECKING:
+    from titan.animations import AnimationSet
+    from titan.audio import SoundSet
+    from titan.models import ModelSet
+    from titan.pictures import PictureSet
+    from titan.placed import FlagWriter, PlacedSet
+    from titan.texts import TextSet
+
+CONTRACT = 60
 """Version of the front-end contract: this module, ``titan._config``, ``titan._results``,
 ``titan.errors`` exit codes, ``titan._version``'s update check and the ``@meta`` tags.
 
@@ -85,7 +142,7 @@ class GameMeta:
     id: str
     """Stable id; equals ``config_section`` when the game has one."""
     game: str
-    """Groups platform versions of one game (``u3nes`` and a later ``u3pc``
+    """Groups platform versions of one game (``u3`` and ``u3nes``
     both use ``"u3"``). Equals ``id`` for single-platform games."""
     cli_group: str
     """titan command group, e.g. ``"u7"``."""
@@ -97,8 +154,8 @@ class GameMeta:
     game_option: Optional[str] = None
     """Value for commands in a shared group that take ``--game`` (``bg``/``si``)."""
     install: Optional[str] = None
-    """Module with the install protocol (``install_candidates``,
-    ``discover_installs``, ``install_config``, optionally ``configured_install``);
+    """Module with the install protocol (``install_candidates``, ``discover_installs``,
+    ``install_config``, optionally ``configured_install`` and ``base_correction``);
     ``None`` when titan finds no installs for the game."""
     saves: Optional[str] = None
     """Module with ``list_saves`` and ``resolve_save``, when titan lists saves."""
@@ -116,54 +173,225 @@ class GameMeta:
     maps: Optional[str] = None
     """Module with ``MAP_COMMAND`` and ``list_maps(flavor, config)``, when titan
     lists the game's maps (:func:`list_maps`)."""
+    palettes: Optional[str] = None
+    """Module with ``PALETTE_COMMAND``, ``list_palettes(flavor, config)`` and
+    ``all_palettes_args(flavor, config)``, when titan lists the game's palettes
+    (:func:`list_palettes`)."""
+    archives: Optional[str] = None
+    """Module with ``list_archives(flavor, config)``, when titan lists the game's
+    archives (:func:`list_archives`)."""
+    pictures: Optional[str] = None
+    """Module with ``list_pictures(flavor, config)``, when titan lists the game's sprites,
+    tiles, gumps and story pictures (:func:`list_pictures`)."""
+    picture_subjects: tuple[str, ...] = ("sprites", "tiles", "gumps")
+    """What :attr:`pictures` lists, for a game with more kinds or fewer: ``"scenes"`` are the
+    pictures its story is told with."""
+    fonts: Optional[str] = None
+    """Module with ``list_fonts(flavor, config)``, when titan lists the game's fonts
+    (:func:`list_pictures`)."""
+    sounds: Optional[str] = None
+    """Module with ``list_sounds(flavor, config)``, when titan lists the game's sounds,
+    speech and music (:func:`list_sounds`)."""
+    sound_subjects: tuple[str, ...] = ("sounds", "music")
+    """What :attr:`sounds` lists, for a game with music alone."""
+    placed: Optional[str] = None
+    """Module with ``list_placed(flavor, config, save)``, when titan lists what is on the
+    game's maps: objects, containers, eggs and triggers (:func:`list_placed`). *save* is the
+    file or folder of a save, for a game with :attr:`saves`, else ``None``."""
+    placed_subjects: tuple[str, ...] = ("objects", "containers", "eggs")
+    """What :attr:`placed` lists, for a game without some of them."""
+    people: Optional[str] = None
+    """Module with ``list_people(flavor, config, save)``, like :attr:`placed`, when titan
+    lists the game's people, their schedules or its monsters (:func:`list_placed`)."""
+    people_subjects: tuple[str, ...] = ("npcs", "schedules", "monsters")
+    """What :attr:`people` lists, for a game without some of them."""
+    story: Optional[str] = None
+    """Module with ``list_story(flavor, config, save)``, like :attr:`placed`, when titan
+    says what is in the game's saves and lists its story flags (:func:`list_placed`)."""
+    writes_flags: bool = False
+    """Whether titan can write a copy of a save with other story flags set: then the flags of a
+    save have a :attr:`PlacedSetInfo.writer`."""
+    types: Optional[str] = None
+    """Module with ``list_types(flavor, config, save)``, like :attr:`placed`, when titan says
+    what the game's kinds of things are: what they weigh, what they're for
+    (:func:`list_placed`)."""
+    places: Optional[str] = None
+    """Module with ``list_places(flavor, config, save)``, like :attr:`placed`, when titan
+    lists the places on the game's maps: towns, zones, houses (:func:`list_placed`)."""
+    texts: Optional[str] = None
+    """Module with ``list_texts(flavor, config)``, when titan lists the game's books and signs,
+    its names and messages, its conversations or its scripts (:func:`list_texts`)."""
+    text_subjects: tuple[str, ...] = ("books", "text", "conversations", "scripts")
+    """What :attr:`texts` lists, for a game without some of them."""
+    models: Optional[str] = None
+    """Module with ``list_models(flavor, config)``, when the game has 3D models and titan
+    lists them (:func:`list_models`)."""
+    animations: Optional[str] = None
+    """Module with ``list_animations(flavor, config)``, when titan lists what moves in the
+    game (:func:`list_animations`)."""
 
 
 GAMES: tuple[GameMeta, ...] = (
-    GameMeta("u3nes", "u3", "u3", "nes", None),
+    GameMeta(
+        "u1", "u1", "u1", "dos", "u1",
+        install="titan.u1.install", maps="titan.u1.map_list",
+        palettes="titan.u1.palette_list", pictures="titan.u1.picture_list",
+        picture_subjects=("sprites", "tiles", "scenes"),
+    ),
+    GameMeta(
+        "u2", "u2", "u2", "dos", "u2",
+        install="titan.u2.install", maps="titan.u2.map_list",
+        palettes="titan.u2.palette_list", pictures="titan.u2.picture_list",
+        picture_subjects=("sprites", "tiles", "scenes"),
+    ),
+    GameMeta(
+        "u3", "u3", "u3", "dos", "u3", game_option="dos",
+        install="titan.u3.install", maps="titan.u3.map_list",
+        palettes="titan.u3.palette_list", pictures="titan.u3.picture_list",
+        picture_subjects=("sprites", "tiles", "scenes"),
+        fonts="titan.u3.font_list",
+    ),
+    GameMeta(
+        "u3nes", "u3", "u3", "nes", None, game_option="nes",
+        maps="titan.u3.nes_map_list",
+    ),
+    GameMeta(
+        "u4", "u4", "u4", "dos", "u4",
+        install="titan.u4.install", maps="titan.u4.map_list",
+        palettes="titan.u4.palette_list", pictures="titan.u4.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.u4.font_list",
+    ),
+    GameMeta(
+        "u5", "u5", "u5", "dos", "u5",
+        install="titan.u5.install", maps="titan.u5.map_list",
+        palettes="titan.u5.palette_list", pictures="titan.u5.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.u5.font_list",
+    ),
     # Ultima V: Lazarus, the Dungeon Siege remake; family "u5" so it shares Ultima V's card.
     GameMeta(
-        "u5laz", "u5laz", "u5", "windows", "u5laz",
-        install="titan.u5.install", path_kinds="U5LAZ_PATH_KINDS", family="u5",
-        maps="titan.u5.map_list",
+        "u5laz", "u5laz", "u5laz", "windows", "u5laz",
+        install="titan.u5laz.install", path_kinds="U5LAZ_PATH_KINDS", family="u5",
+        maps="titan.u5laz.map_list", archives="titan.u5laz.archive_list",
+        pictures="titan.u5laz.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.u5laz.font_list", types="titan.u5laz.type_list",
+        places="titan.u5laz.place_list",
+        sounds="titan.u5laz.sound_list",
+        placed="titan.u5laz.placed_list", people="titan.u5laz.people_list",
+        texts="titan.u5laz.text_list", models="titan.u5laz.model_list", animations="titan.u5laz.animation_list",
     ),
     GameMeta(
         "u6", "u6", "u6", "dos", "u6",
         install="titan.u6.install", saves="titan.u6.saves", path_kinds="U6_PATH_KINDS",
-        maps="titan.u6.map_list",
+        maps="titan.u6.map_list", palettes="titan.u6.palette_list",
+        archives="titan.u6.archive_list", pictures="titan.u6.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.u6.font_list", types="titan.u6.type_list",
+        sounds="titan.u6.sound_list", sound_subjects=("music",),
+        placed="titan.u6.placed_list",
+        people="titan.u6.people_list",
+        story="titan.u6.story_list", writes_flags=True,
+        texts="titan.u6.text_list", text_subjects=("books", "text", "conversations"),
+        animations="titan.u6.animation_list",
     ),
     GameMeta(
         "md", "md", "md", "dos", "md",
         install="titan.md.install", saves="titan.md.saves", path_kinds="MD_PATH_KINDS",
-        maps="titan.md.map_list",
+        maps="titan.md.map_list", palettes="titan.md.palette_list",
+        archives="titan.md.archive_list", pictures="titan.md.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.md.font_list", types="titan.md.type_list",
+        sounds="titan.md.sound_list", sound_subjects=("music",),
+        placed="titan.md.placed_list",
+        people="titan.md.people_list",
+        story="titan.md.story_list", writes_flags=True,
+        texts="titan.md.text_list", text_subjects=("books", "text", "conversations"),
+        animations="titan.md.animation_list",
     ),
-    GameMeta("uw1", "uw1", "uw1", "dos", "uw1", install="titan.uw1.install"),
+    GameMeta("uw1", "uw1", "uw1", "dos", "uw1", install="titan.uw1.install",
+             maps="titan.uw1.map_list",
+             palettes="titan.uw1.palette_list", archives="titan.uw1.archive_list", pictures="titan.uw1.picture_list",
+             fonts="titan.uw1.font_list", types="titan.uw1.type_list",
+             sounds="titan.uw1.sound_list", placed="titan.uw1.placed_list",
+             people="titan.uw1.people_list", people_subjects=("npcs", "monsters"),
+             texts="titan.uw1.text_list", models="titan.uw1.model_list",
+             animations="titan.uw1.animation_list"),
     GameMeta(
         "u7bg", "u7bg", "u7", "dos", "u7bg", game_option="bg",
         install="titan.u7.install", saves="titan.u7.saves", mods="titan.u7.mods",
         path_kinds="U7_PATH_KINDS", family="u7", flavors="titan.u7.flavors",
-        maps="titan.u7.map_list",
+        maps="titan.u7.map_list", palettes="titan.u7.palette_list",
+        archives="titan.u7.archive_list", pictures="titan.u7.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.u7.font_list", types="titan.u7.type_list",
+ places="titan.u7.place_list",
+        sounds="titan.u7.sound_list",
+        placed="titan.u7.placed_list", people="titan.u7.people_list",
+        story="titan.u7.story_list", writes_flags=True, texts="titan.u7.text_list",
+        animations="titan.u7.animation_list",
     ),
     GameMeta(
         "u7si", "u7si", "u7", "dos", "u7si", game_option="si",
         install="titan.u7.install", saves="titan.u7.saves", mods="titan.u7.mods",
         path_kinds="U7_PATH_KINDS", family="u7", flavors="titan.u7.flavors",
-        maps="titan.u7.map_list",
+        maps="titan.u7.map_list", palettes="titan.u7.palette_list",
+        archives="titan.u7.archive_list", pictures="titan.u7.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.u7.font_list", types="titan.u7.type_list",
+ places="titan.u7.place_list",
+        sounds="titan.u7.sound_list",
+        placed="titan.u7.placed_list", people="titan.u7.people_list",
+        story="titan.u7.story_list", writes_flags=True, texts="titan.u7.text_list",
+        animations="titan.u7.animation_list",
     ),
     GameMeta("uw2", "uw2", "uw2", "dos", "uw2", install="titan.uw2.install",
-             maps="titan.uw2.map_list"),
+             maps="titan.uw2.map_list", palettes="titan.uw2.palette_list",
+             archives="titan.uw2.archive_list", pictures="titan.uw2.picture_list",
+             picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+             fonts="titan.uw2.font_list", types="titan.uw2.type_list",
+             sounds="titan.uw2.sound_list", placed="titan.uw2.placed_list",
+             people="titan.uw2.people_list", people_subjects=("npcs", "monsters"),
+             texts="titan.uw2.text_list", models="titan.uw2.model_list",
+             animations="titan.uw2.animation_list"),
     GameMeta(
         "u8", "u8", "u8", "dos", "u8",
         install="titan.u8.install", saves="titan.u8.saves", path_kinds="U8_PATH_KINDS",
         flavors="titan.u8.flavors", maps="titan.u8.map_list",
+        palettes="titan.u8.palette_list",
+        archives="titan.u8.archive_list", pictures="titan.u8.picture_list",
+        fonts="titan.u8.font_list", types="titan.u8.type_list",
+        sounds="titan.u8.sound_list",
+        placed="titan.u8.placed_list",
+        people="titan.u8.people_list", people_subjects=("npcs", "monsters"),
+        story="titan.u8.story_list", texts="titan.u8.text_list",
+        animations="titan.u8.animation_list",
+        picture_subjects=("sprites", "gumps"),  # its ground is made of shapes too
     ),
     GameMeta(
         "uo", "uo", "uo", "windows", "uo",
         install="titan.uo.installs", flavors="titan.uo.flavors", maps="titan.uo.map_list",
+        palettes="titan.uo.palette_list",
+        archives="titan.uo.archive_list", pictures="titan.uo.picture_list",
+        fonts="titan.uo.font_list", types="titan.uo.type_list",
+ places="titan.uo.place_list",
+        sounds="titan.uo.sound_list",
+        placed="titan.uo.placed_list", placed_subjects=("objects",),
+        texts="titan.uo.text_list", text_subjects=("text",),
+        animations="titan.uo.animation_list",
     ),
     GameMeta(
         "u9", "u9", "u9", "windows", "u9",
         install="titan.u9.install", saves="titan.u9.saves", path_kinds="U9_PATH_KINDS",
-        maps="titan.u9.map_list",
+        maps="titan.u9.map_list", palettes="titan.u9.palette_list",
+        archives="titan.u9.archive_list", pictures="titan.u9.picture_list",
+        fonts="titan.u9.font_list", types="titan.u9.type_list",
+ places="titan.u9.place_list",
+        sounds="titan.u9.sound_list",
+        placed="titan.u9.placed_list", people="titan.u9.people_list",
+        story="titan.u9.story_list", texts="titan.u9.text_list",
+        models="titan.u9.model_list", animations="titan.u9.animation_list",
     ),
 )  # fmt: skip
 """Every game and platform titan supports. A game absent here is unsupported.
@@ -221,24 +449,6 @@ RESULT_KINDS = frozenset(
 )
 """What a command can produce; a ``format`` parameter picks between several."""
 
-COMMAND_CATEGORIES: tuple[tuple[str, str], ...] = (
-    ("archives", "Archives"),  # containers: Flex/FLX/LIB extraction and repacking
-    ("palettes", "Palettes & colour"),
-    ("graphics", "Shapes & art"),  # shapes, textures, tiles, fonts, gumps
-    ("models", "Models & animation"),
-    ("audio", "Music & sound"),
-    (
-        "world",
-        "World",
-    ),  # maps, regions, objects, eggs, places (rendering also has a Maps page)
-    ("characters", "Characters"),  # NPCs, monsters, actors, schedules
-    ("saves", "Saves & state"),
-    ("text", "Text & scripts"),  # books, conversations, usecode, scripts
-    ("data", "Data tables"),  # everything else: type tables, flags, lookups
-)
-"""``(id, label)`` for every command category, in display order; each visible
-command's :attr:`CommandMeta.category` is one of these ids."""
-
 _ATTR = "__titan_meta__"
 _F = TypeVar("_F", bound=Callable[..., object])
 
@@ -270,9 +480,16 @@ class CommandMeta:
     game's ``[<section>.paths]``), or ``"root"`` for :attr:`Installation.root`.
     A parameter without one is still from the install; titan just can't name
     which file (any FLX, say)."""
-    category: str = ""
-    """What the command is about, an id from :data:`COMMAND_CATEGORIES`; front
-    ends group commands by it. Every visible command has one."""
+    subject: str = ""
+    """What the command is about, the id of one of :data:`SUBJECTS`; front ends
+    group commands by it. Every visible command has one."""
+    action: str = ""
+    """What the command does with it, an id from :data:`ACTIONS`. Every visible
+    command has one."""
+    advanced: bool = False
+    """For studying the game's files rather than using what's in them (opcode
+    counts, derived caches, tables only an authoring tool reads). Front ends keep
+    it out of the way until asked."""
     option_groups: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     """``{parameter: options that only matter once it is set}`` (a flag on, a
     value given), e.g. ``{"grid": ("grid_size",)}``. Front ends show them under
@@ -292,6 +509,11 @@ class CommandMeta:
     """``{title: options}`` shown together behind one switch of that title, for
     options with no parent of their own (U8's ``--no-*`` type-flag exclusions, UW2's
     geometry tuning). Off, none of them is sent."""
+    game: str = ""
+    """The one game it is for, by :attr:`GameMeta.id`, where games that share its group
+    have no use for it (``u3 map-create`` makes a map of the NES version, ``"u3nes"``).
+    Empty means the group's games in general, those that need no install aside: they
+    have only the commands that name them."""
 
     def recipe_spec(self) -> Optional[RecipeSpec]:
         """The recipe this command reads, or ``None``. Imports the recipe module."""
@@ -326,12 +548,15 @@ def meta(
     results: Iterable[str] = (),
     recipe: Optional[str] = None,
     resources: Optional[Mapping[str, str]] = None,
-    category: str = "",
+    subject: str = "",
+    action: str = "",
+    advanced: bool = False,
     option_groups: Optional[Mapping[str, Iterable[str]]] = None,
     option_alternatives: Optional[Mapping[str, Iterable[str]]] = None,
     defaults: Optional[Mapping[str, str]] = None,
     labels: Optional[Mapping[str, str]] = None,
     option_sets: Optional[Mapping[str, Iterable[str]]] = None,
+    game: str = "",
 ) -> Callable[[_F], _F]:
     """Attach :class:`CommandMeta` to a command function.
 
@@ -348,12 +573,15 @@ def meta(
         tuple(results),
         recipe,
         dict(resources or {}),
-        category,
+        subject,
+        action,
+        advanced,
         {key: tuple(names) for key, names in (option_groups or {}).items()},
         {key: tuple(names) for key, names in (option_alternatives or {}).items()},
         dict(defaults or {}),
         dict(labels or {}),
         {title: tuple(names) for title, names in (option_sets or {}).items()},
+        game,
     )
 
     def decorate(fn: _F) -> _F:
@@ -670,7 +898,9 @@ class Installation:
     has that section (UW1, UW2 and UO name their own keys)."""
     problems: Mapping[str, str] = field(default_factory=dict)
     """Resource key -> what's wrong (``"NOT FOUND"``, ``"INVALID: ..."``) for
-    the files a valid install needs. Empty for a usable install."""
+    the files a valid install needs. Empty for a usable install. The key ``"root"``
+    says the game isn't there at all: :attr:`root` doesn't exist (``"NOT FOUND"``) or
+    holds none of its files."""
     settings: Mapping[str, str] = field(default_factory=dict)
     """Other facts ``[<section>.game]`` records, e.g. U8 ``language``."""
     configured: frozenset[str] = frozenset()
@@ -834,6 +1064,33 @@ def install_config(install: Installation) -> dict:
     return {section: provider.install_config(install)}
 
 
+def configure_install(install: Installation, path: Path) -> Optional[Path]:
+    """Make *install* the one the ``titan.toml`` at *path* selects for its game.
+
+    What ``titan setup`` does for one game, without questions: *install* comes from
+    :func:`find_installs` or, for a folder someone chose, :func:`inspect_install`.
+    Everything else in the file stays (its comments don't); paths set inside the old
+    folder become the new install's. Returns the backup of the file as it was, or
+    ``None`` when there was no file yet.
+
+    Raises :class:`~titan.errors.InvalidDataError` for an install with
+    :attr:`Installation.problems`, and :class:`~titan.errors.ConfigFileError` for a
+    file titan can't read; neither changes anything.
+    """
+    from titan._setup_config import configure_install as configure
+
+    return configure(install, path)
+
+
+def refresh_installs() -> None:
+    """Read the stores' and launchers' records again on the next question about
+    installs, to notice a game installed or removed since. They are kept for half a
+    minute otherwise."""
+    from titan import _stores
+
+    _stores.refresh()
+
+
 def configured_install(
     game_id: str, config: Optional[dict] = None
 ) -> Optional[Installation]:
@@ -843,7 +1100,8 @@ def configured_install(
     what :func:`inspect_install` finds there, with each ``[<section>.paths]``
     key on top (relative paths are under the base). A configured path that
     doesn't exist is left out of ``resources`` and reported in ``problems``
-    as ``"NOT FOUND"``; a ``working-dir`` that doesn't exist yet stays in
+    as ``"NOT FOUND"``, and a folder without the game (deleted, moved, or never the
+    game's) as ``problems["root"]``; a ``working-dir`` that doesn't exist yet stays in
     ``resources`` (commands extract into it) and is reported as
     ``"NOT EXTRACTED"``. ``settings`` are the other ``[<section>.game]`` keys
     (U8 ``language``) over what detection found. ``None`` when the config
@@ -855,14 +1113,44 @@ def configured_install(
     game = get_game(game_id)
     if game is None or game.config_section is None:
         return None
+    install = _selected_install(game, _loaded_config(config))
+    if install is None or _game_is_there(install, game.config_section):
+        return install
+    status = "INVALID: none of the game's files" if install.root.is_dir() else NOT_FOUND
+    return replace(install, problems={"root": status, **install.problems})
+
+
+NOT_FOUND = "NOT FOUND"
+"""An :attr:`Installation.problems` value: there is no such file or folder."""
+
+
+def _game_is_there(install: Installation, section: str) -> bool:
+    """Whether titan has any of the game's own files, in the configured folder or
+    elsewhere (Exult's copy, absolute paths). Saves and extracted data don't count."""
+    if install.root == Path():  # no folder configured: every path is the user's own
+        return True
+    for key, path in install.resources.items():
+        kind = path_kind(section, key)
+        if kind in ("install-file", "install-dir") or (
+            kind is None and path.is_relative_to(install.root)
+        ):
+            if path.exists():
+                return True
+    return False
+
+
+def _selected_install(game: GameMeta, config: dict) -> Optional[Installation]:
+    """:func:`configured_install` before checking that the game is there."""
+    game_id = game.id
+    section_name = game.config_section or game_id
     if game_id in _INSTALL_PROVIDERS:
         provider, extra = _install_provider(game_id)
         hook = getattr(provider, "configured_install", None)
         if hook is not None:
-            return hook(_loaded_config(config), *extra)
+            return hook(config, *extra)
     from titan._config import resolve_config_path
 
-    section = _loaded_config(config).get(game.config_section, {})
+    section = config.get(section_name, {})
     base = section.get("game", {}).get("base")
     if not base:
         return None
@@ -878,7 +1166,7 @@ def configured_install(
         path = resolve_config_path(value, root)
         if path is not None and path.exists():
             resources[key] = path
-        elif path is not None and path_kind(game.config_section, key) == "working-dir":
+        elif path is not None and path_kind(section_name, key) == "working-dir":
             resources[key] = path
             problems[key] = "NOT EXTRACTED"
         else:
@@ -919,7 +1207,8 @@ class Flavor:
     title: str
     """A short name without the game's (``"Exult"``, ``"Keyring"``, ``"Steam"``)."""
     kind: str
-    """``"install"``, ``"engine"``, ``"mod"``, ``"exult-game"`` or ``"client"``."""
+    """``"install"``, ``"engine"``, ``"mod"``, ``"exult-game"``, ``"client"``, or ``"none"``
+    (:func:`bare_flavor`)."""
     install: Optional[Installation] = None
     """The install it reads; its :attr:`~Installation.problems` say what's missing."""
     engine: str = ""
@@ -1059,6 +1348,13 @@ def list_flavors(game_id: str, config: Optional[dict] = None) -> list[Flavor]:
     return provider.list_flavors(loaded, *((game_id,) if shared else ()))
 
 
+def bare_flavor(game_id: str) -> Flavor:
+    """What a game that needs no install (no :attr:`GameMeta.config_section`) is worked on
+    as, for :func:`list_maps` and its like: the game and nothing else. There is nothing to
+    choose, so :func:`list_flavors` doesn't list it."""
+    return Flavor(game_id, "", "", "none", saves_readable=False)
+
+
 def flavor_config(flavor: Flavor, config: Optional[dict] = None) -> dict:
     """The user's config with *flavor*'s sections laid over it, key by key: a
     key :attr:`Flavor.config` sets (``[u8.paths] savegame``) replaces the
@@ -1105,13 +1401,15 @@ class MapInfo:
     key: str
     """Stable within the flavor: ``"0"``, ``"0x01"``, ``"region:12"``."""
     title: str
-    """What to call it (``"Main world"``, ``"Map 01"``, ``"Region 12"``)."""
+    """What to call it (``"Main world"``, ``"Map 01"``, ``"Britannia"``)."""
     args: Mapping[str, str] = field(default_factory=dict)
     """:func:`map_command` parameter name -> value that renders this map
     (``{"map_num": "1", "map_root": "..."}``, U9 ``{"terrain": "..."}``); give
-    them to the command's form, then its other inputs come from the flavor."""
+    them to the command's form, then its other inputs come from the flavor. ``""``
+    means leave that parameter out and don't offer it: it would choose another map
+    (U5's ``region`` while a whole ``layer`` is drawn)."""
     notes: tuple[str, ...] = ()
-    """Facts to show (e.g. where a mod's map comes from)."""
+    """Facts to show (e.g. where a mod's map comes from, or a U9 region's number)."""
 
 
 _MAP_PROVIDERS = {entry.id: entry.maps for entry in GAMES if entry.maps}
@@ -1147,6 +1445,643 @@ def list_maps(flavor: Flavor, config: Optional[dict] = None) -> list[MapInfo]:
     if module is None:
         return []
     return import_module(module).list_maps(flavor, _loaded_config(config))
+
+
+# --- palettes --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PaletteCycle:
+    """A run of palette entries whose colours the game moves through."""
+
+    start: int
+    length: int
+    name: str = ""
+    """What titan or the game's engine calls it (U7 ``"fire"``), or ``""``."""
+
+
+@dataclass(frozen=True)
+class PaletteInfo:
+    """One palette a flavor has, with its colours (see :func:`list_palettes`)."""
+
+    key: str
+    """Stable within the flavor: ``"slot:3"``, ``"hue:41"``."""
+    title: str
+    """What to call it (``"Night"``, ``"Hue 41"``)."""
+    colors: tuple[tuple[int, int, int], ...] = ()
+    """``(r, g, b)``, 8 bits per channel: 256, or a UO hue's 32. Empty with an
+    :attr:`error`."""
+    args: Mapping[str, str] = field(default_factory=dict)
+    """:func:`palette_command` parameter name -> value that exports this palette;
+    its other inputs come from the flavor. ``""`` means leave that parameter out and
+    don't offer it, as in :attr:`MapInfo.args`."""
+    notes: tuple[str, ...] = ()
+    """Facts to show: the file it's from, what a mod did to it."""
+    roles: Mapping[int, str] = field(default_factory=dict)
+    """Entries that aren't plain colours -> what they are (``"transparent in
+    sprites"``)."""
+    cycles: tuple[PaletteCycle, ...] = ()
+    """The entries the game animates."""
+    frames: tuple[Mapping[int, tuple[int, int, int]], ...] = ()
+    """One round of :attr:`cycles`: for each step, the entries whose colour
+    differs from :attr:`colors`. Empty when nothing moves, or titan knows only
+    which entries do (U6)."""
+    frame_ms: int = 0
+    """How long the game shows each step; ``0`` when titan doesn't know."""
+    error: str = ""
+    """Why titan can't read this palette, else ``""``."""
+
+
+_PALETTE_PROVIDERS = {entry.id: entry.palettes for entry in GAMES if entry.palettes}
+"""From :data:`GAMES`: game id -> module with ``PALETTE_COMMAND``,
+``list_palettes(flavor, config)`` and ``all_palettes_args(flavor, config)``."""
+
+
+def has_palettes(game_id: str) -> bool:
+    """Whether titan lists palettes for *game_id* (:func:`list_palettes`)."""
+    return game_id in _PALETTE_PROVIDERS
+
+
+def palette_command(game_id: str) -> Optional[tuple[str, ...]]:
+    """The command that exports *game_id*'s palettes, e.g. ``("u7", "palette-export")``."""
+    module = _PALETTE_PROVIDERS.get(game_id)
+    return tuple(import_module(module).PALETTE_COMMAND) if module else None
+
+
+def list_palettes(flavor: Flavor, config: Optional[dict] = None) -> list[PaletteInfo]:
+    """The palettes *flavor* has, in the game's order, colours included.
+
+    Read from the flavor's own data (a mod's palettes over its base game's). One
+    that can't be read is listed with its :attr:`~PaletteInfo.error`. ``[]`` when
+    the game lists no palettes or the flavor's file isn't there.
+    """
+    module = _PALETTE_PROVIDERS.get(flavor.game_id)
+    if module is None:
+        return []
+    return import_module(module).list_palettes(flavor, _loaded_config(config))
+
+
+def all_palettes_args(
+    flavor: Flavor, config: Optional[dict] = None
+) -> Optional[dict[str, str]]:
+    """:func:`palette_command` parameters that export every palette of
+    :func:`list_palettes` in one run (``""``: leave it out), or ``None`` when there's
+    no palette file."""
+    module = _PALETTE_PROVIDERS.get(flavor.game_id)
+    if module is None:
+        return None
+    return import_module(module).all_palettes_args(flavor, _loaded_config(config))
+
+
+# --- archives --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ArchiveInfo:
+    """One archive a flavor has: a file holding many entries (see :func:`list_archives`).
+
+    :func:`titan.archives.open_archive` reads what's inside, given :attr:`path` and the
+    ``archive_format`` of :attr:`args`."""
+
+    key: str
+    """Stable within the flavor: the file's path in the install."""
+    title: str
+    """What to call it: its file name, with the folder it's in where that matters."""
+    path: Path
+    format: str
+    """A key of :data:`titan.archives.ARCHIVE_FORMATS`; ``""`` with an :attr:`error`."""
+    slots: int = 0
+    """Places for entries, used or not; ``0`` when only reading it all would tell."""
+    size: int = 0
+    """The file's size in bytes."""
+    args: Mapping[str, str] = field(default_factory=dict)
+    """:func:`archive_command` parameter name -> value that extracts the whole archive.
+    ``""`` means leave that parameter out and don't offer it, as in
+    :attr:`MapInfo.args`; put entry numbers (:func:`titan.archives.format_entries`) in
+    ``entries`` to extract only those."""
+    notes: tuple[str, ...] = ()
+    """Facts to show: what it holds, the mod it's from."""
+    error: str = ""
+    """Why titan can't read this file, else ``""``."""
+
+
+_ARCHIVE_PROVIDERS = {entry.id: entry.archives for entry in GAMES if entry.archives}
+"""From :data:`GAMES`: game id -> module with ``list_archives(flavor, config)``."""
+
+
+def has_archives(game_id: str) -> bool:
+    """Whether titan lists archives for *game_id* (:func:`list_archives`)."""
+    return game_id in _ARCHIVE_PROVIDERS
+
+
+def archive_command(game_id: str) -> Optional[tuple[str, ...]]:
+    """The command that extracts one of *game_id*'s archives, e.g.
+    ``("u7", "archive-extract")``."""
+    game = get_game(game_id)
+    return (game.cli_group, "archive-extract") if game and game.archives else None
+
+
+def list_archives(flavor: Flavor, config: Optional[dict] = None) -> list[ArchiveInfo]:
+    """The archives *flavor* has: what an archive picker offers.
+
+    Found in the flavor's own folders (a mod's before its base game's). Files are
+    recognised by what's in them, not read through. ``[]`` when the game has no
+    archives titan reads, or the flavor's files aren't there.
+    """
+    module = _ARCHIVE_PROVIDERS.get(flavor.game_id)
+    if module is None:
+        return []
+    return import_module(module).list_archives(flavor, _loaded_config(config))
+
+
+# --- pictures --------------------------------------------------------------
+
+
+OWN_PALETTE = "own"
+"""A :attr:`PictureSetInfo.palette` that isn't one of the game's list: each picture is
+drawn with the palette the game shows it in."""
+
+
+@dataclass(frozen=True)
+class PictureSetInfo:
+    """One set of numbered pictures a flavor has: its objects, its portraits, its walls; or
+    one of its fonts (see :func:`list_pictures`)."""
+
+    key: str
+    """The set's name in every game that has one (``"objects"``, ``"ground"``)."""
+    title: str
+    """What to call it: ``"Objects"``."""
+    path: Path
+    """The file it's in (the first, where there are several); a mod's own when it has one."""
+    open: Callable[[], "PictureSet"] = field(repr=False, compare=False)
+    """Reads the set, for a font a :class:`titan.pictures.Font`. May take seconds for the
+    largest; raises ``TitanError`` or ``OSError`` when it can't be read."""
+    subject: str = "sprites"
+    """The subject the set belongs to (:data:`SUBJECTS`): ``"sprites"``, ``"tiles"``,
+    ``"gumps"``, ``"scenes"`` or ``"fonts"``."""
+    noun: str = "sprite"
+    """What one of its pictures is called: ``"sprite"``, ``"tile"``, ``"pointer"``,
+    ``"character"``."""
+    palette: str = ""
+    """Key of the palette (:func:`list_palettes`) the set is drawn with unless another is
+    given; :data:`OWN_PALETTE` when that isn't one palette, or not one of that list; ``""``
+    when the pictures have colours of their own (UO, U9, Lazarus)."""
+    args: Mapping[str, str] = field(default_factory=dict)
+    """:func:`picture_command` parameter name -> value that exports the whole set.
+    ``""`` means leave that parameter out and don't offer it, as in
+    :attr:`MapInfo.args`; put picture numbers (:func:`titan.archives.format_entries`) in
+    ``numbers`` to export only those, and a palette's key in ``palette_name``."""
+    notes: tuple[str, ...] = ()
+    """Facts to show: the file it's from, the mod that changes it."""
+
+
+PICTURE_COMMANDS: Mapping[str, str] = {
+    "sprites": "sprite-export",
+    "tiles": "tileset-export",
+    "gumps": "gumpset-export",
+    "scenes": "sceneset-export",
+    "fonts": "fontset-export",
+}
+"""Subject -> the command that exports a set of its pictures, in every game that has any."""
+
+
+def has_pictures(game_id: str, subject: str = "sprites") -> bool:
+    """Whether titan lists sets of *subject*'s pictures for *game_id*
+    (:func:`list_pictures`)."""
+    game = get_game(game_id)
+    if game is None:
+        return False
+    if subject == "fonts":
+        return bool(game.fonts)
+    return bool(game.pictures and subject in game.picture_subjects)
+
+
+def picture_command(
+    game_id: str, subject: str = "sprites"
+) -> Optional[tuple[str, ...]]:
+    """The command that exports pictures of one of *game_id*'s sets, e.g.
+    ``("u7", "sprite-export")``; ``None`` when it has none of that *subject*."""
+    game = get_game(game_id)
+    if game is None or not has_pictures(game_id, subject):
+        return None
+    return (game.cli_group, PICTURE_COMMANDS[subject])
+
+
+def list_pictures(
+    flavor: Flavor, config: Optional[dict] = None, subject: Optional[str] = None
+) -> list[PictureSetInfo]:
+    """The picture sets *flavor* has and its fonts, or those of one *subject*, the most
+    useful first; only whether their files are there is looked at. ``[]`` when the game lists
+    none, or its files aren't there."""
+    game = get_game(flavor.game_id)
+    if game is None:
+        return []
+    loaded = _loaded_config(config)
+    found: list[PictureSetInfo] = []
+    if game.pictures and subject != "fonts":
+        found += import_module(game.pictures).list_pictures(flavor, loaded)
+    if game.fonts and subject in (None, "fonts"):
+        found += import_module(game.fonts).list_fonts(flavor, loaded)
+    return [info for info in found if subject in (None, info.subject)]
+
+
+# --- sounds and music ------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SoundSetInfo:
+    """One set of numbered sounds a flavor has: its effects, its speech, its songs (see
+    :func:`list_sounds`)."""
+
+    key: str
+    """The set's name in every game that has one (``"effects"``, ``"speech"``)."""
+    title: str
+    """What to call it: ``"Sound effects"``."""
+    path: Path
+    """The file it's in (the first, where there are several); a mod's own when it has one."""
+    open: Callable[[], "SoundSet"] = field(repr=False, compare=False)
+    """Reads the set. May take seconds for the largest; raises ``TitanError`` or
+    ``OSError`` when it can't be read."""
+    subject: str = "sounds"
+    """The subject the set belongs to (:data:`SUBJECTS`): ``"sounds"`` or ``"music"``."""
+    noun: str = "sound"
+    """What one of them is called: ``"sound"``, ``"recording"``, ``"song"``."""
+    mt32: bool = False
+    """Whether these are songs for the MT-32, whose instruments have other numbers than
+    those of today's players: read them with ``gm=True`` to play them. :attr:`args` export
+    them that way too (``"gm": "true"``)."""
+    args: Mapping[str, str] = field(default_factory=dict)
+    """:func:`sound_command` parameter name -> value that exports the whole set.
+    ``""`` means leave that parameter out and don't offer it, as in
+    :attr:`MapInfo.args`; put sound numbers (:func:`titan.archives.format_entries`) in
+    ``numbers`` to export only those."""
+    notes: tuple[str, ...] = ()
+    """Facts to show: the file it's from, the mod that changes it."""
+
+
+_SOUND_PROVIDERS = {entry.id: entry.sounds for entry in GAMES if entry.sounds}
+"""From :data:`GAMES`: game id -> module with ``list_sounds(flavor, config)``."""
+
+
+SOUND_COMMANDS: Mapping[str, str] = {
+    "sounds": "soundset-export",
+    "music": "track-export",
+}
+"""Subject -> the command that exports a set of its sounds, in every game that has any."""
+
+
+def has_sounds(game_id: str, subject: str = "sounds") -> bool:
+    """Whether titan lists sets of *subject*'s sounds for *game_id* (:func:`list_sounds`)."""
+    game = get_game(game_id)
+    return bool(game and game.sounds and subject in game.sound_subjects)
+
+
+def sound_command(game_id: str, subject: str = "sounds") -> Optional[tuple[str, ...]]:
+    """The command that exports sounds of one of *game_id*'s sets, e.g.
+    ``("u7", "track-export")``; ``None`` when it has none of that *subject*."""
+    game = get_game(game_id)
+    if game is None or not has_sounds(game_id, subject):
+        return None
+    return (game.cli_group, SOUND_COMMANDS[subject])
+
+
+def list_sounds(
+    flavor: Flavor, config: Optional[dict] = None, subject: Optional[str] = None
+) -> list[SoundSetInfo]:
+    """The sound sets *flavor* has, or those of one *subject*, the most useful first; only
+    whether their files are there is looked at. ``[]`` when the game lists none, or its
+    files aren't there."""
+    module = _SOUND_PROVIDERS.get(flavor.game_id)
+    if module is None:
+        return []
+    found = import_module(module).list_sounds(flavor, _loaded_config(config))
+    return [info for info in found if subject in (None, info.subject)]
+
+
+# --- what is on the maps, and who is in the game ----------------------------
+
+
+@dataclass(frozen=True)
+class PlacedSetInfo:
+    """What one map holds: its objects, its containers, or its eggs and triggers; or a
+    game's people, what they do all day, or its monsters; or what is in one save, or a game's
+    story flags; or its kinds of things, or the places on its maps (see
+    :func:`list_placed`)."""
+
+    key: str
+    """The map's :attr:`MapInfo.key`, where the game lists maps; of people and monsters, who
+    aren't listed map by map, ``"people"``, ``"creatures"`` or ``"monsters"``; of a save, its
+    :attr:`SaveInfo.slot`; of flags, ``"global"``, ``"talk"`` or ``"quest"``; of kinds of
+    things, ``"objects"`` or ``"tiles"``; of places, ``"places"`` or ``"zones"``."""
+    title: str
+    """What the map or the set is called (``"Main world"``, ``"Dungeon level 0"``,
+    ``"People"``); a save's name, or its file's when it has none."""
+    path: Path
+    """The file they're in (the first, where there are several), or the save."""
+    open: Callable[[], "PlacedSet"] = field(repr=False, compare=False)
+    """Reads it. May take seconds for the largest; raises ``TitanError`` or ``OSError``
+    when it can't be read."""
+    subject: str = "objects"
+    """The subject the set belongs to (:data:`SUBJECTS`): ``"objects"``, ``"containers"``,
+    ``"eggs"``, ``"npcs"``, ``"schedules"``, ``"monsters"``, ``"saves"``, ``"flags"``,
+    ``"types"`` or ``"places"``."""
+    noun: str = "object"
+    """What one of its lines is called: ``"object"``, ``"container"``, ``"egg"``,
+    ``"person"``, ``"monster"``, ``"part"`` (of a save), ``"flag"``, ``"type"``,
+    ``"place"``."""
+    units: str = "tiles"
+    """What places are counted in: ``"tiles"``, ``"world units"``."""
+    pictures: str = ""
+    """The key of the :func:`list_pictures` set that shows these things
+    (:attr:`titan.placed.Thing.picture`); ``""`` when there are no pictures of them."""
+    portraits: str = ""
+    """The key of the set with people's faces (:attr:`titan.placed.Thing.portrait`)."""
+    args: Mapping[str, str] = field(default_factory=dict)
+    """:func:`placed_command` parameter name -> value that exports the whole set.
+    ``""`` means leave that parameter out and don't offer it, as in
+    :attr:`MapInfo.args`; put numbers (:func:`titan.archives.format_entries`) in ``numbers``
+    to export only those lines."""
+    notes: tuple[str, ...] = ()
+    """Facts to show: the file it's from, the mod that changes it."""
+    writer: Optional["FlagWriter"] = field(default=None, repr=False, compare=False)
+    """Of a save's story flags: writes a copy of the save with others set. ``None`` when titan
+    can't, and for the flags of a new game."""
+
+
+PLACED_COMMANDS: Mapping[str, str] = {
+    "objects": "objectset-export",
+    "containers": "containerset-export",
+    "eggs": "eggset-export",
+    "npcs": "npcset-export",
+    "schedules": "scheduleset-export",
+    "monsters": "monsterset-export",
+    "saves": "saveset-export",
+    "flags": "flagset-export",
+    "types": "typeset-export",
+    "places": "placeset-export",
+}
+"""Subject -> the command that exports what is on a map, people, schedules and monsters, what
+is in a save and the story flags, or kinds of things and places, in every game that has any."""
+
+
+def _placed_module(game: Optional[GameMeta], subject: str) -> Optional[str]:
+    """The module of *game* that lists what is of *subject*."""
+    if game is None:
+        return None
+    if subject in game.placed_subjects:
+        return game.placed
+    if subject in game.people_subjects:
+        return game.people
+    own = {"saves": game.story, "flags": game.story}
+    return {**own, "types": game.types, "places": game.places}.get(subject)
+
+
+def has_placed(game_id: str, subject: str = "objects") -> bool:
+    """Whether titan lists what is on *game_id*'s maps, its people, schedules or monsters,
+    what is in its saves and its flags, or its kinds of things and its places: what is of that
+    *subject* (:func:`list_placed`)."""
+    return _placed_module(get_game(game_id), subject) is not None
+
+
+def placed_command(game_id: str, subject: str = "objects") -> Optional[tuple[str, ...]]:
+    """The command that exports what is on one of *game_id*'s maps, or its people, e.g.
+    ``("u7", "containerset-export")``; ``None`` when it has none of that *subject*."""
+    game = get_game(game_id)
+    if game is None or not has_placed(game_id, subject):
+        return None
+    return (game.cli_group, PLACED_COMMANDS[subject])
+
+
+def list_placed(
+    flavor: Flavor,
+    config: Optional[dict] = None,
+    subject: Optional[str] = None,
+    save: Optional[str] = None,
+) -> list[PlacedSetInfo]:
+    """What is on each of *flavor*'s maps, in the order of the maps, then its people,
+    schedules and monsters, its saves and story flags, and its kinds of things and places;
+    or only what is of one *subject*. Only whether the files are there is looked at.
+    As a new game starts, or as it is in *save* (a :attr:`SaveInfo.slot`, or a save's path);
+    of the saves themselves, then only that one. ``[]`` when the game lists none, or its files
+    aren't there."""
+    game = get_game(flavor.game_id)
+    if game is None:
+        return []
+    wanted = (
+        _placed_module(game, s)
+        for s in (PLACED_COMMANDS if subject is None else [subject])
+    )
+    modules = list(dict.fromkeys(module for module in wanted if module))
+    if not modules:
+        return []
+    loaded = _loaded_config(config)
+    where = None
+    if save:
+        if not game.saves:
+            raise UnsupportedError(f"titan reads no saves of {flavor.game_id}")
+        where = resolve_save(flavor.game_id, save, flavor_config(flavor, loaded))
+    lists = {
+        game.placed: "list_placed",
+        game.people: "list_people",
+        game.story: "list_story",
+        game.types: "list_types",
+        game.places: "list_places",
+    }
+    found: list[PlacedSetInfo] = []
+    for module in modules:
+        provider = import_module(module)
+        found += getattr(provider, lists[module])(flavor, loaded, where)
+    if save:
+        found = [
+            replace(info, args={**info.args, "save": save})
+            if "save" in info.args
+            else info
+            for info in found
+        ]
+    return [info for info in found if subject in (None, info.subject)]
+
+
+# --- what is written and said ----------------------------------------------
+
+
+@dataclass(frozen=True)
+class TextSetInfo:
+    """One set of numbered texts a flavor has: its books, its signs, the names of its objects,
+    its conversations, its scripts (see :func:`list_texts`)."""
+
+    key: str
+    """The set's name in every game that has one (``"books"``, ``"objects"``, ``"people"``)."""
+    title: str
+    """What to call it: ``"Gravestones"``."""
+    path: Path
+    """The file it's in (the first, where there are several); a mod's own when it has one."""
+    open: Callable[[], "TextSet"] = field(repr=False, compare=False)
+    """Reads the set. May take seconds for the largest; raises ``TitanError`` or
+    ``OSError`` when it can't be read."""
+    subject: str = "books"
+    """The subject the set belongs to (:data:`SUBJECTS`): ``"books"``, ``"text"``,
+    ``"conversations"`` or ``"scripts"``."""
+    noun: str = "text"
+    """What one of them is called: ``"book"``, ``"sign"``, ``"name"``, ``"conversation"``."""
+    args: Mapping[str, str] = field(default_factory=dict)
+    """:func:`text_command` parameter name -> value that exports the whole set.
+    ``""`` means leave that parameter out and don't offer it, as in
+    :attr:`MapInfo.args`; put text numbers (:func:`titan.archives.format_entries`) in
+    ``numbers`` to export only those."""
+    notes: tuple[str, ...] = ()
+    """Facts to show: the file it's from, the mod that changes it."""
+
+
+TEXT_COMMANDS: Mapping[str, str] = {
+    "books": "bookset-export",
+    "text": "textset-export",
+    "conversations": "talkset-export",
+    "scripts": "scriptset-export",
+}
+"""Subject -> the command that exports a set of its texts, in every game that has any."""
+
+
+def has_texts(game_id: str, subject: str = "books") -> bool:
+    """Whether titan lists sets of *subject*'s texts for *game_id* (:func:`list_texts`)."""
+    game = get_game(game_id)
+    return bool(game and game.texts and subject in game.text_subjects)
+
+
+def text_command(game_id: str, subject: str = "books") -> Optional[tuple[str, ...]]:
+    """The command that exports texts of one of *game_id*'s sets, e.g.
+    ``("u7", "bookset-export")``; ``None`` when it has none of that *subject*."""
+    game = get_game(game_id)
+    if game is None or not has_texts(game_id, subject):
+        return None
+    return (game.cli_group, TEXT_COMMANDS[subject])
+
+
+def list_texts(
+    flavor: Flavor, config: Optional[dict] = None, subject: Optional[str] = None
+) -> list[TextSetInfo]:
+    """The sets of texts *flavor* has, or those of one *subject*, the most useful first; only
+    whether their files are there is looked at. ``[]`` when the game lists none, or its files
+    aren't there."""
+    game = get_game(flavor.game_id)
+    if game is None or game.texts is None:
+        return []
+    found = import_module(game.texts).list_texts(flavor, _loaded_config(config))
+    return [info for info in found if subject in (None, info.subject)]
+
+
+# --- 3D models --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ModelSetInfo:
+    """One set of numbered 3D models a flavor has: its things, its creatures, its ground
+    pieces (see :func:`list_models`)."""
+
+    key: str
+    """The set's name for :attr:`args` (``"things"``, ``"creatures"``)."""
+    title: str
+    """What to call it: ``"People & creatures"``."""
+    path: Path
+    """The file it's in, or the folder of the archives it's from."""
+    open: Callable[[], "ModelSet"] = field(repr=False, compare=False)
+    """Reads the set's list. May take seconds for the largest; raises ``TitanError`` or
+    ``OSError`` when it can't be read."""
+    noun: str = "model"
+    """What one of them is called."""
+    args: Mapping[str, str] = field(default_factory=dict)
+    """:func:`model_command` parameter name -> value that exports the whole set.
+    ``""`` means leave that parameter out and don't offer it, as in
+    :attr:`MapInfo.args`; put model numbers (:func:`titan.archives.format_entries`) in
+    ``numbers`` to export only those."""
+    notes: tuple[str, ...] = ()
+    """Facts to show: the file it's from."""
+
+
+MODEL_COMMAND = "modelset-export"
+"""The command that exports a set of 3D models, in every game that has any."""
+
+
+def has_models(game_id: str) -> bool:
+    """Whether titan lists 3D models for *game_id* (:func:`list_models`)."""
+    game = get_game(game_id)
+    return bool(game and game.models)
+
+
+def model_command(game_id: str) -> Optional[tuple[str, ...]]:
+    """The command that exports one of *game_id*'s model sets, e.g.
+    ``("u9", "modelset-export")``; ``None`` when the game has no 3D models."""
+    game = get_game(game_id)
+    return (game.cli_group, MODEL_COMMAND) if game and game.models else None
+
+
+def list_models(flavor: Flavor, config: Optional[dict] = None) -> list[ModelSetInfo]:
+    """The sets of 3D models *flavor* has, the most useful first; only whether their files
+    are there is looked at. ``[]`` when the game has none, or its files aren't there."""
+    game = get_game(flavor.game_id)
+    if game is None or game.models is None:
+        return []
+    return import_module(game.models).list_models(flavor, _loaded_config(config))
+
+
+# --- animations -------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AnimationSetInfo:
+    """One set of figures that move: a flavor's people and creatures, its things that move,
+    its cutscenes (see :func:`list_animations`)."""
+
+    key: str
+    """The set's name for :attr:`args` (``"creatures"``, ``"cutscenes"``)."""
+    title: str
+    """What to call it: ``"People & creatures"``."""
+    path: Path
+    """The file it's in (the first, where there are several)."""
+    open: Callable[[], "AnimationSet"] = field(repr=False, compare=False)
+    """Reads who is in the set and what they do. May take seconds for the largest; raises
+    ``TitanError`` or ``OSError`` when it can't be read."""
+    noun: str = "figure"
+    """What one of them is called: ``"creature"``, ``"cutscene"``."""
+    solid: bool = False
+    """Whether they are 3D models, which can be looked at from any side."""
+    args: Mapping[str, str] = field(default_factory=dict)
+    """:func:`animation_command` parameter name -> value that exports the whole set.
+    ``""`` means leave that parameter out and don't offer it, as in
+    :attr:`MapInfo.args`; put numbers of figures and moves
+    (:func:`titan.archives.format_entries`) in ``numbers`` and ``moves`` to export only
+    those."""
+    notes: tuple[str, ...] = ()
+    """Facts to show: the file it's from, where the speed comes from."""
+
+
+ANIMATION_COMMAND = "animset-export"
+"""The command that exports a set of animations, in every game that has any."""
+
+
+def has_animations(game_id: str) -> bool:
+    """Whether titan lists animations for *game_id* (:func:`list_animations`)."""
+    game = get_game(game_id)
+    return bool(game and game.animations)
+
+
+def animation_command(game_id: str) -> Optional[tuple[str, ...]]:
+    """The command that exports one of *game_id*'s animation sets, e.g.
+    ``("uo", "animset-export")``; ``None`` when titan lists none."""
+    game = get_game(game_id)
+    return (game.cli_group, ANIMATION_COMMAND) if game and game.animations else None
+
+
+def list_animations(
+    flavor: Flavor, config: Optional[dict] = None
+) -> list[AnimationSetInfo]:
+    """The sets of animations *flavor* has, the most useful first; only whether their files
+    are there is looked at. ``[]`` when titan lists none, or the files aren't there."""
+    game = get_game(flavor.game_id)
+    if game is None or game.animations is None:
+        return []
+    return import_module(game.animations).list_animations(
+        flavor, _loaded_config(config)
+    )
 
 
 # --- config paths --------------------------------------------------------

@@ -34,6 +34,7 @@ import struct
 from collections import Counter
 from dataclasses import dataclass
 from enum import IntFlag
+
 from titan.errors import InvalidDataError
 
 RECORD_SIZE = 0x13C  # 316
@@ -124,15 +125,17 @@ IMPACT_MATERIAL_NAMES: tuple[str, ...] = (
 )  # fmt: skip
 # -1 means none. 0-4 follow the game's weapon-skill list (Fists, 1-handed,
 # 2-handed, Staffs, Range); the equip code treats 2-4 as two-handed and 4 as
-# the aimed weapon. 5 and 6 are held items kept in their own slots; the game
-# never makes them the active category, so they are named by value only.
+# the aimed weapon. 5 and 6 are the shields and the lights of the program's table
+# of weapons (titan.u9.weapons), kept in their own slots; the game never makes
+# them the active category.
 WEAPON_CATEGORY_NAMES: tuple[str, ...] = (
     "fists", "one_handed", "two_handed", "staff", "ranged",
-    "held_item_5", "held_item_6",
+    "shield", "light",
 )  # fmt: skip
 # Spell numbers (the spellbook bit index; also used by trigger commands).
-# 1-4 linear, then four per circle 1-8, then the nine rituals (37-45);
-# 46 is a creature-only spell.
+# 1-4 linear, then the spells of the eight circles, which aren't in the order of
+# their circles (titan.u9.spells), then the nine rituals (37-45). 46 is what
+# happens when a spell fails, and 47 a stone that only creatures throw.
 SPELL_NAMES: dict[int, str] = dict(
     enumerate(
         (
@@ -684,7 +687,12 @@ class U9Npcs:
         NUL-terminated ASCII.
         """
         with open(filepath, "rb") as f:
-            data = f.read()
+            return cls.from_process_bytes(f.read())
+
+    @classmethod
+    def from_process_bytes(cls, data: bytes) -> U9Npcs:
+        """:meth:`from_process_data` for a ``processes.dat`` that's already read, such as
+        the one in a save."""
         base, count = cls.find_block(data)
         if base is None:
             raise U9NpcError("no NPC record array found in this file")

@@ -21,7 +21,6 @@ from dataclasses import dataclass
 
 from titan.u9.process_data._base import U9ProcessDataError, _require_bytes
 
-
 PARTICLE_PROCESS_VERSIONS = frozenset({3, 5})
 PARTICLE_PROCESS_STATE_SIZE = 33
 PARTICLE_PRESET_RECORD_SIZES = {3: 1484, 5: 1490}

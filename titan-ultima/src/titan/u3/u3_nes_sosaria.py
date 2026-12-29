@@ -1,12 +1,16 @@
-"""Build a Serpent Isle-sized map JSON from the Ultima III NES overworld."""
+"""Build a Serpent Isle-sized map JSON from a land of the NES version of Ultima III."""
 
 from __future__ import annotations
 
 __all__ = [
+    "LANDS",
+    "NesLand",
     "U3_SOSARIA_OVERWORLD_PACKED_HEX_ROWS",
     "analyze_si_rare_feature_profiles",
+    "build_u3_nes_map_document",
     "build_u3_nes_sosaria_map_document",
     "load_embedded_u3_sosaria_overworld",
+    "load_u3_nes_land",
 ]
 
 import copy
@@ -14,22 +18,30 @@ import hashlib
 import math
 import random
 from collections import Counter, deque
+from dataclasses import dataclass
 from typing import Any
 
+from titan.u3.u3_nes_ambrosia import (
+    U3_AMBROSIA_PACKED_HEX_ROWS,
+    U3_AMBROSIA_PACKED_SHA256,
+)
+from titan.u3.u3_nes_ice import build_ice_land
+from titan.u3.u3_nes_terrain import (
+    U3_SOURCE_SIZE,
+    U3_TO_U7_CHUNK_SCALE,
+    derived_terrain_definition as _derived_terrain_definition,
+    weighted_choice as _weighted_choice,
+)
 from titan.u7.map import C_NUM_CHUNKS, C_TILES_PER_CHUNK
 from titan.u7.map_json import validate_u7_map_document
-from titan.u7.shape import FIRST_OBJ_SHAPE
 
 
-U3_SOURCE_SIZE = 64
-U3_TO_U7_CHUNK_SCALE = 3
 U3_WATER_IDS = {0x3, 0x8, 0xC}
-U3_LOCATION_IDS = {0xD, 0xE, 0xF}
 U3_LOCATION_ENVIRONMENT_IDS = {0x0, 0x1, 0x2}
 
 # Canonical U3 NES Sosaria overworld. Each string is one 64-block row stored as
-# 32 packed bytes; the high nibble is the left block. This is the sole U3 map
-# layout source used by the generator.
+# 32 packed bytes; the high nibble is the left block. With Ambrosia's this is the
+# sole U3 map layout source used by the generator.
 U3_SOSARIA_OVERWORLD_PACKED_HEX_ROWS = (
     "1133333333333333333333333333333333333333333333333333333333331111",
     "1111333311111333333333333333333333333333333333333333333333333111",
@@ -99,6 +111,43 @@ U3_SOSARIA_OVERWORLD_PACKED_HEX_ROWS = (
 U3_SOSARIA_OVERWORLD_PACKED_SHA256 = (
     "4cb9bb52a3fb8ba4d1f454575470e60cbd4ec12f667191e2af3b6c3998205bbc"
 )
+
+
+@dataclass(frozen=True)
+class NesLand:
+    """A land of the NES version that titan has the layout of."""
+
+    title: str
+    packed_hex_rows: tuple[str, ...]
+    packed_sha256: str
+    places: dict[int, str]
+    """The blocks that are something to go to or through. They aren't built: the terrain
+    around them goes on there, and ``generation`` lists where they were."""
+    map_number: int
+    """The Ultima VII map it becomes when nobody says which."""
+    ice: bool = False
+    """Whether it lies under snow (``u3_nes_ice``)."""
+
+
+LANDS = {
+    "sosaria": NesLand(
+        "Sosaria",
+        U3_SOSARIA_OVERWORLD_PACKED_HEX_ROWS,
+        U3_SOSARIA_OVERWORLD_PACKED_SHA256,
+        {0xD: "castle", 0xE: "cave", 0xF: "town"},
+        4,
+    ),
+    "ambrosia": NesLand(
+        "Ambrosia",
+        U3_AMBROSIA_PACKED_HEX_ROWS,
+        U3_AMBROSIA_PACKED_SHA256,
+        {0x5: "door", 0xD: "flower", 0xE: "shrine"},
+        5,
+        ice=True,
+    ),
+}
+"""The other blocks mean the same in both: grass, shrubs, trees, water, mountains."""
+
 
 _GRASS_POOL = {873: 2, 874: 3, 908: 3, 1798: 6, 1799: 11, 1825: 2}
 _FOREST_POOLS = {
@@ -274,43 +323,41 @@ def _decode_u3_overworld_row(encoded: bytes) -> list[int]:
     ]
 
 
-def load_embedded_u3_sosaria_overworld() -> list[list[int]]:
-    """Load the canonical embedded 64x64 U3 NES Sosaria overworld."""
-    if len(U3_SOSARIA_OVERWORLD_PACKED_HEX_ROWS) != U3_SOURCE_SIZE:
+def load_u3_nes_land(land: str = "sosaria") -> list[list[int]]:
+    """The 64x64 blocks of one of :data:`LANDS`, checked against its checksum."""
+    data = LANDS[land]
+    if len(data.packed_hex_rows) != U3_SOURCE_SIZE:
         raise RuntimeError(
-            "Embedded U3 Sosaria row count mismatch: "
-            f"found {len(U3_SOSARIA_OVERWORLD_PACKED_HEX_ROWS)}, "
-            f"expected {U3_SOURCE_SIZE}"
+            f"Embedded U3 {data.title} row count mismatch: "
+            f"found {len(data.packed_hex_rows)}, expected {U3_SOURCE_SIZE}"
         )
 
     packed_rows: list[bytes] = []
-    for row_number, packed_hex in enumerate(U3_SOSARIA_OVERWORLD_PACKED_HEX_ROWS):
+    for row_number, packed_hex in enumerate(data.packed_hex_rows):
         try:
             encoded = bytes.fromhex(packed_hex)
         except ValueError as exc:
             raise RuntimeError(
-                f"Embedded U3 Sosaria row {row_number} is not hexadecimal"
+                f"Embedded U3 {data.title} row {row_number} is not hexadecimal"
             ) from exc
         if len(encoded) != U3_SOURCE_SIZE // 2:
             raise RuntimeError(
-                f"Embedded U3 Sosaria row {row_number} contains {len(encoded)} "
+                f"Embedded U3 {data.title} row {row_number} contains {len(encoded)} "
                 f"bytes, expected {U3_SOURCE_SIZE // 2}"
             )
         packed_rows.append(encoded)
 
-    packed = b"".join(packed_rows)
-    packed_sha256 = hashlib.sha256(packed).hexdigest()
-    if packed_sha256 != U3_SOSARIA_OVERWORLD_PACKED_SHA256:
+    packed_sha256 = hashlib.sha256(b"".join(packed_rows)).hexdigest()
+    if packed_sha256 != data.packed_sha256:
         raise RuntimeError(
-            "Embedded U3 Sosaria checksum mismatch: "
-            f"found {packed_sha256}, expected {U3_SOSARIA_OVERWORLD_PACKED_SHA256}"
+            f"Embedded U3 {data.title} checksum mismatch: "
+            f"found {packed_sha256}, expected {data.packed_sha256}"
         )
     return [_decode_u3_overworld_row(encoded) for encoded in packed_rows]
 
 
-def _weighted_choice(rng: random.Random, weights: dict[int, int]) -> int:
-    values = list(weights)
-    return rng.choices(values, weights=[weights[value] for value in values], k=1)[0]
+load_embedded_u3_sosaria_overworld = load_u3_nes_land
+"""The name until 0.8.0, when there was only Sosaria."""
 
 
 def _nearest_location_environment(
@@ -875,105 +922,96 @@ def _rebuild_usage(document: dict[str, Any]) -> None:
     document["counts"]["fixed_objects"] = len(document.get("fixed_objects", []))
 
 
-def _derived_terrain_definition(
-    definitions: list[dict[str, Any]],
-    base_definition_id: int,
-    replacements: tuple[tuple[int, int, int, int], ...],
-) -> int:
-    """Append a terrain definition derived by replacing selected cells."""
-    cells = copy.deepcopy(definitions[base_definition_id]["cells"])
-    occupied: set[int] = set()
-    for x, y, shape, frame in replacements:
-        index = y * C_TILES_PER_CHUNK + x
-        if index in occupied:
-            raise ValueError(f"duplicate generated terrain cell ({x}, {y})")
-        occupied.add(index)
-        cells[index].update(
-            {
-                "shape": shape,
-                "frame": frame,
-                "kind": "flat" if shape < FIRST_OBJ_SHAPE else "rle",
-            }
-        )
-
-    digest = hashlib.sha256()
-    for cell in cells:
-        digest.update(cell["shape"].to_bytes(4, "little"))
-        digest.update(cell["frame"].to_bytes(4, "little"))
-    pairs = {(cell["shape"], cell["frame"]) for cell in cells}
-    definition_id = len(definitions)
-    definitions.append(
-        {
-            "id": definition_id,
-            "content_sha256": digest.hexdigest(),
-            "usage_count": 0,
-            "world_chunks": [],
-            "statistics": {
-                "flat_references": sum(cell["kind"] == "flat" for cell in cells),
-                "rle_references": sum(cell["kind"] == "rle" for cell in cells),
-                "distinct_shapes": len({cell["shape"] for cell in cells}),
-                "distinct_shape_frames": len(pairs),
-            },
-            "cells": cells,
-        }
-    )
-    return definition_id
-
-
-def build_u3_nes_sosaria_map_document(
-    source_document: dict[str, Any],
-    *,
-    seed: int = 42,
-) -> dict[str, Any]:
-    """Build a U7 map from Titan's canonical embedded U3 Sosaria layout."""
-    validate_u7_map_document(source_document)
-    if source_document.get("game") != "si":
-        raise ValueError("U3 Sosaria builder requires a Serpent Isle source document")
-    source = load_embedded_u3_sosaria_overworld()
-    source_packed_bytes = bytes(
-        (row[index] << 4) | row[index + 1]
-        for row in source
-        for index in range(0, U3_SOURCE_SIZE, 2)
-    )
-    # Deterministic content generation, not cryptographic randomness.
-    rng = random.Random(seed)  # nosec B311
-    document = copy.deepcopy(source_document)
-    definitions = document["definitions"]
-    definition_shapes = _definition_shapes(definitions)
-    forest_pools = _safe_forest_pools(definition_shapes)
-    native_rare_feature_analysis = analyze_si_rare_feature_profiles(source_document)
-
-    component_grid, components = _tree_components(source)
-    forest_names = tuple(forest_pools)
-    component_biomes = [rng.choice(forest_names) for _ in components]
-    location_fills: dict[tuple[int, int], dict[str, Any]] = {}
-    location_rngs: dict[tuple[int, int], random.Random] = {}
+def _location_fills(
+    source: list[list[int]],
+    places: dict[int, str],
+    component_grid: list[list[int]],
+) -> dict[tuple[int, int], dict[str, Any]]:
+    """The terrain that goes on where each of *places* is."""
+    fills: dict[tuple[int, int], dict[str, Any]] = {}
     for source_y, source_row in enumerate(source):
         for source_x, source_block in enumerate(source_row):
-            if source_block not in U3_LOCATION_IDS:
+            if source_block not in places:
                 continue
             terrain_id, radius = _nearest_location_environment(
                 source, source_x, source_y
             )
-            forest_component = (
-                _nearest_forest_component(
-                    source,
-                    component_grid,
-                    source_x,
-                    source_y,
-                )
-                if terrain_id == 0x2
-                else None
-            )
-            location_fills[(source_x, source_y)] = {
+            fills[(source_x, source_y)] = {
                 "source_block": source_block,
                 "terrain_id": terrain_id,
                 "search_radius": radius,
-                "forest_component": forest_component,
+                "forest_component": (
+                    _nearest_forest_component(
+                        source, component_grid, source_x, source_y
+                    )
+                    if terrain_id == 0x2
+                    else None
+                ),
             }
-            location_rngs[(source_x, source_y)] = random.Random(  # nosec B311
-                f"{seed}:location:{source_x}:{source_y}"
-            )
+    return fills
+
+
+def _location_report(
+    location_fills: dict[tuple[int, int], dict[str, Any]],
+    places: dict[int, str],
+    component_biomes: list[str] | None = None,
+) -> dict[str, Any]:
+    """Where the places were, for ``generation``. *component_biomes* names the kinds of
+    forest, where there are several."""
+    return {
+        "method": "nearest-ring-majority-grass-meadow-or-forest",
+        "eligible_source_blocks": {
+            "grass": 0,
+            "meadow": 1,
+            "forest": 2,
+        },
+        "tie_break": "lowest-source-block-id",
+        "locations": [
+            {
+                "source_x": source_x,
+                "source_y": source_y,
+                "source_block": details["source_block"],
+                "source_name": places[details["source_block"]],
+                "replacement_block": details["terrain_id"],
+                "replacement_name": {0: "grass", 1: "meadow", 2: "forest"}[
+                    details["terrain_id"]
+                ],
+                "search_radius": details["search_radius"],
+                **(
+                    {"forest_biome": component_biomes[details["forest_component"]]}
+                    if component_biomes and details["forest_component"] is not None
+                    else {}
+                ),
+            }
+            for (source_x, source_y), details in sorted(location_fills.items())
+        ],
+    }
+
+
+def _build_green_land(
+    source_document: dict[str, Any],
+    definitions: list[dict[str, Any]],
+    source: list[list[int]],
+    places: dict[int, str],
+    *,
+    seed: int,
+) -> tuple[list[list[int]], list[dict[str, Any]], dict[str, Any]]:
+    """The ground, the fixed objects and the report of a land with grass and forests of
+    several kinds. New ground is added to *definitions*."""
+    component_grid, components = _tree_components(source)
+    location_fills = _location_fills(source, places, component_grid)
+    # Deterministic content generation, not cryptographic randomness.
+    rng = random.Random(seed)  # nosec B311
+    definition_shapes = _definition_shapes(definitions)
+    forest_pools = _safe_forest_pools(definition_shapes)
+    native_rare_feature_analysis = analyze_si_rare_feature_profiles(source_document)
+
+    forest_names = tuple(forest_pools)
+    component_biomes = [rng.choice(forest_names) for _ in components]
+    location_rngs = {
+        (x, y): random.Random(f"{seed}:location:{x}:{y}")  # nosec B311
+        for x, y in location_fills
+    }
 
     rows = [[1740] * C_NUM_CHUNKS for _ in range(C_NUM_CHUNKS)]
     biome_rows: list[list[str | None]] = [
@@ -1026,8 +1064,8 @@ def build_u3_nes_sosaria_map_document(
                         definition_id = 2271
                     else:
                         raise ValueError(
-                            "U3 Sosaria builder has no mapping for "
-                            f"block ${effective_block:X}"
+                            f"U3 land has a block ${effective_block:X}, "
+                            "which means nothing"
                         )
                     rows[target_y][target_x] = definition_id
                     biome_rows[target_y][target_x] = target_biome
@@ -1194,97 +1232,118 @@ def build_u3_nes_sosaria_map_document(
                 )
             )
 
+    return (
+        rows,
+        generated_fixed,
+        {
+            "forest_component_connectivity": "four-way-toroidal",
+            "forest_components": len(components),
+            "forest_component_biomes": component_biomes,
+            "location_fill": _location_report(location_fills, places, component_biomes),
+            "rare_feature_construction": rare_feature_construction,
+            "water_definition": 1740,
+            "coast_construction": {
+                "method": "cardinal-small-and-diagonal-only-large-water-corners",
+                "large_diagonal_chunks": coast_large_diagonal_chunks,
+                "water_chunks_with_small_diagonals": coast_water_chunks_with_small_diagonals,
+                "chunks_with_small_diagonals": len(coast_small_requests),
+                "derived_small_definitions": len(coast_derived_cache),
+            },
+            "lava_definition": 2271,
+            "mountain_construction": {
+                "method": "clean-cardinal-contours-lower-diagonals-filled-interiors",
+                "copied_source_terrain_definitions": False,
+                "terrain_base_definition": _MOUNTAIN_BASE_DEFINITION,
+                "north_group": {"shape": 180, "frames": [0, 1, 2, 3]},
+                "south_group": {"shape": 183, "frames": [4, 5, 6, 7]},
+                "vertical_group": {"shape": 969, "frames": [8, 9, 10, 11]},
+                "outside_north_west_group": {"shape": 182, "frames": [0, 1, 2, 3]},
+                "outside_north_east_objects": [
+                    {"local_x": x, "local_y": y, "shape": shape, "frame": frame}
+                    for x, y, shape, frame in _MOUNTAIN_NORTH_EAST_CORNER_OBJECTS
+                ],
+                "south_east_outward_objects": [
+                    {"local_x": x, "local_y": y, "shape": shape, "frame": frame}
+                    for x, y, shape, frame in _MOUNTAIN_SOUTH_EAST_OUTWARD_OBJECTS
+                ],
+                "south_west_outward_objects": [
+                    {"local_x": x, "local_y": y, "shape": shape, "frame": frame}
+                    for x, y, shape, frame in _MOUNTAIN_SOUTH_WEST_OUTWARD_OBJECTS
+                ],
+                "interior_bands_by_world_y_modulo_4": {
+                    str(modulus): {
+                        "name": name,
+                        "shape": shape,
+                        "frames": list(range(first_frame, first_frame + 4)),
+                    }
+                    for modulus, (
+                        name,
+                        shape,
+                        first_frame,
+                    ) in _MOUNTAIN_INTERIOR_BANDS.items()
+                },
+                "face_chunks": dict(sorted(mountain_face_counts.items())),
+            },
+        },
+    )
+
+
+def build_u3_nes_map_document(
+    source_document: dict[str, Any],
+    land: str = "sosaria",
+    *,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Build a U7 map from the layout titan has of *land*, one of :data:`LANDS`."""
+    validate_u7_map_document(source_document)
+    if source_document.get("game") != "si":
+        raise ValueError("U3 NES map builder requires a Serpent Isle source document")
+    places = LANDS[land].places
+    source = load_u3_nes_land(land)
+    source_packed_bytes = bytes(
+        (row[index] << 4) | row[index + 1]
+        for row in source
+        for index in range(0, U3_SOURCE_SIZE, 2)
+    )
+    document = copy.deepcopy(source_document)
+    if LANDS[land].ice:
+        component_grid, _ = _tree_components(source)
+        location_fills = _location_fills(source, places, component_grid)
+        blocks = [list(row) for row in source]
+        for (x, y), fill in location_fills.items():
+            blocks[y][x] = fill["terrain_id"]
+        rows, fixed_objects, details = build_ice_land(
+            blocks, document["definitions"], seed=seed
+        )
+        details["location_fill"] = _location_report(location_fills, places)
+    else:
+        rows, fixed_objects, details = _build_green_land(
+            source_document, document["definitions"], source, places, seed=seed
+        )
+
     document["map_layout"] = {
         "order": "row-major-yx",
         "wrap_x": True,
         "wrap_y": True,
         "terrain_definition_ids": rows,
     }
-    document["fixed_objects"] = generated_fixed
+    document["fixed_objects"] = fixed_objects
     document["map_number"] = 0
     document["generation"] = {
         "generator": "titan.u3.map-create",
+        "land": land,
         "seed": seed,
         "source_map_packed_sha256": hashlib.sha256(source_packed_bytes).hexdigest(),
         "nibble_order": "high-nibble-left",
         "source_blocks_wide": U3_SOURCE_SIZE,
         "source_blocks_high": U3_SOURCE_SIZE,
         "u7_chunks_per_source_block": U3_TO_U7_CHUNK_SCALE,
-        "forest_component_connectivity": "four-way-toroidal",
-        "forest_components": len(components),
-        "forest_component_biomes": component_biomes,
-        "location_fill": {
-            "method": "nearest-ring-majority-grass-meadow-or-forest",
-            "eligible_source_blocks": {
-                "grass": 0,
-                "meadow": 1,
-                "forest": 2,
-            },
-            "tie_break": "lowest-source-block-id",
-            "locations": [
-                {
-                    "source_x": source_x,
-                    "source_y": source_y,
-                    "source_block": details["source_block"],
-                    "replacement_block": details["terrain_id"],
-                    "replacement_name": {0: "grass", 1: "meadow", 2: "forest"}[
-                        details["terrain_id"]
-                    ],
-                    "search_radius": details["search_radius"],
-                    **(
-                        {"forest_biome": component_biomes[details["forest_component"]]}
-                        if details["forest_component"] is not None
-                        else {}
-                    ),
-                }
-                for (source_x, source_y), details in sorted(location_fills.items())
-            ],
-        },
-        "rare_feature_construction": rare_feature_construction,
-        "water_definition": 1740,
-        "coast_construction": {
-            "method": "cardinal-small-and-diagonal-only-large-water-corners",
-            "large_diagonal_chunks": coast_large_diagonal_chunks,
-            "water_chunks_with_small_diagonals": coast_water_chunks_with_small_diagonals,
-            "chunks_with_small_diagonals": len(coast_small_requests),
-            "derived_small_definitions": len(coast_derived_cache),
-        },
-        "lava_definition": 2271,
-        "mountain_construction": {
-            "method": "clean-cardinal-contours-lower-diagonals-filled-interiors",
-            "copied_source_terrain_definitions": False,
-            "terrain_base_definition": _MOUNTAIN_BASE_DEFINITION,
-            "north_group": {"shape": 180, "frames": [0, 1, 2, 3]},
-            "south_group": {"shape": 183, "frames": [4, 5, 6, 7]},
-            "vertical_group": {"shape": 969, "frames": [8, 9, 10, 11]},
-            "outside_north_west_group": {"shape": 182, "frames": [0, 1, 2, 3]},
-            "outside_north_east_objects": [
-                {"local_x": x, "local_y": y, "shape": shape, "frame": frame}
-                for x, y, shape, frame in _MOUNTAIN_NORTH_EAST_CORNER_OBJECTS
-            ],
-            "south_east_outward_objects": [
-                {"local_x": x, "local_y": y, "shape": shape, "frame": frame}
-                for x, y, shape, frame in _MOUNTAIN_SOUTH_EAST_OUTWARD_OBJECTS
-            ],
-            "south_west_outward_objects": [
-                {"local_x": x, "local_y": y, "shape": shape, "frame": frame}
-                for x, y, shape, frame in _MOUNTAIN_SOUTH_WEST_OUTWARD_OBJECTS
-            ],
-            "interior_bands_by_world_y_modulo_4": {
-                str(modulus): {
-                    "name": name,
-                    "shape": shape,
-                    "frames": list(range(first_frame, first_frame + 4)),
-                }
-                for modulus, (
-                    name,
-                    shape,
-                    first_frame,
-                ) in _MOUNTAIN_INTERIOR_BANDS.items()
-            },
-            "face_chunks": dict(sorted(mountain_face_counts.items())),
-        },
+        **details,
     }
     _rebuild_usage(document)
     validate_u7_map_document(document)
     return document
+
+
+build_u3_nes_sosaria_map_document = build_u3_nes_map_document
+"""The name until 0.8.0, when there was only Sosaria."""

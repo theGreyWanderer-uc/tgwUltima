@@ -121,25 +121,32 @@ def load_source(target: ArchiveTarget, explicit: Path | None = None) -> PaletteS
         return PaletteSource(
             target, read_records(explicit, "selected file"), [explicit], True
         )
-    paths: list[Path] = []
-    layers: list[list[Record]] = []
-    for directory, origin in ((target.static, "base"), (target.patch, "patch")):
-        path = find_archive(directory, "PALETTES.FLX") if directory else None
-        if path and path.resolve() not in {item.resolve() for item in paths}:
-            paths.append(path)
-            layers.append(read_records(path, origin))
-    if not layers:
+    records, paths = layered_records(target.static, target.patch)
+    if not paths:
         raise ValueError("No PALETTES.FLX found for this world; choose a palette file.")
+    return PaletteSource(target, records, paths)
+
+
+def layered_records(
+    static: Path | None, patch: Path | None
+) -> tuple[list[Record], list[Path]]:
+    """Every slot of ``PALETTES.FLX`` in *static*, with *patch*'s over it, and the
+    files they came from. The real slot IDs stay."""
+    paths: list[Path] = []
     combined: list[Record] = []
-    for layer in layers:
-        for record in layer:
+    for directory, origin in ((static, "base"), (patch, "patch")):
+        path = find_archive(directory, "PALETTES.FLX") if directory else None
+        if path is None or path.resolve() in {item.resolve() for item in paths}:
+            continue
+        paths.append(path)
+        for record in read_records(path, origin):
             if record.index >= len(combined):
                 combined.append(record)
             elif record.raw or record.error:
                 # Empty patch slots inherit. Invalid populated patch slots block
                 # inheritance, so a broken mod is never silently displayed as base.
                 combined[record.index] = record
-    return PaletteSource(target, combined, paths)
+    return combined, paths
 
 
 def swatches(label: str, colours: list[str]) -> list[tuple[str, str]]:

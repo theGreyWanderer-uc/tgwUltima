@@ -43,6 +43,8 @@ class ConfigError(TitanError):
     """titan isn't set up for this: fix the config or pass the path."""
 
     exit_code = 78  # EX_CONFIG
+    hint = "`titan config` shows the settings titan is using; `titan setup` finds installs."
+    """What to do about it, in one line; shown under the message."""
 
 
 class InstallNotFoundError(ConfigError, FileNotFoundError):

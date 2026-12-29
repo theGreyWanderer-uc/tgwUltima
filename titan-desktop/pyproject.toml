@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "titan-desktop"
+dynamic = ["version"]
+description = "Desktop UI for TITAN (titan-ultima), built on PySide6 + Qt Quick/QML."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "theGreyWanderer", email = "196163911+theGreyWanderer-uc@users.noreply.github.com" }]
+classifiers = ["License :: OSI Approved :: MIT License"]
+# titan-ultima is deliberately NOT a hard dependency: the desktop runs on the titan
+# the conda env already holds (titanDev = editable dev build), and pip must never
+# replace an editable titan with a wheel. The front-end contract it needs
+# (titan._meta.CONTRACT) is checked at runtime: titan_bridge.CONTRACT.
+dependencies = [
+    "PySide6-Essentials>=6.8,<6.11",
+]
+
+[project.optional-dependencies]
+titan = ["titan-ultima>=0.8.0"]
+test = ["pytest>=8.0", "pytest-xdist>=3.5"]
+lint = ["ruff>=0.15"]
+
+[project.gui-scripts]
+titan-desktop = "titan_desktop.app:main"
+
+[tool.hatch.version]
+path = "src/titan_desktop/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/titan_desktop"]
+
+[tool.hatch.build.targets.sdist]
+# Named one by one, so that local notes and settings never end up in a release.
+include = ["/src", "/tests", "/CHANGELOG.md", "/LICENSE", "/README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# In parallel (pytest-xdist, in the `test` extra), but not on every core: the UI tests wait for
+# real work and would time out on a crowded machine. `-n 0` runs them in one process.
+addopts = "-n auto --maxprocesses 6 --dist worksteal"
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

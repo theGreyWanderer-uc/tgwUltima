@@ -25,6 +25,8 @@ __all__ = ["XMIDIConverter"]
 import struct
 from typing import Optional
 
+from titan.midi import BANK_CONTROLLER
+
 
 class XMIDIConverter:
     """
@@ -78,6 +80,20 @@ class XMIDIConverter:
         if len(tracks) == 1:
             return cls._build_midi_file(tracks[0])
         return cls._build_midi_file_format1(tracks)
+
+    @classmethod
+    def sequences(cls, xmidi_data: bytes, *, keep_banks: bool = False) -> list[bytes]:
+        """Each sequence of an XMIDI file as a MIDI file (Format 0) of its own.
+
+        A file with several (Serpent Isle's effects, Black Gate's ending) holds that many
+        pieces, not the parts of one. *keep_banks* leaves the controller in that picks a
+        bank of timbres, which :func:`titan.midi.to_general_midi` goes by.
+        """
+        tracks = (
+            cls._convert_evnt_to_track(evnt, keep_banks=keep_banks)
+            for evnt in cls._collect_xmid_evnts(xmidi_data)
+        )
+        return [cls._build_midi_file(track) for track in tracks if track]
 
     # ------------------------------------------------------------------
     # IFF tree walker
@@ -146,7 +162,9 @@ class XMIDIConverter:
         return None
 
     @classmethod
-    def _convert_evnt_to_track(cls, evnt: bytes) -> Optional[bytes]:
+    def _convert_evnt_to_track(
+        cls, evnt: bytes, *, keep_banks: bool = False
+    ) -> Optional[bytes]:
         """
         Convert XMIDI EVNT data to a standard MIDI track chunk.
 
@@ -166,6 +184,8 @@ class XMIDIConverter:
         """
         # XMIDI-specific CC numbers (0x6E–0x78) that must be stripped
         XMIDI_CCS = set(range(0x6E, 0x79))  # 110–120 inclusive
+        if keep_banks:
+            XMIDI_CCS.discard(BANK_CONTROLLER)
 
         # Collect (absolute_tick, sort_priority, event_bytes | None)
         events: list[Optional[tuple[int, int, bytes]]] = []

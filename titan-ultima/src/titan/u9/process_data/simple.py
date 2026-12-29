@@ -25,7 +25,6 @@ from titan.u9.process_data._base import (
 )
 from titan.u9.process_data.world import U9SpellState
 
-
 # Field kinds for table-driven process layouts: struct format and value count.
 _SIMPLE_FIELD_FORMATS = {
     "int": ("i", 1),

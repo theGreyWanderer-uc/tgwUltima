@@ -38,7 +38,7 @@ def stock(tmp_path: Path) -> Path:
 
 
 def test_font_remaster_help():
-    result = CliRunner().invoke(cli.app, ["u5", "font-remaster", "--help"])
+    result = CliRunner().invoke(cli.app, ["u5laz", "font-remaster", "--help"])
     assert result.exit_code == 0
     for option in (
         "--font",
@@ -64,7 +64,7 @@ def test_reads_layout_from_the_stock_font(stock):
 
 def test_font_remaster_round_trip(stock, tmp_path):
     work = tmp_path / "work"
-    args = ["u5", "font-remaster", str(stock), "-o", str(work)]
+    args = ["u5laz", "font-remaster", str(stock), "-o", str(work)]
     runner = CliRunner()
     result = runner.invoke(cli.app, [*args, "--font", str(FONT)])
     assert result.exit_code == 0, result.output
@@ -201,7 +201,7 @@ def test_numbers_from_fonts_gas_and_explicit_metrics(tmp_path):
     result = CliRunner().invoke(
         cli.app,
         [
-            "u5",
+            "u5laz",
             "font-remaster",
             str(stock),
             "--fonts-gas",
@@ -292,7 +292,7 @@ def test_gas_overrides_and_missing_texture(stock, tmp_path):
 
 @pytest.mark.parametrize("command", ["font-inspect", "font-compare"])
 def test_analysis_help(command):
-    result = CliRunner().invoke(cli.app, ["u5", command, "--help"])
+    result = CliRunner().invoke(cli.app, ["u5laz", command, "--help"])
     assert result.exit_code == 0
     for option in ("--fonts-gas", "--line-height", "--first-char"):
         assert option in result.stdout
@@ -310,7 +310,15 @@ def test_inspect_numbers(tmp_path):
     )
     result = CliRunner().invoke(
         cli.app,
-        ["u5", "font-inspect", str(raw), "--fonts-gas", str(gas), "--format", "json"],
+        [
+            "u5laz",
+            "font-inspect",
+            str(raw),
+            "--fonts-gas",
+            str(gas),
+            "--format",
+            "json",
+        ],
     )
     assert result.exit_code == 0, result.output
     report = json.loads(result.stdout)
@@ -332,7 +340,16 @@ def test_compare_layout_and_missing_ink(stock, tmp_path):
         pixels[y, 15::16] = (255, 0, 255, 0)
         pixels[y + 6 : y + 20, 2::16, 3] = 255
     raw = _write_raw(tmp_path / "other.raw", pixels)
-    args = ["u5", "font-compare", str(stock), str(raw), "--scale", "2", "-o", str(out)]
+    args = [
+        "u5laz",
+        "font-compare",
+        str(stock),
+        str(raw),
+        "--scale",
+        "2",
+        "-o",
+        str(out),
+    ]
     result = CliRunner().invoke(cli.app, args)
     assert result.exit_code == 0, result.output
     assert json.loads((out / "comparison.json").read_text())["compatible"]

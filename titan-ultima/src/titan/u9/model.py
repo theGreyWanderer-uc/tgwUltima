@@ -68,12 +68,15 @@ __all__ = [
     "U9TriangleCorner",
     "U9Material",
     "material_alpha",
+    "material_texture_ids",
+    "stored_limb_ids",
     "INVISIBLE_TEXTURE_ID",
 ]
 
 import math
 import struct
 from dataclasses import dataclass, field
+
 from titan.errors import InvalidDataError
 
 Vec2 = tuple[float, float]
@@ -615,6 +618,48 @@ class U9Model:
                 "model was constructed in memory and has no source bytes"
             )
         return self._raw_data
+
+
+def stored_limb_ids(data: bytes) -> tuple[int, ...]:
+    """The IDs of the limbs of the model in *data*, without reading the rest of it. None for
+    the indexed record family, which has no limbs."""
+    if len(data) < 8 or struct.unpack_from("<I", data, 0)[0] == INDEXED_HEADER_SIZE:
+        return ()
+    try:
+        limbs, lods = struct.unpack_from("<II", data, 0x00)
+        table = struct.unpack_from(f"<{limbs * (lods + 1)}I", data, MODEL_HEADER_SIZE)
+        return tuple(
+            struct.unpack_from("<I", data, start)[0] for start in table[:: lods + 1]
+        )
+    except struct.error as error:
+        raise U9ModelError(f"model limb table is truncated: {error}") from error
+
+
+def material_texture_ids(data: bytes) -> set[int]:
+    """The textures a model record's materials name, without reading its geometry, which
+    is nearly all the work of :meth:`U9Model.parse`. Empty for the orphaned indexed
+    layout, which the game doesn't load; ``U9ModelError`` for a record that isn't a model."""
+    if len(data) < MODEL_HEADER_SIZE:
+        raise U9ModelError(f"data too small for a model header: {len(data)} bytes")
+    if struct.unpack_from("<I", data, 0)[0] == INDEXED_HEADER_SIZE:
+        return set()
+    found: set[int] = set()
+    try:
+        limbs, lods = struct.unpack_from("<II", data, 0x00)
+        table = struct.unpack_from(f"<{limbs * (lods + 1)}I", data, MODEL_HEADER_SIZE)
+        for place, start in enumerate(table):
+            if place % (lods + 1) == 0:  # the limb's header, before its LODs
+                continue
+            if struct.unpack_from("<I", data, start)[0] == 0:
+                continue  # this limb has no such LOD
+            count = struct.unpack_from("<I", data, start + 0x50)[0]
+            first = start + 4 + struct.unpack_from("<I", data, start + 0x64)[0]
+            for number in range(count):
+                offset = first + number * MATERIAL_RECORD_SIZE
+                found.add(struct.unpack_from("<H", data, offset)[0])
+    except struct.error as error:
+        raise U9ModelError(f"malformed model record: {error}") from error
+    return found - {INVISIBLE_TEXTURE_ID}
 
 
 def _parse_lod(data: bytes, start: int, lod_index: int) -> U9SubmeshLod | None:

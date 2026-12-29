@@ -78,16 +78,20 @@ import struct
 import wave
 from dataclasses import dataclass
 
+from titan.errors import InvalidDataError
 from titan.u9.adpcm import (
     AdpcmDecodeError,
-    decode_mono as decode_adpcm_mono,
     decode_stereo,
+)
+from titan.u9.adpcm import (
+    decode_mono as decode_adpcm_mono,
 )
 from titan.u9.microtalk import (
     MicroTalkDecodeError,
+)
+from titan.u9.microtalk import (
     decode_mono as decode_microtalk_mono,
 )
-from titan.errors import InvalidDataError
 
 HEADER_SIZE = 0x3C
 DESCRIPTION_OFFSET = 0x04

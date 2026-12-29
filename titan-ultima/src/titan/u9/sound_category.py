@@ -18,8 +18,8 @@ import os
 import struct
 from dataclasses import dataclass
 
-from titan.u9.flx_archive import U9FlxArchive
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive
 
 CATEGORY_RECORD_SIZE = 40
 MASTER_CATEGORY_REPRESENTATION = "master_category_record"

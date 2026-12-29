@@ -644,7 +644,8 @@ def run_u8_save_browser(
 
 
 @meta(
-    category="saves",
+    subject="saves",
+    action="browse",
     results=("files",),
     params={
         "compare": "save",

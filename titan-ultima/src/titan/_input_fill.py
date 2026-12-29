@@ -22,6 +22,11 @@ from titan._input_kinds import ROOT
 _U8_MAP_INPUTS = frozenset({"fixed", "shapes", "globs", "palette", "typeflag"})
 
 FILLED: dict[str, frozenset[str] | dict[str, frozenset[str]]] = {
+    "u1": frozenset({ROOT}),
+    "u2": frozenset({ROOT}),
+    "u3": frozenset({ROOT}),
+    "u4": frozenset({ROOT}),
+    "u5": frozenset({ROOT}),
     "u6": frozenset({ROOT}),
     "md": frozenset({ROOT}),
     "uw1": frozenset({ROOT}),
@@ -37,8 +42,11 @@ FILLED: dict[str, frozenset[str] | dict[str, frozenset[str]]] = {
 """CLI group -> the resources its omitted parameters are filled with, for
 every command or (a dict) per command."""
 
-_GAME_IDS = {"u6": "u6", "md": "md", "uw1": "uw1", "uw2": "uw2", "uo": "uo", "u8": "u8"}
-"""CLI group -> :data:`titan._meta.GAMES` id, for groups with one game."""
+_GAME_IDS = {
+    group: group
+    for group in ("u1", "u2", "u3", "u4", "u5", "u6", "md", "uw1", "uw2", "uo", "u8")
+}
+"""CLI group -> :data:`titan._meta.GAMES` id, for groups with one game that has installs."""
 
 _WRAPPED = "__titan_fills_inputs__"
 

@@ -8,8 +8,10 @@ from typing import Annotated, Any
 
 import typer
 
-from titan._config import export_dir
 from titan import _wizard_ui as ui
+from titan._config import export_dir
+from titan._meta import meta
+from titan.errors import exit_code
 from titan.u9.integrity import render_integrity_report
 from titan.u9.save_backup import (
     backup_u9_save,
@@ -20,8 +22,8 @@ from titan.u9.save_browser import (
     U9_SAVE_BROWSER_OUTPUT,
     U9_SAVE_BROWSER_VIEWS,
     U9SaveBrowserSession,
-    discover_u9_save_archives,
     describe_u9_save_browser_view,
+    discover_u9_save_archives,
     export_u9_save_browser_bundle,
     extract_u9_save_browser_archive,
     filter_u9_save_browser_rows,
@@ -35,8 +37,6 @@ from titan.u9.save_wording import (
     load_u9_save_wording,
     render_u9_plain_integrity,
 )
-from titan._meta import meta
-from titan.errors import exit_code
 
 PAGE_SIZE = 25
 ACTION_KEYS = {
@@ -376,7 +376,8 @@ def run_u9_save_browser(
 
 
 @meta(
-    category="saves",
+    subject="saves",
+    action="browse",
     results=("files",),
     params={"output": "output-dir"},
     interactive=True,

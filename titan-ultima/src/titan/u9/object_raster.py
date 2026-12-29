@@ -14,17 +14,16 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
+from titan.errors import TitanError
 from titan.u9.map_render import U9MapRenderError, U9ObjectTextureProvider
 from titan.u9.mesh_export import flatten_model_triangles
-from titan.u9.model import U9Material
+from titan.u9.model import U9Material, material_alpha
 from titan.u9.object_placement import (
     U9ModelProvider,
     U9ObjectPlacementResolution,
 )
 from titan.u9.region_scene import TERRAIN_POINT_WORLD_XY, U9RegionScene
 from titan.u9.transform import mat4_trs
-from titan.u9.model import material_alpha
-from titan.errors import TitanError
 
 
 class U9ObjectRasterError(TitanError):

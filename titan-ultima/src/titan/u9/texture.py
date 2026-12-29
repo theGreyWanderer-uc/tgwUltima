@@ -52,8 +52,10 @@ import struct
 from dataclasses import dataclass
 from typing import Optional
 
-from titan.u9.palette import PALETTE_TRANSPARENCY_INDEX, U9Palette
+import numpy as np
+
 from titan.errors import InvalidDataError
+from titan.u9.palette import PALETTE_TRANSPARENCY_INDEX, U9Palette
 
 TEXTURE_SET_HEADER_SIZE = 0x10
 FRAME_DIR_ENTRY_SIZE = 0x08
@@ -369,7 +371,7 @@ def parse_texture_set(entry_data: bytes) -> U9TextureSet:
 
         try:
             flags, width, height, anchor_x, anchor_y = struct.unpack_from(
-                "<5I", entry_data, frame_offset
+                "<3I2i", entry_data, frame_offset
             )
         except struct.error as error:
             raise U9TextureError(f"malformed frame {index} header: {error}") from error
@@ -531,9 +533,8 @@ def decode_frame(
     width, height = dimensions[mip_level]
     pixel_count = width * height
 
-    # The 8-bit paths index bytes directly, so a short buffer would raise a bare
-    # IndexError past this function's documented U9TextureError contract -- and
-    # bitmapsh.flx is entirely 8-bit, so that is the common path, not a corner.
+    # numpy would raise a bare ValueError for a short buffer, past this function's
+    # documented U9TextureError contract.
     bytes_needed = pixel_count * (1 if is_8bit else 2)
     if pixel_data_start + bytes_needed > len(entry_data):
         raise U9TextureError(
@@ -541,55 +542,48 @@ def decode_frame(
             f"{pixel_data_start}, entry is {len(entry_data)} bytes"
         )
 
-    try:
-        if is_8bit:
-            if pixel_format == FORMAT_ALPHA_INTENSITY_44:
-                pixels_rgba = _decode_alpha_intensity_44(
-                    entry_data, pixel_data_start, pixel_count
-                )
-            elif pixel_format == FORMAT_ALPHA_8:
-                pixels_rgba = _decode_intensity(
-                    entry_data, pixel_data_start, pixel_count
-                )
-            elif pixel_format != FORMAT_P8:
-                raise U9TextureError(
-                    f"unsupported one-byte pixel format code {pixel_format}"
-                )
-            elif palette is not None:
-                pixels_rgba = _decode_paletted(
-                    entry_data,
-                    pixel_data_start,
-                    pixel_count,
-                    palette,
-                    frame_info.transparency_test_enabled,
-                )
-            else:
-                pixels_rgba = _decode_monochrome(
-                    entry_data,
-                    pixel_data_start,
-                    pixel_count,
-                    frame_info.transparency_test_enabled,
-                )
-        elif pixel_format == SELECTOR_ARGB_1555:
-            pixels_rgba = _decode_5551(entry_data, pixel_data_start, pixel_count)
-        elif pixel_format == FORMAT_ALPHA_INTENSITY_44:
-            pixels_rgba = _decode_alpha_intensity_88(
+    if is_8bit:
+        if pixel_format == FORMAT_ALPHA_INTENSITY_44:
+            pixels_rgba = _decode_alpha_intensity_44(
                 entry_data, pixel_data_start, pixel_count
             )
-        elif pixel_format == FORMAT_P8:
-            pixels_rgba = _decode_565(
+        elif pixel_format == FORMAT_ALPHA_8:
+            pixels_rgba = _decode_intensity(entry_data, pixel_data_start, pixel_count)
+        elif pixel_format != FORMAT_P8:
+            raise U9TextureError(
+                f"unsupported one-byte pixel format code {pixel_format}"
+            )
+        elif palette is not None:
+            pixels_rgba = _decode_paletted(
                 entry_data,
                 pixel_data_start,
                 pixel_count,
-                frame_info.transparency_key_16,
+                palette,
                 frame_info.transparency_test_enabled,
             )
         else:
-            raise U9TextureError(
-                f"unsupported two-byte pixel format code {pixel_format}"
+            pixels_rgba = _decode_monochrome(
+                entry_data,
+                pixel_data_start,
+                pixel_count,
+                frame_info.transparency_test_enabled,
             )
-    except (struct.error, IndexError) as e:
-        raise U9TextureError(f"pixel data truncated: {e}") from e
+    elif pixel_format == SELECTOR_ARGB_1555:
+        pixels_rgba = _decode_5551(entry_data, pixel_data_start, pixel_count)
+    elif pixel_format == FORMAT_ALPHA_INTENSITY_44:
+        pixels_rgba = _decode_alpha_intensity_88(
+            entry_data, pixel_data_start, pixel_count
+        )
+    elif pixel_format == FORMAT_P8:
+        pixels_rgba = _decode_565(
+            entry_data,
+            pixel_data_start,
+            pixel_count,
+            frame_info.transparency_key_16,
+            frame_info.transparency_test_enabled,
+        )
+    else:
+        raise U9TextureError(f"unsupported two-byte pixel format code {pixel_format}")
 
     return U9TextureFrame(
         width=width,
@@ -601,73 +595,88 @@ def decode_frame(
     )
 
 
-def _bc1_palette(c0: int, c1: int) -> tuple[list[tuple[int, int, int]], list[int]]:
-    """The four colours a BC1 block interpolates, plus their alphas.
+def _expand(bits: int) -> np.ndarray:
+    """Every value of a *bits* wide colour channel, scaled to 0..255."""
+    top = (1 << bits) - 1
+    return (np.arange(top + 1) * 255 // top).astype(np.uint8)
+
+
+_EXPAND_5 = _expand(5)
+_EXPAND_6 = _expand(6)
+
+
+def _rgb565(raw: np.ndarray) -> np.ndarray:
+    """RGB565 values as ``(..., 3)`` bytes."""
+    return np.stack(
+        (
+            _EXPAND_5[raw >> 11],
+            _EXPAND_6[(raw >> 5) & 0x3F],
+            _EXPAND_5[raw & 0x1F],
+        ),
+        axis=-1,
+    )
+
+
+def _bc1_palettes(c0: np.ndarray, c1: np.ndarray) -> np.ndarray:
+    """The four RGBA colours each BC1 block picks from, as ``(blocks, 4, 4)`` bytes.
 
     ``c0 > c1`` selects the opaque four-colour mode; otherwise the block uses
     three colours and its fourth index is transparent black, which is how BC1
     carries one bit of alpha.
     """
-    a = (
-        ((c0 >> 11) & 0x1F) * 255 // 31,
-        ((c0 >> 5) & 0x3F) * 255 // 63,
-        (c0 & 0x1F) * 255 // 31,
-    )
-    b = (
-        ((c1 >> 11) & 0x1F) * 255 // 31,
-        ((c1 >> 5) & 0x3F) * 255 // 63,
-        (c1 & 0x1F) * 255 // 31,
-    )
-    if c0 > c1:
-        return (
-            [
-                a,
-                b,
-                _mix_rgb(a, b, 2, 1, 3),
-                _mix_rgb(a, b, 1, 2, 3),
-            ],
-            [255, 255, 255, 255],
-        )
-    return (
-        [a, b, _mix_rgb(a, b, 1, 1, 2), (0, 0, 0)],
-        [255, 255, 255, 0],
-    )
-
-
-def _mix_rgb(
-    first: tuple[int, int, int],
-    second: tuple[int, int, int],
-    first_weight: int,
-    second_weight: int,
-    divisor: int,
-) -> tuple[int, int, int]:
-    return (
-        (first_weight * first[0] + second_weight * second[0]) // divisor,
-        (first_weight * first[1] + second_weight * second[1]) // divisor,
-        (first_weight * first[2] + second_weight * second[2]) // divisor,
-    )
+    a = _rgb565(c0).astype(np.uint16)
+    b = _rgb565(c1).astype(np.uint16)
+    opaque = (c0 > c1)[:, None]
+    colors = np.empty((len(c0), 4, 4), dtype=np.uint8)
+    colors[:, 0, :3] = a
+    colors[:, 1, :3] = b
+    colors[:, 2, :3] = np.where(opaque, (2 * a + b) // 3, (a + b) // 2)
+    colors[:, 3, :3] = np.where(opaque, (a + 2 * b) // 3, 0)
+    colors[:, :3, 3] = 255
+    colors[:, 3, 3] = np.where(opaque[:, 0], 255, 0)
+    return colors
 
 
 def _decode_bc1(data: bytes, start: int, width: int, height: int) -> bytes:
-    out = bytearray(width * height * 4)
-    pos = start
-    for block_y in range(0, height, BC1_BLOCK_DIM):
-        for block_x in range(0, width, BC1_BLOCK_DIM):
-            c0, c1, bits = struct.unpack_from("<HHI", data, pos)
-            pos += BC1_BLOCK_BYTES
-            colors, alphas = _bc1_palette(c0, c1)
-            for y in range(BC1_BLOCK_DIM):
-                py = block_y + y
-                if py >= height:
-                    break
-                for x in range(BC1_BLOCK_DIM):
-                    px = block_x + x
-                    if px >= width:
-                        continue
-                    index = (bits >> (2 * (BC1_BLOCK_DIM * y + x))) & 3
-                    at = (py * width + px) * 4
-                    out[at : at + 4] = bytes(colors[index]) + bytes([alphas[index]])
-    return bytes(out)
+    blocks_wide = (width + BC1_BLOCK_DIM - 1) // BC1_BLOCK_DIM
+    blocks_high = (height + BC1_BLOCK_DIM - 1) // BC1_BLOCK_DIM
+    blocks = np.frombuffer(
+        data,
+        dtype=[("c0", "<u2"), ("c1", "<u2"), ("bits", "<u4")],
+        count=blocks_wide * blocks_high,
+        offset=start,
+    )
+    shifts = 2 * np.arange(BC1_BLOCK_DIM * BC1_BLOCK_DIM, dtype=np.uint32)
+    picks = (blocks["bits"][:, None] >> shifts) & 3
+    colors = _bc1_palettes(blocks["c0"], blocks["c1"])
+    pixels = colors[np.arange(len(blocks))[:, None], picks]
+    rows = pixels.reshape(
+        blocks_high, blocks_wide, BC1_BLOCK_DIM, BC1_BLOCK_DIM, 4
+    ).swapaxes(1, 2)
+    image = rows.reshape(blocks_high * BC1_BLOCK_DIM, blocks_wide * BC1_BLOCK_DIM, 4)
+    return image[:height, :width].tobytes()
+
+
+def _bytes_at(data: bytes, start: int, count: int) -> np.ndarray:
+    return np.frombuffer(data, dtype=np.uint8, count=count, offset=start)
+
+
+def _words_at(data: bytes, start: int, count: int) -> np.ndarray:
+    return np.frombuffer(data, dtype="<u2", count=count, offset=start)
+
+
+def _rgba(rgb: np.ndarray, alpha: np.ndarray | int) -> bytes:
+    """*rgb* as ``(pixels, 3)``, or one grey value per pixel, with *alpha* beside it."""
+    out = np.empty((len(rgb), 4), dtype=np.uint8)
+    out[:, :3] = rgb if rgb.ndim == 2 else rgb[:, None]
+    out[:, 3] = alpha
+    return out.tobytes()
+
+
+def _keyed_alpha(
+    values: np.ndarray, key: int, transparency_test_enabled: bool
+) -> np.ndarray | int:
+    return np.where(values == key, 0, 255) if transparency_test_enabled else 255
 
 
 def _decode_alpha_intensity_44(data: bytes, start: int, count: int) -> bytes:
@@ -678,17 +687,8 @@ def _decode_alpha_intensity_44(data: bytes, start: int, count: int) -> bytes:
     low nibble is soft luminance detail, which is the way round D3D's A4L4 has
     it. Each nibble is scaled by 17 so 0x0F maps to 255.
     """
-    out = bytearray(count * 4)
-    for i in range(count):
-        v = data[start + i]
-        intensity = (v & 0x0F) * 17
-        out[i * 4 : i * 4 + 4] = (
-            intensity,
-            intensity,
-            intensity,
-            ((v >> 4) & 0x0F) * 17,
-        )
-    return bytes(out)
+    values = _bytes_at(data, start, count)
+    return _rgba((values & 0x0F) * 17, (values >> 4) * 17)
 
 
 def _decode_intensity(data: bytes, start: int, count: int) -> bytes:
@@ -702,24 +702,18 @@ def _decode_intensity(data: bytes, start: int, count: int) -> bytes:
     A consumer compositing these should use the alpha and take colour from
     elsewhere, not treat the RGB as art.
     """
-    out = bytearray(count * 4)
-    for i in range(count):
-        v = data[start + i]
-        out[i * 4 : i * 4 + 4] = (v, v, v, v)
-    return bytes(out)
+    values = _bytes_at(data, start, count)
+    return _rgba(values, values)
 
 
 def _decode_monochrome(
     data: bytes, start: int, count: int, transparency_test_enabled: bool
 ) -> bytes:
-    out = bytearray(count * 4)
-    for i in range(count):
-        v = data[start + i]
-        alpha = (
-            0 if transparency_test_enabled and v == PALETTE_TRANSPARENCY_INDEX else 255
-        )
-        out[i * 4 : i * 4 + 4] = (v, v, v, alpha)
-    return bytes(out)
+    values = _bytes_at(data, start, count)
+    return _rgba(
+        values,
+        _keyed_alpha(values, PALETTE_TRANSPARENCY_INDEX, transparency_test_enabled),
+    )
 
 
 def _decode_paletted(
@@ -729,18 +723,11 @@ def _decode_paletted(
     palette: U9Palette,
     transparency_test_enabled: bool,
 ) -> bytes:
-    out = bytearray(count * 4)
-    colors = palette.colors
-    for i in range(count):
-        index = data[start + i]
-        r, g, b = colors[index]
-        alpha = (
-            0
-            if transparency_test_enabled and index == PALETTE_TRANSPARENCY_INDEX
-            else 255
-        )
-        out[i * 4 : i * 4 + 4] = (r, g, b, alpha)
-    return bytes(out)
+    indices = _bytes_at(data, start, count)
+    return _rgba(
+        np.array(palette.colors, dtype=np.uint8)[indices],
+        _keyed_alpha(indices, PALETTE_TRANSPARENCY_INDEX, transparency_test_enabled),
+    )
 
 
 def _decode_565(
@@ -750,37 +737,23 @@ def _decode_565(
     transparency_key: int,
     transparency_test_enabled: bool,
 ) -> bytes:
-    out = bytearray(count * 4)
-    for i in range(count):
-        raw = struct.unpack_from("<H", data, start + i * 2)[0]
-        b = (raw & 0x1F) * 255 // 31
-        g = ((raw >> 5) & 0x3F) * 255 // 63
-        r = ((raw >> 11) & 0x1F) * 255 // 31
-        alpha = 0 if transparency_test_enabled and raw == transparency_key else 255
-        out[i * 4 : i * 4 + 4] = (r, g, b, alpha)
-    return bytes(out)
+    raw = _words_at(data, start, count)
+    return _rgba(
+        _rgb565(raw), _keyed_alpha(raw, transparency_key, transparency_test_enabled)
+    )
 
 
 def _decode_5551(data: bytes, start: int, count: int) -> bytes:
-    out = bytearray(count * 4)
-    for i in range(count):
-        raw = struct.unpack_from("<H", data, start + i * 2)[0]
-        b = (raw & 0x1F) * 255 // 31
-        g = ((raw >> 5) & 0x1F) * 255 // 31
-        r = ((raw >> 10) & 0x1F) * 255 // 31
-        a = 255 if (raw >> 15) & 1 else 0
-        out[i * 4 : i * 4 + 4] = (r, g, b, a)
-    return bytes(out)
+    raw = _words_at(data, start, count)
+    channels = [_EXPAND_5[(raw >> shift) & 0x1F] for shift in (10, 5, 0)]
+    return _rgba(np.stack(channels, axis=-1), (raw >> 15) * 255)
 
 
 def _decode_alpha_intensity_88(data: bytes, start: int, count: int) -> bytes:
     """Two-byte alpha/intensity: intensity byte first, alpha byte second."""
-    out = bytearray(count * 4)
-    for i in range(count):
-        intensity, alpha = struct.unpack_from("<BB", data, start + i * 2)
-        out[i * 4 : i * 4 + 4] = (intensity, intensity, intensity, alpha)
-    return bytes(out)
+    pairs = _bytes_at(data, start, count * 2).reshape(count, 2)
+    return _rgba(pairs[:, 0], pairs[:, 1])
 
 
 def _has_transparent_pixels(pixels_rgba: bytes) -> bool:
-    return any(alpha != 255 for alpha in pixels_rgba[3::4])
+    return pixels_rgba[3::4].count(255) * 4 != len(pixels_rgba)

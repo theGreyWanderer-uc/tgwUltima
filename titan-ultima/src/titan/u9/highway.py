@@ -71,6 +71,7 @@ __all__ = [
 import os
 import struct
 from dataclasses import dataclass
+
 from titan.errors import InvalidDataError
 
 HEADER_SIZE = 8

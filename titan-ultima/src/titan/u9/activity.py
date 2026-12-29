@@ -147,8 +147,8 @@ import struct
 from collections import Counter
 from dataclasses import dataclass
 
-from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 
 HEADER_SIZE = 8
 NAME_FIELD_SIZE = 15

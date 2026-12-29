@@ -1,40 +1,11 @@
-"""The maps an Ultima V: Lazarus flavor has (``titan._meta.list_maps`` provider)."""
+"""The maps an Ultima V flavor has (``titan._meta.list_maps`` provider)."""
 
 from __future__ import annotations
 
 __all__ = ["MAP_COMMAND", "MAP_OPTIONS", "list_maps"]
 
-from titan._meta import Flavor, MapInfo, configured_install, flavor_config
-from titan.errors import TitanError
+from titan._early_maps import EARLY_MAP_OPTIONS, list_early_maps
 
 MAP_COMMAND = ("u5", "map-render")
-MAP_OPTIONS = ("resolution", "view", "objects")
-_NOTES = {"underworld": ("Separate caves, placed side by side",)}
-
-
-def list_maps(flavor: Flavor, config: dict) -> list[MapInfo]:
-    """The overworld and the Underworld whole, then every region."""
-    from titan.u5.maps import LAYERS, LazarusMap
-
-    install = configured_install("u5laz", flavor_config(flavor, config))
-    if install is None:
-        return []
-    try:
-        with LazarusMap(install) as lazarus:
-            regions = lazarus.regions()
-    except (OSError, TitanError):
-        return []
-    maps = [
-        MapInfo(layer, layer.capitalize(), {"layer": layer}, _NOTES.get(layer, ()))
-        for layer in LAYERS
-        if any(region.layer == layer for region in regions)
-    ]
-    maps += [
-        MapInfo(
-            f"region:{region.name}",
-            f"{region.name}: {region.title}" if region.title else region.name,
-            {"region": region.name},
-        )
-        for region in regions
-    ]
-    return maps
+MAP_OPTIONS = (*EARLY_MAP_OPTIONS, "hour", "graphics_mode")
+list_maps = list_early_maps

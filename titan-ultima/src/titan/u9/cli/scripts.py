@@ -19,13 +19,13 @@ from typing import Annotated, Optional
 
 import typer
 
+from titan._config import DEFAULT_OUTPUT, export_output
+from titan._meta import meta
+from titan.errors import exit_code
 from titan.u9.activity import ACTIVITY_OPCODE_CATALOGUE, U9Activities, U9ActivityError
 from titan.u9.script_research import export_script_research_bundle
 from titan.u9.trigger_operands import operand_summary
 from titan.u9.triggers import U9Triggers, U9TriggersError, trigger_opcode_info
-from titan._meta import meta
-from titan._config import DEFAULT_OUTPUT, export_output
-from titan.errors import exit_code
 
 
 def _load_triggers(filepath: str) -> Optional[U9Triggers]:
@@ -308,7 +308,7 @@ def cmd_script_research_export(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="text", results=("text",))
+@meta(subject="eggs", action="view", results=("text",))
 def trigger_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/triggers.flx")],
     all: Annotated[
@@ -324,7 +324,7 @@ def trigger_list_cmd(
     raise SystemExit(cmd_trigger_list(SimpleNamespace(file=file, all=all, limit=limit)))
 
 
-@meta(category="text", results=("text",))
+@meta(subject="eggs", action="view", results=("text",))
 def trigger_show_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/triggers.flx")],
     id: Annotated[
@@ -335,7 +335,7 @@ def trigger_show_cmd(
     raise SystemExit(cmd_trigger_show(SimpleNamespace(file=file, id=id)))
 
 
-@meta(category="text", results=("text",))
+@meta(subject="eggs", action="view", advanced=True, results=("text",))
 def trigger_opcodes_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/triggers.flx")],
     limit: Annotated[
@@ -347,7 +347,7 @@ def trigger_opcodes_cmd(
     raise SystemExit(cmd_trigger_opcodes(SimpleNamespace(file=file, limit=limit)))
 
 
-@meta(category="text", results=("text",))
+@meta(subject="schedules", action="view", results=("text",))
 def activity_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/activity.flx")],
     limit: Annotated[
@@ -359,7 +359,7 @@ def activity_list_cmd(
     raise SystemExit(cmd_activity_list(SimpleNamespace(file=file, limit=limit)))
 
 
-@meta(category="text", results=("text",))
+@meta(subject="schedules", action="view", results=("text",))
 def activity_show_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/activity.flx")],
     id: Annotated[int, typer.Argument(help="Activity set ID (the FLX entry index)")],
@@ -368,7 +368,7 @@ def activity_show_cmd(
     raise SystemExit(cmd_activity_show(SimpleNamespace(file=file, id=id)))
 
 
-@meta(category="text", results=("text",))
+@meta(subject="schedules", action="view", advanced=True, results=("text",))
 def activity_opcodes_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/activity.flx")],
     limit: Annotated[
@@ -380,7 +380,13 @@ def activity_opcodes_cmd(
     raise SystemExit(cmd_activity_opcodes(SimpleNamespace(file=file, limit=limit)))
 
 
-@meta(category="text", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="scripts",
+    action="export",
+    advanced=True,
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def script_research_export_cmd(
     triggers: Annotated[str, typer.Argument(help="Path to static/triggers.flx")],
     activities: Annotated[str, typer.Argument(help="Path to static/activity.flx")],

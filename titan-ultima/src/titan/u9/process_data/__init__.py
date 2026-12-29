@@ -78,40 +78,16 @@ __all__ = [
 ]
 
 from titan.u9.process_data._base import (
+    U9ProcessDataError,
     U9ProcessHeaderState,
     U9ProcessWorldState,
     U9ScriptedProcessState,
-    U9ProcessDataError,
-)
-from titan.u9.process_data.objects import (
-    U9HangingObjectProcessState,
-    U9PlayerProximityProcessState,
-    U9PortableLightProcessState,
-    U9ScriptTimerProcessState,
 )
 from titan.u9.process_data.animation import (
     U9AnimationCallbackState,
     U9AnimationControllerProcessState,
     U9AnimationTrackState,
     U9KinematicTrackState,
-)
-from titan.u9.process_data.particles import (
-    U9ParticleCameraFilterTextureState,
-    U9ParticleForcePresetState,
-    U9ParticleForceState,
-    U9ParticleGenerationState,
-    U9ParticleInstanceState,
-    U9ParticleItemVariantState,
-    U9ParticlePresetState,
-    U9ParticleRampSlotState,
-    U9ParticleRecordCollection,
-    U9ParticleRecordCollections,
-    U9ParticleProcessState,
-)
-from titan.u9.process_data.prefix import (
-    U9ProcessDataPrefix,
-    U9ProcessRecordPrefix,
-    U9FollowingProcessState,
 )
 from titan.u9.process_data.camera import (
     U9CameraControlState,
@@ -120,13 +96,11 @@ from titan.u9.process_data.camera import (
     U9TargetingState,
     U9TemporaryCameraState,
 )
-from titan.u9.process_data.references import (
-    OBJECT_REFERENCE_DATA_OFFSET,
-    U9ObjectReferenceEntry,
-    U9ObjectReferenceTable,
-    HANDLE_DATA_OFFSET,
-    U9ItemHandleEntry,
-    U9ItemHandleTable,
+from titan.u9.process_data.effects import (
+    U9AcidRainProcessState,
+    U9FloatingLanternProcessState,
+    U9SkeletonBoneState,
+    U9SkeletonReformProcessState,
 )
 from titan.u9.process_data.movement import (
     U9AvatarMovementFields,
@@ -142,6 +116,51 @@ from titan.u9.process_data.movement import (
     U9SpiderMovementFields,
     U9SwimmingMovementFields,
 )
+from titan.u9.process_data.objects import (
+    U9HangingObjectProcessState,
+    U9PlayerProximityProcessState,
+    U9PortableLightProcessState,
+    U9ScriptTimerProcessState,
+)
+from titan.u9.process_data.particles import (
+    U9ParticleCameraFilterTextureState,
+    U9ParticleForcePresetState,
+    U9ParticleForceState,
+    U9ParticleGenerationState,
+    U9ParticleInstanceState,
+    U9ParticleItemVariantState,
+    U9ParticlePresetState,
+    U9ParticleProcessState,
+    U9ParticleRampSlotState,
+    U9ParticleRecordCollection,
+    U9ParticleRecordCollections,
+)
+from titan.u9.process_data.pathfinding import (
+    U9PathfinderProcessState,
+    U9PathGridCell,
+    U9PathGridState,
+    U9PathManagerState,
+)
+from titan.u9.process_data.prefix import (
+    U9FollowingProcessState,
+    U9ProcessDataPrefix,
+    U9ProcessRecordPrefix,
+)
+from titan.u9.process_data.references import (
+    HANDLE_DATA_OFFSET,
+    OBJECT_REFERENCE_DATA_OFFSET,
+    U9ItemHandleEntry,
+    U9ItemHandleTable,
+    U9ObjectReferenceEntry,
+    U9ObjectReferenceTable,
+)
+from titan.u9.process_data.simple import (
+    CREEPER_GROWTH_PROCESS_TYPE,
+    HEADERLESS_PROCESS_LAYOUTS,
+    SIMPLE_PROCESS_LAYOUTS,
+    U9HeaderlessProcessState,
+    U9SimpleProcessState,
+)
 from titan.u9.process_data.world import (
     U9ClockAnimationProcessState,
     U9DoorTimerProcessState,
@@ -149,23 +168,4 @@ from titan.u9.process_data.world import (
     U9NpcActivityProcessState,
     U9ScriptedObjectProcessState,
     U9SpellState,
-)
-from titan.u9.process_data.simple import (
-    SIMPLE_PROCESS_LAYOUTS,
-    U9SimpleProcessState,
-    U9HeaderlessProcessState,
-    HEADERLESS_PROCESS_LAYOUTS,
-    CREEPER_GROWTH_PROCESS_TYPE,
-)
-from titan.u9.process_data.effects import (
-    U9FloatingLanternProcessState,
-    U9SkeletonBoneState,
-    U9SkeletonReformProcessState,
-    U9AcidRainProcessState,
-)
-from titan.u9.process_data.pathfinding import (
-    U9PathManagerState,
-    U9PathfinderProcessState,
-    U9PathGridCell,
-    U9PathGridState,
 )

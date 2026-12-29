@@ -18,12 +18,12 @@ from typing import Annotated, Optional
 
 import typer
 
+from titan._meta import meta
+from titan.errors import exit_code
+from titan.u9.cli import _common
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.typename import U9TypeNameError, U9TypeNames
 from titan.u9.types_dat import U9TypesDat, U9TypesDatError
-from titan.u9.cli import _common
-from titan._meta import meta
-from titan.errors import exit_code
 
 
 def cmd_typename_dump(args: SimpleNamespace) -> int:
@@ -213,7 +213,7 @@ def cmd_types_csv(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="data", results=("text",))
+@meta(subject="types", action="view", results=("text",))
 def typename_dump_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/TYPENAME.FLX")],
 ) -> None:
@@ -221,7 +221,12 @@ def typename_dump_cmd(
     raise SystemExit(cmd_typename_dump(SimpleNamespace(file=file)))
 
 
-@meta(category="data", results=("table",), params={"output": "output-file"})
+@meta(
+    subject="types",
+    action="export",
+    results=("table",),
+    params={"output": "output-file"},
+)
 def typename_csv_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/TYPENAME.FLX")],
     output: Annotated[
@@ -234,7 +239,8 @@ def typename_csv_cmd(
 
 
 @meta(
-    category="data",
+    subject="types",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "csv_path": "input-file"},
 )
@@ -261,7 +267,12 @@ def typename_import_cmd(
     )
 
 
-@meta(category="data", results=("table",), params={"output": "output-file"})
+@meta(
+    subject="types",
+    action="export",
+    results=("table",),
+    params={"output": "output-file"},
+)
 def types_csv_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/TYPES.DAT")],
     output: Annotated[

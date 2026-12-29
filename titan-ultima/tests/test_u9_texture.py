@@ -212,6 +212,28 @@ class DecodeFrameEdgeCaseTests(unittest.TestCase):
         self.assertEqual((frame.width, frame.height), (4, 4))
         self.assertEqual(frame.pixels_rgba[:4], bytes((255, 0, 0, 255)))
 
+    def test_bc1_blends_and_cuts_partial_blocks(self) -> None:
+        # Five pixels wide needs two blocks, of which the second gives one column.
+        # First endpoint larger: four colours. Otherwise three, and transparent.
+        four = struct.pack("<HHI", 0xFFFF, 0x0000, 0b11_10_01_00)
+        three = struct.pack("<HHI", 0x0000, 0xFFFF, 0b10 | 0b11 << 8)
+        entry = _build_entry(
+            width=5,
+            height=2,
+            mip_count=0,
+            unknown1=0,
+            pixel_bytes=four + three,
+            storage_flags=1,
+        )
+        frame = decode_frame(entry)
+        pixels = [tuple(frame.pixels_rgba[i : i + 4]) for i in range(0, 40, 4)]
+        self.assertEqual(
+            [p[0] for p in pixels[:5]], [255, 0, (2 * 255) // 3, 255 // 3, 255 // 2]
+        )
+        self.assertEqual(pixels[5:9], [(255, 255, 255, 255)] * 4)
+        self.assertEqual(pixels[9], (0, 0, 0, 0))
+        self.assertTrue(frame.is_transparent)
+
     def test_truncated_bc1_raises(self) -> None:
         entry = bytearray(
             _build_entry(

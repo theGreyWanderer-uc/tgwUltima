@@ -7,8 +7,9 @@ from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
-from titan import _config
+from titan import _config, _stores
 from titan._meta import Installation
+from titan.errors import InvalidDataError
 from titan.u9.flx_archive import (
     COUNT_OFFSET,
     DIR_ENTRY_SIZE,
@@ -17,8 +18,6 @@ from titan.u9.flx_archive import (
     MAX_ENTRIES,
     VERSION_OFFSET,
 )
-from titan.errors import InvalidDataError
-from titan import _stores
 
 U9_RESOURCE_NAMES = {
     "bitmap16": "bitmap16.flx",

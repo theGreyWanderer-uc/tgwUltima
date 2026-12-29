@@ -27,17 +27,19 @@ from typing import Annotated, Optional
 
 import typer
 
+from titan._meta import meta
+from titan.errors import exit_code
 from titan.u9.asset_reports import write_dynamic_report
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.flx_writer import U9FlxWriteError, repack
 from titan.u9.sound import U9SoundRecord, U9SoundRecordError
 from titan.u9.sound_category import U9SoundCategories, U9SoundCategoryError
-from titan.u9.sound_environment import U9AcousticPresetError, U9AcousticPresets
 from titan.u9.sound_control import (
     U9SfxAssociations,
     U9SfxTemplates,
     U9SoundControlError,
 )
+from titan.u9.sound_environment import U9AcousticPresetError, U9AcousticPresets
 from titan.u9.sound_report import (
     SOUND_REPORT_COLUMNS,
     build_sound_metadata_report,
@@ -49,8 +51,6 @@ from titan.u9.sound_writer import (
 )
 from titan.u9.typename import U9TypeNameError, U9TypeNames
 from titan.u9.types_dat import U9TypesDat, U9TypesDatError
-from titan._meta import meta
-from titan.errors import exit_code
 
 
 def _load_sound_categories(filepath: str) -> Optional[U9SoundCategories]:
@@ -773,7 +773,7 @@ def cmd_sound_import_batch(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="audio", results=("text",))
+@meta(subject="sounds", action="view", results=("text",))
 def sound_category_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to sound/sfxcat.flx")],
 ) -> None:
@@ -781,7 +781,12 @@ def sound_category_list_cmd(
     raise SystemExit(cmd_sound_category_list(SimpleNamespace(file=file)))
 
 
-@meta(category="audio", results=("table",), params={"output": "output-file"})
+@meta(
+    subject="sounds",
+    action="export",
+    results=("table",),
+    params={"output": "output-file"},
+)
 def sound_category_csv_cmd(
     file: Annotated[str, typer.Argument(help="Path to sound/sfxcat.flx")],
     output: Annotated[
@@ -793,7 +798,7 @@ def sound_category_csv_cmd(
     raise SystemExit(cmd_sound_category_csv(SimpleNamespace(file=file, output=output)))
 
 
-@meta(category="audio", results=("text",))
+@meta(subject="sounds", action="view", results=("text",))
 def sound_environment_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to sound/sfxenv.flx")],
 ) -> None:
@@ -801,7 +806,12 @@ def sound_environment_list_cmd(
     raise SystemExit(cmd_sound_environment_list(SimpleNamespace(file=file)))
 
 
-@meta(category="audio", results=("table",), params={"output": "output-file"})
+@meta(
+    subject="sounds",
+    action="export",
+    results=("table",),
+    params={"output": "output-file"},
+)
 def sound_environment_csv_cmd(
     file: Annotated[str, typer.Argument(help="Path to sound/sfxenv.flx")],
     output: Annotated[
@@ -815,7 +825,12 @@ def sound_environment_csv_cmd(
     )
 
 
-@meta(category="audio", results=("table",), params={"output": "output-file"})
+@meta(
+    subject="sounds",
+    action="export",
+    results=("table",),
+    params={"output": "output-file"},
+)
 def sound_template_csv_cmd(
     file: Annotated[str, typer.Argument(help="Path to sound/SFXTMPL.FLX")],
     output: Annotated[
@@ -844,7 +859,12 @@ def sound_template_csv_cmd(
     )
 
 
-@meta(category="audio", results=("table",), params={"output": "output-file"})
+@meta(
+    subject="sounds",
+    action="export",
+    results=("table",),
+    params={"output": "output-file"},
+)
 def sound_association_csv_cmd(
     file: Annotated[str, typer.Argument(help="Path to sound/sfxassoc.flx")],
     output: Annotated[
@@ -886,7 +906,7 @@ def sound_association_csv_cmd(
     )
 
 
-@meta(category="audio", results=("text",))
+@meta(subject="sounds", action="view", results=("text",))
 def sound_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to a U9 sound/*.flx file")],
 ) -> None:
@@ -894,7 +914,12 @@ def sound_list_cmd(
     raise SystemExit(cmd_sound_list(SimpleNamespace(file=file)))
 
 
-@meta(category="audio", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="sounds",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def sound_extract_pcm_cmd(
     file: Annotated[str, typer.Argument(help="Path to a U9 sound/*.flx file")],
     output: Annotated[
@@ -908,7 +933,12 @@ def sound_extract_pcm_cmd(
     raise SystemExit(cmd_sound_extract_pcm(SimpleNamespace(file=file, output=output)))
 
 
-@meta(category="audio", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="sounds",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def sound_extract_cmd(
     file: Annotated[str, typer.Argument(help="Path to a U9 sound/*.flx file")],
     output: Annotated[
@@ -935,7 +965,8 @@ def sound_extract_cmd(
 
 
 @meta(
-    category="audio",
+    subject="sounds",
+    action="view",
     results=("json", "table"),
     params={"format": "format", "output": "output-file"},
 )
@@ -965,7 +996,9 @@ def sound_report_cmd(
     )
 
 
-@meta(category="audio", results=("file",), params={"output": "output-file"})
+@meta(
+    subject="sounds", action="edit", results=("file",), params={"output": "output-file"}
+)
 def sound_import_cmd(
     archive: Annotated[str, typer.Argument(help="Target Speech/sfx/music FLX")],
     entry_id: Annotated[int, typer.Argument(help="Existing entry ID to replace")],
@@ -1001,7 +1034,8 @@ def sound_import_cmd(
 
 
 @meta(
-    category="audio",
+    subject="sounds",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "directory": "input-dir"},
 )

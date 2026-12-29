@@ -23,12 +23,16 @@ from typing import Annotated, Optional
 
 import typer
 
+from titan._config import export_output
+from titan._meta import meta
+from titan.errors import exit_code
 from titan.u9.asset_reports import (
     MODEL_REPORT_COLUMNS,
     U9AssetReportError,
     build_model_material_report,
     write_dynamic_report,
 )
+from titan.u9.cli import _common
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.mesh_export import MeshExportError, export_obj, export_stl
 from titan.u9.model import U9Model, U9ModelError
@@ -42,10 +46,6 @@ from titan.u9.model_naming import label_for_model, names_for_model
 from titan.u9.object_placement import U9SappearModelSource
 from titan.u9.typename import U9TypeNames
 from titan.u9.types_dat import U9TypesDat, U9TypesDatError
-from titan.u9.cli import _common
-from titan._meta import meta
-from titan._config import export_output
-from titan.errors import exit_code
 
 
 def _load_naming(types_path: Optional[str], typenames_path: Optional[str]):
@@ -557,7 +557,7 @@ def cmd_dimension_csv(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="models", results=("text",))
+@meta(subject="models", action="view", results=("text",))
 def model_info_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/sappear.flx")],
     model_id: Annotated[int, typer.Argument(help="Model ID (0-7999) to inspect")],
@@ -587,7 +587,8 @@ def model_info_cmd(
 
 
 @meta(
-    category="models",
+    subject="models",
+    action="view",
     results=("json", "table"),
     params={"fmt": "format", "output": "output-file"},
 )
@@ -648,7 +649,8 @@ def model_material_report_cmd(
 
 
 @meta(
-    category="models",
+    subject="models",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -726,7 +728,8 @@ def model_export_cmd(
 
 
 @meta(
-    category="models",
+    subject="models",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -799,7 +802,7 @@ def model_export_all_cmd(
     )
 
 
-@meta(category="models", results=("text",))
+@meta(subject="models", action="view", results=("text",))
 def dimension_info_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/dimension.dat")],
     models: Annotated[
@@ -811,7 +814,7 @@ def dimension_info_cmd(
     raise SystemExit(cmd_dimension_info(SimpleNamespace(file=file, models=models)))
 
 
-@meta(category="models", results=("text",))
+@meta(subject="models", action="view", results=("text",))
 def dimension_show_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/dimension.dat")],
     id: Annotated[int, typer.Argument(help="Model ID")],
@@ -826,7 +829,12 @@ def dimension_show_cmd(
     )
 
 
-@meta(category="models", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="models",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def dimension_csv_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/dimension.dat")],
     output: Annotated[

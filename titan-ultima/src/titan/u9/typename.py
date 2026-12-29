@@ -22,8 +22,8 @@ import struct
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from titan.u9.flx_archive import U9FlxArchive
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive
 
 RECORD_HEADER_SIZE = 6
 RECORD_HEADER_STRUCT = "<iH"

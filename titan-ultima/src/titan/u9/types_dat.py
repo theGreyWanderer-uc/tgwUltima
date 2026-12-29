@@ -16,6 +16,7 @@ __all__ = ["U9TypeRecord", "U9TypesDat", "U9TypesDatError", "U9TypesHeader"]
 import os
 import struct
 from dataclasses import dataclass
+
 from titan.errors import InvalidDataError
 
 HEADER_SIZE = 8

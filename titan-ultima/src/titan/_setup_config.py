@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import tomli_w
 
 from titan._config import migrate_legacy_u8
+
+if TYPE_CHECKING:
+    from titan._meta import Installation
 
 try:
     import tomllib
@@ -37,6 +41,148 @@ def _apply_updates(existing: dict[str, Any], updates: dict[str, Any]) -> None:
             _apply_updates(existing.setdefault(key, {}), value)
         else:
             existing[key] = value
+
+
+def same_folder(one: object, other: object) -> bool:
+    """Whether two paths name one folder, as far as their spelling says."""
+    first, second = (
+        os.path.normcase(os.path.abspath(Path(str(path)).expanduser()))
+        for path in (one, other)
+    )
+    return first == second
+
+
+def base_correction(
+    install: Installation, config: dict
+) -> tuple[dict[str, Any], list[str]]:
+    """What changes in its game's section to make *install* the configured one, and
+    lines describing it; ``({}, [])`` when it already is.
+
+    A game with more to change than ``[<section>.game] base`` has its own
+    ``base_correction(install, config)`` in its install module.
+    """
+    from titan._meta import _install_provider
+
+    provider, _ = _install_provider(install.game_id)
+    hook = getattr(provider, "base_correction", None)
+    return (hook or plain_base_correction)(install, config)
+
+
+def plain_base_correction(
+    install: Installation, config: dict, **settings: str
+) -> tuple[dict[str, Any], list[str]]:
+    """:func:`base_correction` for a game whose install is one folder; *settings* are
+    the other ``[<section>.game]`` keys that go with it."""
+    from titan._meta import get_game
+
+    section = get_game(install.game_id).config_section  # type: ignore[union-attr]
+    previous = config.get(section, {}).get("game", {}).get("base")
+    if previous and same_folder(previous, install.root):
+        return {}, []
+    messages = (
+        [f"  Proposed {section} base correction: {previous} -> {install.root}"]
+        if previous
+        else []
+    )
+    return {"game": {"base": install.root.as_posix(), **settings}}, messages
+
+
+def _own_paths(generated: dict, current: dict, update: dict, old: Path) -> None:
+    """Add to *update* the *generated* path of every setting in *current* that points
+    into the *old* base: the game's files come from the new install, not the old one,
+    also where :func:`base_correction` would keep reading the old ones."""
+    from titan._config import resolve_config_path
+
+    for key, value in generated.items():
+        have = current.get(key)
+        if isinstance(value, dict) and isinstance(have, dict):
+            nested = update.get(key, {})
+            _own_paths(value, have, nested, old)
+            if nested:
+                update[key] = nested
+        elif isinstance(value, str) and isinstance(have, str):
+            path = resolve_config_path(have, old)
+            if path is not None and path.is_relative_to(old):
+                update[key] = value
+
+
+def configure_install(install: Installation, path: Path) -> Optional[Path]:
+    """See :func:`titan._meta.configure_install`."""
+    from titan._config import read_config
+    from titan._meta import get_game, install_config
+    from titan.errors import InvalidDataError
+
+    if not install.valid:
+        problems = ", ".join(f"{k} {v}" for k, v in install.problems.items())
+        raise InvalidDataError(f"{install.root} has no complete game: {problems}")
+    section = get_game(install.game_id).config_section  # type: ignore[union-attr]
+    generated = install_config(install)
+    config = read_config(path) if path.is_file() else {}
+    current = config.get(section, {})
+    update, _ = base_correction(install, config)
+    previous = current.get("game", {}).get("base")
+    if update and previous:
+        for table in ("paths", "mods"):
+            nested = update.get(table, {})
+            old = Path(previous).expanduser()
+            _own_paths(
+                generated[section].get(table, {}), current.get(table, {}), nested, old
+            )
+            if nested:
+                update[table] = nested
+    updates = {section: update} if update else {}
+    follow_moved_bases(path, updates)
+    backup = write_setup_config(
+        path,
+        "\n".join(["# titan.toml — created by titan", *section_lines(generated)])
+        + "\n",
+        updates=updates,
+    )
+    if install.game_id == "u8":  # as titan setup does: what U8's maps read, extracted
+        from titan.u8.install import prepare_working_dirs
+
+        try:
+            prepare_working_dirs(read_config(path))
+        except (OSError, ValueError):
+            pass  # map commands extract it on first use
+    return backup
+
+
+def follow_moved_bases(path: Path, updates: dict[str, Any]) -> list[str]:
+    """Add to *updates* the paths that moved along with a corrected base.
+
+    Only absolute paths inside the old base folder that aren't there any more but are
+    in the new one (setup records some paths so, e.g. a mod's archive).
+    Returns the messages describing them.
+    """
+    if not updates or not path.is_file():
+        return []
+    config = tomllib.loads(path.read_text(encoding="utf-8"))
+    migrate_legacy_u8(config)
+    messages: list[str] = []
+
+    def follow(settings: dict, update: dict, old: Path, new: Path) -> None:
+        for key, value in settings.items():
+            if isinstance(value, dict):
+                nested = update.get(key, {})
+                follow(value, nested, old, new)
+                if nested:
+                    update[key] = nested
+            elif isinstance(value, str) and key not in update:
+                configured = Path(value).expanduser()
+                if configured.is_absolute() and configured.is_relative_to(old):
+                    moved = new / configured.relative_to(old)
+                    if moved.exists() and not configured.exists():
+                        update[key] = moved.as_posix()
+                        messages.append(f"    Move {key}: {value} -> {update[key]}")
+
+    for section, update in updates.items():
+        new = update.get("game", {}).get("base")
+        settings = config.get(section, {})
+        old = settings.get("game", {}).get("base")
+        if new and old:
+            follow(settings, update, Path(old).expanduser(), Path(new))
+    return messages
 
 
 def write_setup_config(

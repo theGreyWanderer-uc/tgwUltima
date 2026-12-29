@@ -119,7 +119,8 @@ def cmd_lib_extract_all(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="archives",
+    subject="archives",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )
@@ -133,7 +134,12 @@ def lzw_decompress_cmd(
     raise SystemExit(cmd_lzw_decompress(SimpleNamespace(file=file, output=output)))
 
 
-@meta(category="archives", results=("text",), params={"file": "install-file"})
+@meta(
+    subject="archives",
+    action="view",
+    results=("text",),
+    params={"file": "install-file"},
+)
 def lib_list_cmd(
     file: Annotated[
         str, typer.Argument(help="Path to a U6 library file (e.g. CONVERSE.A)")
@@ -157,7 +163,8 @@ def lib_list_cmd(
 
 
 @meta(
-    category="archives",
+    subject="archives",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )
@@ -190,7 +197,8 @@ def lib_extract_cmd(
 
 
 @meta(
-    category="archives",
+    subject="archives",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )

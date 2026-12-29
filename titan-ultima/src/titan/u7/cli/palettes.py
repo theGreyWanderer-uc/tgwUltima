@@ -31,7 +31,20 @@ def cmd_palette_export(args: SimpleNamespace) -> int:
     os.makedirs(outdir, exist_ok=True)
 
     slots = U7Palette.enumerate_slots(filepath)
-    count = len(slots)
+    files = {s.index: filepath for s in slots}  # which file each palette is read from
+    patch_dir = getattr(args, "patch_dir", None)
+    if patch_dir:
+        from titan.u7.shape_archive import find_archive
+
+        patch = find_archive(Path(patch_dir), "PALETTES.FLX")
+        if patch is None:
+            raise FileNotFoundError(f"No PALETTES.FLX in {patch_dir}")
+        # An empty slot in the patch leaves the base game's palette in place.
+        changed = [s for s in U7Palette.enumerate_slots(str(patch)) if not s.is_empty]
+        files.update({s.index: str(patch) for s in changed})
+        merged = {s.index: s for s in [*slots, *changed]}
+        slots = [merged[index] for index in sorted(merged)]
+    count = max((s.index + 1 for s in slots), default=0)
     encoding_value = getattr(args, "encoding", None) or "auto"
     encoding: PaletteEncoding
     if encoding_value == "auto":
@@ -69,7 +82,9 @@ def cmd_palette_export(args: SimpleNamespace) -> int:
 
     for idx in indices:
         try:
-            pal = U7Palette.from_file(filepath, palette_index=idx, encoding=encoding)
+            pal = U7Palette.from_file(
+                files.get(idx, filepath), palette_index=idx, encoding=encoding
+            )
         except ValueError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return exit_code(exc)
@@ -199,7 +214,8 @@ def cmd_palette_info(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="browse",
     interactive=True,
     params={"file": "palette"},
     resources={"file": "palette"},
@@ -227,9 +243,10 @@ def palette_browse_cmd(
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="export",
     results=("files",),
-    params={"output": "output-dir", "file": "palette"},
+    params={"output": "output-dir", "file": "palette", "patch_dir": "input-dir"},
     resources={"file": "palette"},
 )
 def palette_export_cmd(
@@ -251,6 +268,13 @@ def palette_export_cmd(
             help="Component encoding: auto-detect (default), or force 6-bit/8-bit",
         ),
     ] = "auto",
+    patch_dir: Annotated[
+        Optional[str],
+        typer.Option(
+            "--patch-dir",
+            help="A mod's patch folder: its PALETTES.FLX replaces the palettes it has",
+        ),
+    ] = None,
 ) -> None:
     """Export palettes from PALETTES.FLX as PNG colour swatches and text dumps."""
     raise SystemExit(
@@ -260,13 +284,15 @@ def palette_export_cmd(
                 output=output,
                 index=index,
                 encoding=encoding,
+                patch_dir=patch_dir,
             )
         )
     )
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="view",
     results=("json", "table", "text"),
     params={"format": "format", "output": "output-file", "file": "palette"},
     resources={"file": "palette"},

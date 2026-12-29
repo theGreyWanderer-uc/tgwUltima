@@ -215,7 +215,8 @@ def cmd_usecode_disasm(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="text",
+    subject="scripts",
+    action="search",
     results=("table", "text"),
     params={"format": "format", "output": "output-file", "file": "install-file"},
 )
@@ -266,7 +267,8 @@ def usecode_scan_intrinsic_cmd(
 
 
 @meta(
-    category="text",
+    subject="scripts",
+    action="view",
     results=("text",),
     params={
         "output": "output-file",

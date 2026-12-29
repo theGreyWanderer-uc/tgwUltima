@@ -29,8 +29,8 @@ import os
 import struct
 from dataclasses import dataclass
 
-from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 
 BOX_ZONE_KIND = 1
 ENCOUNTER_SLOT_COUNT = 12

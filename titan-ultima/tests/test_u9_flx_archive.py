@@ -10,9 +10,11 @@ directory entries starting at 0x80.
 from __future__ import annotations
 
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
-from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
+from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError, U9FlxFile
 
 DIR_OFFSET = 0x80
 
@@ -86,6 +88,42 @@ class FlxArchiveTests(unittest.TestCase):
         archive = U9FlxArchive(_build_flx(b"empty", []))
         self.assertEqual(archive.num_entries, 0)
         self.assertEqual(archive.used_entry_indices(), [])
+
+
+class FlxFileTests(unittest.TestCase):
+    """An archive read from disk one entry at a time."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "test.flx"
+        self.data = _build_flx(b"test archive", [b"HELLO", None, b"WORLD!!"])
+        self.path.write_bytes(self.data)
+
+    def test_reads_what_the_archive_in_memory_does(self) -> None:
+        archive, file = U9FlxArchive(self.data), U9FlxFile(self.path)
+        self.assertEqual(file.num_entries, archive.num_entries)
+        for index in range(archive.num_entries):
+            self.assertEqual(file.read_entry(index), archive.read_entry(index))
+        for index in (-1, 3):
+            with self.assertRaises(U9FlxArchiveError):
+                file.read_entry(index)
+
+    def test_starts_of_used_entries(self) -> None:
+        self.assertEqual(U9FlxFile(self.path).heads(6), {0: b"HELLO", 2: b"WORLD!"})
+
+    def test_a_file_that_isnt_one(self) -> None:
+        for data in (b"", b"short", bytes(0x200), self.data[:0x88]):
+            self.path.write_bytes(data)
+            with self.assertRaises(U9FlxArchiveError):
+                U9FlxFile(self.path)
+
+    def test_nothing_stays_open(self) -> None:
+        file = U9FlxFile(self.path)
+        file.read_entry(0)
+        self.path.unlink()  # Windows refuses while a file is open
+        with self.assertRaises(OSError):
+            file.read_entry(0)
 
 
 class FlxSignatureTests(unittest.TestCase):

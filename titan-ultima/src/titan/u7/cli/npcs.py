@@ -522,7 +522,12 @@ def cmd_npc_equipment(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="characters", interactive=True, params={"source": "input-file"})
+@meta(
+    subject="monsters",
+    action="browse",
+    interactive=True,
+    params={"source": "input-file"},
+)
 def monster_browse_cmd(
     source: Annotated[
         Optional[str],
@@ -544,7 +549,9 @@ def monster_browse_cmd(
     raise SystemExit(run_browser(game=game, source=source, shape=shape))
 
 
-@meta(category="characters", interactive=True, params={"source": "input-file"})
+@meta(
+    subject="npcs", action="browse", interactive=True, params={"source": "input-file"}
+)
 def npc_browse_cmd(
     source: Annotated[
         Optional[str],
@@ -590,7 +597,8 @@ def npc_browse_cmd(
 
 
 @meta(
-    category="characters",
+    subject="npcs",
+    action="view",
     results=("table", "text"),
     params={"format": "format", "output": "output-file", "file": "input-file"},
 )
@@ -638,7 +646,8 @@ def npc_dump_cmd(
 
 
 @meta(
-    category="characters",
+    subject="schedules",
+    action="view",
     results=("table", "text"),
     params={
         "format": "format",
@@ -697,7 +706,8 @@ def schedule_dump_cmd(
 
 
 @meta(
-    category="characters",
+    subject="monsters",
+    action="view",
     results=("table", "text"),
     params={
         "format": "format",
@@ -752,7 +762,8 @@ def monster_defs_cmd(
 
 
 @meta(
-    category="characters",
+    subject="monsters",
+    action="view",
     results=("table", "text"),
     params={"format": "format", "output": "output-file", "file": "input-file"},
 )
@@ -795,7 +806,8 @@ def monster_dump_cmd(
 
 
 @meta(
-    category="characters",
+    subject="monsters",
+    action="view",
     results=("table", "text"),
     params={
         "format": "format",
@@ -854,7 +866,8 @@ def monster_equipment_cmd(
 
 
 @meta(
-    category="characters",
+    subject="monsters",
+    action="view",
     params={
         "gamedat": "save",
         "mod": "mod",
@@ -923,7 +936,8 @@ def monster_report_cmd(
 
 
 @meta(
-    category="characters",
+    subject="npcs",
+    action="view",
     results=("table", "text"),
     params={"format": "format", "output": "output-file", "file": "input-file"},
 )

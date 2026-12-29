@@ -24,6 +24,7 @@ import struct
 import wave
 from pathlib import Path
 
+from titan.errors import TitanError
 from titan.u9.sound import (
     DESCRIPTION_SIZE,
     ENCODING_EA_MICROTALK,
@@ -32,7 +33,6 @@ from titan.u9.sound import (
     U9SoundRecord,
     U9SoundRecordError,
 )
-from titan.errors import TitanError
 
 MAX_U32 = 0xFFFFFFFF
 _SOURCE_PATTERN = re.compile(

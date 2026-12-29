@@ -1,4 +1,4 @@
-"""Ultima V: Lazarus: two folders, one install (``titan.u5``)."""
+"""Ultima V: Lazarus: two folders, one install (``titan.u5laz``)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 from titan import _config, _meta, _stores, cli
 from titan._meta import InstallSource
 from titan.errors import EXIT_CODES, InvalidDataError
-from titan.u5 import lazarus as lz
+from titan.u5laz import lazarus as lz
 
 try:
     import tomllib
@@ -54,7 +54,8 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(Path, "home", lambda: home)
     monkeypatch.setattr(_stores, "drives", lambda: [])
     monkeypatch.setattr(
-        "titan.u5.install._installer_folders", lambda: [tmp_path / "drive" / "Lazarus"]
+        "titan.u5laz.install._installer_folders",
+        lambda: [tmp_path / "drive" / "Lazarus"],
     )
     return tmp_path
 
@@ -198,7 +199,7 @@ def test_setup_writes_both_folders_and_keeps_them(workspace, monkeypatch, capsys
 
 
 def _check(*args: str):
-    return CliRunner().invoke(cli.app, ["u5", "lazarus-check", *args])
+    return CliRunner().invoke(cli.app, ["u5laz", "lazarus-check", *args])
 
 
 def test_check_reports_other_builds_without_failing(workspace) -> None:

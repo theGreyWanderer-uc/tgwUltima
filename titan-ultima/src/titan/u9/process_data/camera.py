@@ -19,7 +19,6 @@ from titan.u9.process_data._base import (
     _require_bytes,
 )
 
-
 CAMERA_HEADER = struct.Struct("<I3f3fiiB4fi")
 CAMERA_EFFECT_VERSION_BITS = {
     0x3F800000: (1.0, 302),

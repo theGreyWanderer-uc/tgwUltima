@@ -5,8 +5,9 @@ Three kinds, each a :class:`ConfigIssue`:
 * ``shadowed``: a config file titan finds before the user config
   (:func:`titan._config.user_config_path`), so commands read an older copy.
 * ``stale``: entries only an older ``titan setup`` wrote (:data:`STALE_RULES`).
-* ``path``: a configured file or folder that no longer resolves, or a working
-  folder that was never extracted.
+* ``path``: a game whose folder is gone (one issue, not one per file in it), another
+  configured file or folder that no longer resolves, or a working folder that was
+  never extracted.
 
 :func:`config_report` finds them without changing anything; :func:`fix_config`
 applies the fixes titan knows (backing up or renaming, never deleting). The CLI
@@ -28,7 +29,10 @@ import os
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable, Iterable, Optional
+from typing import TYPE_CHECKING, Callable, Iterable, Optional
+
+if TYPE_CHECKING:
+    from titan._meta import GameMeta, Installation
 
 
 @dataclass(frozen=True)
@@ -51,6 +55,8 @@ class ConfigIssue:
     key: str = ""
     """Stable id, so a front end can remember an issue someone chose to ignore. It
     includes the file's modification time where a change should bring it back."""
+    game_id: str = ""
+    """The :data:`titan._meta.GAMES` id of the game whose install it is about, if any."""
 
     @property
     def fixable(self) -> bool:
@@ -190,23 +196,99 @@ def _raw(path: Path) -> dict:
         return _tomllib.load(f)
 
 
+def _found_elsewhere(
+    game: GameMeta, install: Installation, data: dict
+) -> Optional[Path]:
+    """Another folder that has the game, the one ``titan setup`` offers."""
+    from titan._meta import find_installs
+    from titan.errors import TitanError
+
+    try:
+        found = find_installs(game.id, data)
+    except (OSError, TitanError):  # only a suggestion; the problem is still reported
+        return None
+    return next((f.root for f in found if f.valid and f.root != install.root), None)
+
+
+def _folder_issue(
+    game: GameMeta, install: Installation, path: Path, data: dict
+) -> Optional[ConfigIssue]:
+    """The game's configured folder is gone or isn't the game's, or ``None``."""
+    there = install.root.is_dir()
+    if "root" not in install.problems and (there or install.root == Path()):
+        return None
+    section = game.config_section
+    named = install.settings.get("install") if section == "uo" else None
+    setting = f"[uo.installs.{named}] path" if named else f"[{section}.game] base"
+    message = f"{setting} is {install.root}, which " + (
+        "has none of the game's files." if there else "doesn't exist."
+    )
+    if "root" not in install.problems:
+        message += " titan uses files it finds elsewhere."
+    other = _found_elsewhere(game, install, data)
+    if other:
+        fix = f"Run `titan setup`, which offers {other}, or correct {setting}"
+    else:
+        fix = (
+            f"Run `titan setup` and enter the game's folder, or correct {setting} "
+            "(delete it if you don't have the game)"
+        )
+    return ConfigIssue(
+        "path",
+        "warning",
+        f"{section}: game folder not found",
+        message,
+        path,
+        "setup",
+        fix,
+        f"path:{section}:root:{_mtime(path)}",
+        game.id,
+    )
+
+
 def _path_issues(path: Path) -> list[ConfigIssue]:
-    from titan._config import read_config
+    from titan._config import read_config, resolve_config_path
     from titan._meta import GAMES, configured_install
+    from titan.errors import TitanError
 
     data = read_config(path)
     issues = []
     for game in GAMES:
         if not game.config_section or game.config_section not in data:
             continue
+        section = game.config_section
         try:
             install = configured_install(game.id, data)
+        except TitanError as error:
+            issues.append(
+                ConfigIssue(
+                    "path",
+                    "warning",
+                    f"{section}: settings don't work",
+                    f"{error}.",
+                    path,
+                    "setup",
+                    f"Correct [{section}.game]",
+                    f"path:{section}:game:{_mtime(path)}",
+                    game.id,
+                )
+            )
+            continue
         except Exception:  # noqa: BLE001 - one broken section must not hide the rest
             continue
         if install is None:
             continue
-        section = game.config_section
+        folder = _folder_issue(game, install, path, data)
+        if folder is not None:
+            issues.append(folder)
+        settings = data[section].get("paths", {})
         for key, status in sorted(install.problems.items()):
+            if key == "root":
+                continue
+            if folder is not None and status == "NOT FOUND":
+                setting = resolve_config_path(settings.get(key), install.root)
+                if setting is None or setting.is_relative_to(install.root):
+                    continue  # it was in that folder
             if status == "NOT EXTRACTED" and game.id == "u8":
                 from titan.u8.install import u8_working_archive
 
@@ -223,6 +305,7 @@ def _path_issues(path: Path) -> list[ConfigIssue]:
                         "extract-u8",
                         "Extract it now (U8SHAPES.FLX / GLOB.FLX)",
                         f"path:{section}:{key}:extract",
+                        game.id,
                     )
                 )
             elif status == "NOT FOUND":
@@ -236,6 +319,7 @@ def _path_issues(path: Path) -> list[ConfigIssue]:
                         "setup",
                         f"Run `titan setup` or fix [{section}.paths] {key}",
                         f"path:{section}:{key}:{_mtime(path)}",
+                        game.id,
                     )
                 )
     return issues
@@ -308,7 +392,10 @@ def config_report(explicit: Optional[str] = None) -> list[ConfigIssue]:
         if tuple(issue.key.split(":")[1:3]) not in covered
     ]
     order = {"warning": 0, "info": 1}
-    return sorted(issues, key=lambda issue: order.get(issue.severity, 2))
+    return sorted(  # a missing game before single files
+        issues,
+        key=lambda i: (order.get(i.severity, 2), "folder not found" not in i.title),
+    )
 
 
 # --- fixes -----------------------------------------------------------------

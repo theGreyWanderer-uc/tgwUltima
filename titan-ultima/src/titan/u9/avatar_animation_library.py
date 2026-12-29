@@ -22,20 +22,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from titan.u9.animation import U9Animation
-from titan.u9.animation_labels import parse_animation_source_hints
-from titan.u9.animation_selection import DEFAULT_AVATAR_ANIMATION_SELECTIONS
+from titan.errors import TitanError
 from titan.u9.animated_model_bundle import (
     DEFAULT_ANIMATED_MODEL_SCALE,
     U9AnimatedModelBundleError,
     U9AnimatedModelLibraryResult,
     export_animated_model_library,
 )
+from titan.u9.animation import U9Animation
+from titan.u9.animation_labels import parse_animation_source_hints
+from titan.u9.animation_selection import DEFAULT_AVATAR_ANIMATION_SELECTIONS
 from titan.u9.mesh_export import TextureResolver
 from titan.u9.model import U9Model
-
 from titan.u9.node_registry import U9NodeRegistry
-from titan.errors import TitanError
 
 AVATAR_ANIMATION_LIBRARY_SCHEMA = "titan.u9.avatar-animation-library"
 AVATAR_ANIMATION_LIBRARY_SCHEMA_VERSION = 1

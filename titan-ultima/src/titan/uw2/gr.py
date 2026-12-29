@@ -9,8 +9,17 @@ import struct
 import numpy as np
 from PIL import Image
 
-from titan.uw2.palette import UW2Palette
+from titan.protocols import Palette
 from titan.errors import InvalidDataError
+
+
+PANELS = "PANELS.GR"
+"""The file whose images have no header, only pixels."""
+_PANEL_SIZES = {
+    size[0] * size[1]: size for size in ((83, 114), (3, 120), (79, 112), (3, 112))
+}
+"""Width and height of the panels and of the strip beside them, by their number of pixels:
+the first game's, then the second's."""
 
 
 class UW2GRError(InvalidDataError):
@@ -24,12 +33,13 @@ class UW2GRImage:
     index: int
     offset: int
     bitmap_type: int
+    """How it's packed; 0 = it isn't (:data:`PANELS`)."""
     width: int
     height: int
     auxiliary_palette_index: int | None
     palette_indices: bytes
 
-    def to_image(self, palette: UW2Palette, transparent_index: int = 0) -> Image.Image:
+    def to_image(self, palette: Palette, transparent_index: int = 0) -> Image.Image:
         """Convert indexed pixels to RGBA; index 0 is transparent by default."""
         pixels: np.ndarray = np.frombuffer(
             self.palette_indices, dtype=np.uint8
@@ -64,7 +74,10 @@ class UW2GRArchive:
             else default_auxiliary_palettes()
         )
         return cls.from_data(
-            source_path.read_bytes(), source=str(source_path), auxiliary=auxiliary
+            source_path.read_bytes(),
+            source=str(source_path),
+            auxiliary=auxiliary,
+            panels=source_path.name.upper() == PANELS,
         )
 
     @classmethod
@@ -74,18 +87,20 @@ class UW2GRArchive:
         *,
         source: str = "<bytes>",
         auxiliary: tuple[tuple[int, ...], ...] | None = None,
+        panels: bool = False,
     ) -> UW2GRArchive:
-        """Decode a GR archive from bytes."""
+        """Decode a GR archive from bytes; *panels* when they are from
+        :data:`PANELS`, which nothing in them says."""
         if len(data) < 3:
-            raise UW2GRError(f"UW2 GR archive too small: {source} ({len(data)} bytes)")
+            raise UW2GRError(f"GR archive too small: {source} ({len(data)} bytes)")
         if data[0] != 1:
             raise UW2GRError(
-                f"UW2 GR format byte must be 0x01: {source} has {data[0]:#04x}"
+                f"GR format byte must be 0x01: {source} has {data[0]:#04x}"
             )
         declared_count = struct.unpack_from("<H", data, 1)[0]
         table_end = 3 + declared_count * 4
         if table_end > len(data):
-            raise UW2GRError(f"UW2 GR offset table exceeds source: {source}")
+            raise UW2GRError(f"GR offset table exceeds source: {source}")
         offsets = struct.unpack_from(f"<{declared_count}I", data, 3)
         palettes = auxiliary or default_auxiliary_palettes()
         images: list[UW2GRImage] = []
@@ -97,9 +112,13 @@ class UW2GRArchive:
                 continue
             if offset < table_end or offset >= len(data) or next_offset > len(data):
                 raise UW2GRError(
-                    f"UW2 GR image {index} has invalid offset {offset:#x}: {source}"
+                    f"GR image {index} has invalid offset {offset:#x}: {source}"
                 )
-            images.append(_decode_gr_image(data, index, offset, next_offset, palettes))
+            images.append(
+                _decode_panel(data, index, offset, next_offset)
+                if panels
+                else _decode_gr_image(data, index, offset, next_offset, palettes)
+            )
         return cls(
             source=source, declared_image_count=declared_count, images=tuple(images)
         )
@@ -109,7 +128,7 @@ class UW2GRArchive:
         found = next((image for image in self.images if image.index == index), None)
         if found is None:
             raise UW2GRError(
-                f"UW2 GR image index {index} missing from {self.source} "
+                f"GR image index {index} missing from {self.source} "
                 f"(declared range 0..{self.declared_image_count - 1})"
             )
         return found
@@ -141,7 +160,7 @@ def load_auxiliary_palettes(data: bytes) -> tuple[tuple[int, ...], ...]:
     )
     if not palettes:
         raise UW2GRError(
-            f"UW2 ALLPALS.DAT has no complete palette rows ({len(data)} bytes)"
+            f"ALLPALS.DAT has no complete palette rows ({len(data)} bytes)"
         )
     return palettes
 
@@ -149,6 +168,13 @@ def load_auxiliary_palettes(data: bytes) -> tuple[tuple[int, ...], ...]:
 def default_auxiliary_palettes() -> tuple[tuple[int, ...], ...]:
     """Return diagnostic identity palettes when ALLPALS.DAT is unavailable."""
     return tuple(tuple(range(16)) for _ in range(32))
+
+
+def _decode_panel(data: bytes, index: int, offset: int, end: int) -> UW2GRImage:
+    size = _PANEL_SIZES.get(end - offset)
+    if size is None:
+        raise UW2GRError(f"GR panel {index} has {end - offset} pixels, no known size")
+    return UW2GRImage(index, offset, 0, *size, None, data[offset:end])
 
 
 def _decode_gr_image(
@@ -159,7 +185,7 @@ def _decode_gr_image(
     auxiliary: tuple[tuple[int, ...], ...],
 ) -> UW2GRImage:
     if offset + 3 > end:
-        raise UW2GRError(f"UW2 GR image {index} header truncated")
+        raise UW2GRError(f"GR image {index} header truncated")
     bitmap_type, width, height = data[offset : offset + 3]
     pixel_count = width * height
     auxiliary_index: int | None = None
@@ -179,15 +205,12 @@ def _decode_gr_image(
         _require_record_bytes(index, offset, end, 6)
         auxiliary_index = data[offset + 3]
         palette = _auxiliary_palette(auxiliary, auxiliary_index, index)
-        word_size = 5 if bitmap_type == 0x06 else 4
         word_count = struct.unpack_from("<H", data, offset + 4)[0]
-        byte_count = (word_count * word_size + 7) // 8
-        packed = data[offset + 6 : min(offset + 6 + byte_count, end)]
-        words = _unpack_words(packed, word_count, word_size)
-        pixels = _decode_rle_words(words, pixel_count, word_size, palette)
+        packed = data[offset + 6 : end]
+        pixels = decode_rle(packed, bitmap_type, word_count, pixel_count, palette)
     else:
         raise UW2GRError(
-            f"UW2 GR image {index} uses unsupported bitmap type {bitmap_type:#04x}"
+            f"GR image {index} uses unsupported bitmap type {bitmap_type:#04x}"
         )
 
     pixels = pixels[:pixel_count].ljust(pixel_count, b"\x00")
@@ -202,9 +225,25 @@ def _decode_gr_image(
     )
 
 
+def decode_rle(
+    data: bytes,
+    bitmap_type: int,
+    word_count: int,
+    pixel_count: int,
+    palette: tuple[int, ...],
+) -> bytes:
+    """The pixels of an image packed as *bitmap_type* 6 (words of 5 bits) or 8 (4 bits);
+    *palette* gives the colour of each value of a word."""
+    word_size = 5 if bitmap_type == 0x06 else 4
+    words = _unpack_words(
+        data[: (word_count * word_size + 7) // 8], word_count, word_size
+    )
+    return _decode_rle_words(words, pixel_count, palette)
+
+
 def _require_record_bytes(index: int, offset: int, end: int, size: int) -> None:
     if offset + size > end:
-        raise UW2GRError(f"UW2 GR image {index} record header truncated")
+        raise UW2GRError(f"GR image {index} record header truncated")
 
 
 def _auxiliary_palette(
@@ -212,7 +251,7 @@ def _auxiliary_palette(
 ) -> tuple[int, ...]:
     if index >= len(palettes):
         raise UW2GRError(
-            f"UW2 GR image {image_index} requests auxiliary palette {index}; "
+            f"GR image {image_index} requests auxiliary palette {index}; "
             f"only {len(palettes)} available"
         )
     return palettes[index]
@@ -228,23 +267,15 @@ def _unpack_nibbles(data: bytes, count: int) -> list[int]:
 
 
 def _unpack_words(data: bytes, count: int, word_size: int) -> list[int]:
-    values: list[int] = []
-    bit_position = 0
-    while len(values) < count and bit_position + word_size <= len(data) * 8:
-        value = 0
-        for _ in range(word_size):
-            byte = data[bit_position // 8]
-            bit = 7 - bit_position % 8
-            value = (value << 1) | ((byte >> bit) & 1)
-            bit_position += 1
-        values.append(value)
-    return values
+    bits = np.unpackbits(np.frombuffer(data, dtype=np.uint8))
+    whole = min(count, len(bits) // word_size)
+    weights = 1 << np.arange(word_size)[::-1]
+    return (bits[: whole * word_size].reshape(whole, word_size) @ weights).tolist()
 
 
 def _decode_rle_words(
     words: list[int],
     pixel_count: int,
-    word_size: int,
     auxiliary_palette: tuple[int, ...],
 ) -> bytes:
     output: list[int] = []
@@ -254,11 +285,11 @@ def _decode_rle_words(
     count = 0
     while len(output) < pixel_count and position < len(words):
         if state == "repeat_start":
-            count, position = _read_rle_count(words, position, word_size)
+            count, position = _read_rle_count(words, position)
             if count == 1:
                 state = "run"
             elif count == 2:
-                repeat_count, position = _read_rle_count(words, position, word_size)
+                repeat_count, position = _read_rle_count(words, position)
                 repeat_count = max(0, repeat_count - 1)
             else:
                 state = "repeat"
@@ -272,7 +303,7 @@ def _decode_rle_words(
                 repeat_count -= 1
                 state = "repeat_start"
         else:
-            count, position = _read_rle_count(words, position, word_size)
+            count, position = _read_rle_count(words, position)
             for _ in range(min(count, pixel_count - len(output))):
                 if position >= len(words):
                     break
@@ -284,7 +315,9 @@ def _decode_rle_words(
     return bytes(output)
 
 
-def _read_rle_count(words: list[int], position: int, word_size: int) -> tuple[int, int]:
+def _read_rle_count(words: list[int], position: int) -> tuple[int, int]:
+    """How often a word is repeated or how many follow, and where to read on. A count too
+    large for a word is made of two or three, 4 bits apart even when a word has 5."""
     if position >= len(words):
         return 0, position
     count = words[position]
@@ -293,12 +326,12 @@ def _read_rle_count(words: list[int], position: int, word_size: int) -> tuple[in
         return count, position
     if position + 1 >= len(words):
         return 0, len(words)
-    count = (words[position] << word_size) | words[position + 1]
+    count = (words[position] << 4) | words[position + 1]
     position += 2
     if count:
         return count, position
     if position + 2 >= len(words):
         return 0, len(words)
-    count = ((words[position] << word_size) | words[position + 1]) << word_size
+    count = ((words[position] << 4) | words[position + 1]) << 4
     count |= words[position + 2]
     return count, position + 3

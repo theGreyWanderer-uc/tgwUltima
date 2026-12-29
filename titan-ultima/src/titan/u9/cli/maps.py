@@ -13,8 +13,12 @@ from typing import Annotated, Literal, Optional, cast
 
 import typer
 
-from titan.u9.flx_archive import U9FlxArchiveError
+from titan._config import DEFAULT_OUTPUT, export_output
+from titan._meta import meta
+from titan.errors import exit_code
+from titan.u9.cli import _common
 from titan.u9.fixed import U9FixedError
+from titan.u9.flx_archive import U9FlxArchiveError
 from titan.u9.map_atlas import U9MapAtlasError, discover_region_files, render_map_atlas
 from titan.u9.map_render import (
     MAX_MAP_PIXELS_PER_CELL,
@@ -29,13 +33,13 @@ from titan.u9.object_placement import (
     U9ObjectPlacementError,
     U9SappearModelSource,
 )
-from titan.u9.region_scene import U9RegionScene, U9RegionSceneError
 from titan.u9.region_glb import (
     DEFAULT_U9_GLB_SCALE,
     U9CellRegion,
     U9GlbExportError,
     export_region_glb,
 )
+from titan.u9.region_scene import U9RegionScene, U9RegionSceneError
 from titan.u9.region_vtk import (
     MAX_VTK_RENDER_EDGE,
     U9VtkRenderError,
@@ -44,10 +48,6 @@ from titan.u9.region_vtk import (
 )
 from titan.u9.terrain import U9TerrainError
 from titan.u9.types_dat import U9TypesDat, U9TypesDatError
-from titan.u9.cli import _common
-from titan._meta import meta
-from titan._config import DEFAULT_OUTPUT, export_output
-from titan.errors import exit_code
 
 
 def cmd_map_atlas(args: SimpleNamespace) -> int:
@@ -750,7 +750,8 @@ def cmd_map_render_3d(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("files",),
     params={"output": "output-dir", "palette": "palette", "metadata": "output-file"},
 )
@@ -1035,7 +1036,8 @@ def map_atlas_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={"output": "output-file", "palette": "palette", "metadata": "output-file"},
     option_groups={
@@ -1292,7 +1294,8 @@ def map_render_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="export",
     results=("file",),
     params={"output": "output-file", "palette": "palette", "metadata": "output-file"},
 )
@@ -1434,7 +1437,8 @@ def map_export_glb_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={"output": "output-file", "metadata": "output-file"},
 )

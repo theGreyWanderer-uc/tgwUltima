@@ -41,7 +41,7 @@ def _texture_archive_bytes(prefix: bytes, resolution: int, count: int) -> bytes:
 class UW1TextureTests(unittest.TestCase):
     def test_palette_decodes_six_bit_vga_components(self) -> None:
         palette = UW1Palette.from_data(_palette_bytes())
-        self.assertEqual(palette.colors[1], (4, 124, 252))
+        self.assertEqual(palette.colors[1], (4, 125, 255))
 
     def test_archive_preserves_texture_ids_and_offsets(self) -> None:
         archive = UW1TextureArchive.from_data(

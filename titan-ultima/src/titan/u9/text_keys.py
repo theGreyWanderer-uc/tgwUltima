@@ -58,6 +58,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
+
 from titan.errors import InvalidDataError
 
 if TYPE_CHECKING:

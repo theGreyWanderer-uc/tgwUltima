@@ -93,6 +93,7 @@ import struct
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+
 from titan.errors import InvalidDataError
 
 HEADER_SIZE = 0x98

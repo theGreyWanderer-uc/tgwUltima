@@ -10,14 +10,14 @@ from typing import Callable
 from PIL import Image
 
 from titan._meta import Installation
-from titan.u9.inputs import paired_u9_texture_key, resolve_u9_input
+from titan.errors import TitanError
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
+from titan.u9.inputs import paired_u9_texture_key, resolve_u9_input
 from titan.u9.install import existing_u9_path
 from titan.u9.palette import U9Palette, U9PaletteError
 from titan.u9.sdinfo import U9SdInfo, U9SdInfoError
 from titan.u9.texture import U9TextureError, decode_frame, parse_texture_set
 from titan.u9.texture_writer import U9TextureWriteError, frame_encoding
-from titan.errors import TitanError
 
 TextureProgress = Callable[[str, int, int, int], None]
 _BITMAP_TIERS = (

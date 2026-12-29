@@ -45,6 +45,7 @@ import os
 import struct
 from dataclasses import dataclass
 from pathlib import Path
+
 from titan.errors import InvalidDataError
 
 PALETTE_PREFIX_SIZE = 256 * 4

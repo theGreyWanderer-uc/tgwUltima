@@ -51,6 +51,7 @@ __all__ = ["U9TextArchive", "U9TextBlock", "U9TextEntry", "U9TextError"]
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+
 from titan.errors import InvalidDataError
 
 ENCODING = "utf-16-le"

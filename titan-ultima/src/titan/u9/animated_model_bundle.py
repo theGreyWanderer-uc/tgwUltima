@@ -34,6 +34,8 @@ from typing import Any
 
 from PIL import Image
 
+from titan._files import sha256_file
+from titan.errors import TitanError
 from titan.u9.animation import U9Animation, U9AnimationPart
 from titan.u9.mesh_export import (
     MeshExportError,
@@ -41,12 +43,9 @@ from titan.u9.mesh_export import (
     export_limb_obj,
     limb_local_triangles,
 )
-from titan.u9.model import U9Limb, U9Material, U9Model
+from titan.u9.model import U9Limb, U9Material, U9Model, material_alpha
 from titan.u9.node_registry import U9NodeRegistry
 from titan.u9.transform import mat4_trs
-from titan._files import sha256_file
-from titan.u9.model import material_alpha
-from titan.errors import TitanError
 
 ANIMATED_MODEL_BUNDLE_SCHEMA = "titan.u9.rigid-animated-model"
 ANIMATED_MODEL_BUNDLE_SCHEMA_VERSION = 1

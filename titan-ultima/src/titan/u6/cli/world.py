@@ -348,7 +348,7 @@ def cmd_schedule_dump(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="world", results=("text",))
+@meta(subject="objects", action="view", results=("text",))
 def object_list_cmd(
     gamedir: Annotated[
         Optional[str], typer.Option("-g", "--game-dir", help="U6 game directory")
@@ -373,7 +373,7 @@ def object_list_cmd(
     )
 
 
-@meta(category="world", results=("text",))
+@meta(subject="eggs", action="view", results=("text",))
 def egg_list_cmd(
     gamedir: Annotated[
         Optional[str], typer.Option("-g", "--game-dir", help="U6 game directory")
@@ -398,7 +398,7 @@ def egg_list_cmd(
     )
 
 
-@meta(category="characters", results=("text",))
+@meta(subject="npcs", action="view", results=("text",))
 def actor_list_cmd(
     gamedir: Annotated[
         Optional[str], typer.Option("-g", "--game-dir", help="U6 game directory")
@@ -414,7 +414,7 @@ def actor_list_cmd(
     raise SystemExit(cmd_actor_list(SimpleNamespace(gamedir=gamedir, all=all)))
 
 
-@meta(category="saves", results=("text",))
+@meta(subject="saves", action="view", results=("text",))
 def gamestate_dump_cmd(
     gamedir: Annotated[
         Optional[str], typer.Option("-g", "--game-dir", help="U6 game directory")
@@ -424,7 +424,7 @@ def gamestate_dump_cmd(
     raise SystemExit(cmd_gamestate_dump(SimpleNamespace(gamedir=gamedir)))
 
 
-@meta(category="saves", results=("text",), params={"source": "input-dir"})
+@meta(subject="flags", action="view", results=("text",), params={"source": "input-dir"})
 def flags_dump_cmd(
     source: Annotated[
         str,
@@ -442,7 +442,8 @@ def flags_dump_cmd(
 
 
 @meta(
-    category="saves",
+    subject="flags",
+    action="compare",
     results=("text",),
     params={"source_a": "input-dir", "source_b": "input-dir"},
 )
@@ -457,7 +458,8 @@ def flags_compare_cmd(
 
 
 @meta(
-    category="saves",
+    subject="flags",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "savegame": "save"},
 )
@@ -519,7 +521,8 @@ def flags_set_cmd(
 
 
 @meta(
-    category="characters",
+    subject="schedules",
+    action="view",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
     resources={"file": "schedule"},

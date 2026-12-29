@@ -346,6 +346,7 @@ def _write_manifest(
     *,
     source_json: Path | None,
     source_label: str | None,
+    generation: dict[str, Any] | None,
 ) -> None:
     manifest: dict[str, Any] = {
         "schema": "titan.u7.native-map-create",
@@ -359,6 +360,8 @@ def _write_manifest(
         ).hexdigest()
     if source_label is not None:
         manifest["source"] = source_label
+    if generation:
+        manifest["generation"] = generation
     (map_directory / "titan-map-create.json").write_text(
         json.dumps(manifest, indent=2) + "\n",
         encoding="utf-8",
@@ -568,6 +571,7 @@ def create_u7_native_map(
             result,
             source_json=source_json_path,
             source_label=source_label,
+            generation=document.get("generation") if document is not None else None,
         )
 
         if gamedat_path is not None:

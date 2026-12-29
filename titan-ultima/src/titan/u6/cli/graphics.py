@@ -10,14 +10,15 @@ from typing import Annotated, Optional
 
 import typer
 
-from titan._config import export_output
+from titan._archive_list import files
+from titan._config import current_output, export_output
 from titan._meta import meta
 from titan.u6.cli._common import (
     _require_gamedir,
     _resolve_palette,
 )
 from titan.u6.font import U6Fonts
-from titan.u6.palette import U6Palette
+from titan.u6.palette import U6Palette, read_palettes
 from titan.u6.tile import U6Tiles
 from titan.u6.tileflag import U6TileFlags
 
@@ -74,15 +75,30 @@ def cmd_tileflag_dump(args: SimpleNamespace) -> int:
 
 
 def cmd_palette_export(args: SimpleNamespace) -> int:
-    """Export U6PAL as a PNG swatch image + text dump."""
-    filepath = args.file
-    if not os.path.isfile(filepath):
-        raise FileNotFoundError(f"File not found: {filepath}")
+    """Export one of a file's palettes, all of them, or all of the game's as PNG swatch
+    images + text dumps."""
+    source = Path(args.file)
+    paths = [source]
+    if source.is_dir():
+        paths = files(source, "U6PAL", "PALETTES.INT", "ENDPAL.LBM")
+    if not paths or not paths[0].is_file():
+        raise FileNotFoundError(f"File not found: {source}")
+    for path in paths:
+        if args.index is not None:
+            _write_palette(U6Palette.from_file(path, args.index), path, args)
+            continue
+        palettes = read_palettes(path)
+        for index, palette in enumerate(palettes):
+            _write_palette(palette, path, args, index if len(palettes) > 1 else None)
+    return 0
 
-    pal = U6Palette.from_file(filepath)
-    outdir = args.output or "."
+
+def _write_palette(
+    pal: U6Palette, filepath: Path, args: SimpleNamespace, number: Optional[int] = None
+) -> None:
+    outdir = current_output(args.output)
     os.makedirs(outdir, exist_ok=True)
-    base = Path(filepath).name
+    base = filepath.name + (f"_{number}" if number is not None else "")
 
     img_path = os.path.join(outdir, f"{base}_palette.png")
     pal.to_pil_image(swatch_size=16).save(img_path)
@@ -95,7 +111,6 @@ def cmd_palette_export(args: SimpleNamespace) -> int:
         for i, (r, g, b) in enumerate(pal.colors):
             f.write(f"{i:3d}    {r:3d}  {g:3d}  {b:3d}  #{r:02X}{g:02X}{b:02X}\n")
     print(f"Palette text dump: {txt_path}")
-    return 0
 
 
 def cmd_tile_export(args: SimpleNamespace) -> int:
@@ -184,7 +199,8 @@ def cmd_font_export(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="data",
+    subject="types",
+    action="view",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
     resources={"file": "tileflag"},
@@ -200,23 +216,39 @@ def tileflag_dump_cmd(
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "palette"},
     resources={"file": "palette"},
 )
 def palette_export_cmd(
-    file: Annotated[str, typer.Argument(help="Path to U6PAL")],
+    file: Annotated[
+        str,
+        typer.Argument(
+            help="Path to U6PAL, PALETTES.INT or ENDPAL.LBM, or the game's folder"
+            " for the palettes of all three"
+        ),
+    ],
+    index: Annotated[
+        Optional[int],
+        typer.Option(
+            "--index", min=0, help="Which palette of the file (default: all it has)"
+        ),
+    ] = None,
     output: Annotated[
         Optional[str], typer.Option("-o", "--output-dir", help="Output directory")
     ] = None,
 ) -> None:
-    """Export U6PAL as a PNG swatch + text dump."""
-    raise SystemExit(cmd_palette_export(SimpleNamespace(file=file, output=output)))
+    """Export the palettes of the game or of its scenes as PNG swatches + text dumps."""
+    raise SystemExit(
+        cmd_palette_export(SimpleNamespace(file=file, index=index, output=output))
+    )
 
 
 @meta(
-    category="graphics",
+    subject="tiles",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -249,7 +281,8 @@ def tile_export_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="tiles",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -289,7 +322,8 @@ def tile_export_all_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="fonts",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
     resources={"file": "font"},

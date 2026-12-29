@@ -8,8 +8,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping, cast
 
-from titan.u9.integrity import IntegrityReport, SEVERITY_RANK
 from titan.errors import InvalidDataError
+from titan.u9.integrity import SEVERITY_RANK, IntegrityReport
 
 RESOURCE_DIRECTORY = Path(__file__).with_name("resources")
 PLACEHOLDER_RE = re.compile(r"\{([a-z][a-z_0-9]*)\}")

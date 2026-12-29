@@ -118,7 +118,8 @@ def cmd_book_dump(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="text",
+    subject="conversations",
+    action="view",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )
@@ -165,7 +166,8 @@ def converse_dump_cmd(
 
 
 @meta(
-    category="text",
+    subject="text",
+    action="view",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
     resources={"file": "look"},
@@ -181,7 +183,8 @@ def look_dump_cmd(
 
 
 @meta(
-    category="text",
+    subject="books",
+    action="view",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
     resources={"file": "books"},

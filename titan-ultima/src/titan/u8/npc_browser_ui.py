@@ -574,7 +574,8 @@ def run_u8_npc_browser(
 
 
 @meta(
-    category="characters",
+    subject="npcs",
+    action="browse",
     results=("files",),
     params={
         "output": "output-dir",

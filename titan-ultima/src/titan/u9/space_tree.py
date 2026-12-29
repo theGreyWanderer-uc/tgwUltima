@@ -26,8 +26,8 @@ import struct
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.errors import TitanError
+from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 
 if TYPE_CHECKING:
     from titan.u9.spaces import U9Spaces

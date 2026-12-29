@@ -6,7 +6,12 @@ Root commands (game-agnostic):
     music-export, music-batch, setup, config.
 
 Sub-apps:
-    u5  — Ultima V: Lazarus commands (install check)
+    u1  — Ultima I commands (DOS: maps, tiles, pictures)
+    u2  — Ultima II commands (DOS: maps, tiles, pictures)
+    u3  — Ultima III commands (DOS: maps, tiles, pictures; NES: map conversion)
+    u4  — Ultima IV commands (DOS: maps, tiles, pictures)
+    u5  — Ultima V commands (DOS: maps, tiles, pictures)
+    u5laz — Ultima V: Lazarus commands (install check, maps, models, texts)
     uw1 — Ultima Underworld I commands (texture archives)
     uw2 — Ultima Underworld II commands (palette, GR shapes, object metadata)
     u8  — Ultima 8: Pagan commands (shape, map, sound, save, etc.)
@@ -245,26 +250,7 @@ def cmd_flex_extract(args: SimpleNamespace) -> int:
 
     # Write a manifest file for reconstruction
     manifest_path = os.path.join(outdir, "_manifest.txt")
-    with open(manifest_path, "w") as mf:
-        mf.write("# TITAN Flex Manifest\n")
-        mf.write(f"# Source: {os.path.abspath(filepath)}\n")
-        mf.write(f"# Records: {len(archive.records)}\n")
-        mf.write(f"# Comment: {archive.comment}\n")
-        mf.write(f"# Unknown field: 0x{archive.unknown_field:08X}\n")
-        mf.write(f"# Format: {archive.archive_format}\n")
-        if archive._source_header is not None:
-            mf.write(f"# Header: {archive._source_header.hex()}\n")
-        mf.write("#\n")
-        mf.write("# Index | Size | Filename | Name\n")
-        for i, record in enumerate(archive.records):
-            rec_name = archive.get_record_name(i)
-            if record:
-                ext = get_extension_for_flex(flex_name, record)
-                safe = FlexArchive._safe_filename(rec_name) if rec_name else ""
-                stem = f"{i:04d}_{safe}" if safe else f"{i:04d}"
-                mf.write(f"{i}|{len(record)}|{stem}{ext}|{rec_name}\n")
-            else:
-                mf.write(f"{i}|0||{rec_name}\n")
+    archive.write_manifest(manifest_path, filepath)
 
     print(f"  Manifest written: {manifest_path}")
     return 0
@@ -680,12 +666,13 @@ def cmd_config(args: SimpleNamespace) -> int:
     u7bg = config.get("u7bg", {})
     u7si = config.get("u7si", {})
     uo = config.get("uo", {})
+    early = [config.get(f"u{number}", {}) for number in range(1, 6)]
     u5laz = config.get("u5laz", {})
     u9 = config.get("u9", {})
     md = config.get("md", {})
     u6 = config.get("u6", {})
     exult = config.get("exult", {})
-    if any((u5laz, u8, uw1, uw2, u7bg, u7si, uo, u9, md, u6, exult)):
+    if any((*early, u5laz, u8, uw1, uw2, u7bg, u7si, uo, u9, md, u6, exult)):
         _print_kv_section("[u8.game]", u8.get("game", {}))
         _print_kv_section(
             "[u8.paths]",
@@ -693,6 +680,10 @@ def cmd_config(args: SimpleNamespace) -> int:
             check_exists=True,
             kinds="u8",
         )
+        for number, section in enumerate(early, 1):
+            _print_kv_section(
+                f"[u{number}.game]", section.get("game", {}), check_exists=True
+            )
         _print_kv_section("[u5laz.game]", u5laz.get("game", {}), check_exists=True)
         _print_kv_section(
             "[u5laz.paths]",
@@ -790,6 +781,31 @@ def cmd_config(args: SimpleNamespace) -> int:
     return 0
 
 
+def _setup_default(previous: object, holds_game: bool, detected: Optional[Path]) -> str:
+    """The folder setup offers for a game: the configured one (*previous*), unless the
+    game isn't there and titan found it somewhere else. Empty when there is neither."""
+    if previous and (holds_game or detected is None):
+        return str(previous)
+    return str(detected or "")
+
+
+def _configured_folder(game_id: str, config: dict) -> Optional[str]:
+    """The folder *config* names for a game; for UO the client in use, which may be a
+    named one."""
+    from titan._meta import get_game
+    from titan.errors import InstallNotFoundError
+
+    if game_id == "uo":
+        from titan.uo.installs import default_client
+
+        try:
+            return default_client(config)
+        except InstallNotFoundError:  # the name isn't configured
+            pass
+    section = get_game(game_id).config_section  # type: ignore[union-attr]
+    return config.get(section, {}).get("game", {}).get("base")
+
+
 def _setup_detect_install(
     game_id: str,
     label: str,
@@ -805,9 +821,8 @@ def _setup_detect_install(
     A chosen root that differs from the configured base becomes a base
     correction in *setup_updates*.
     """
-    from titan._meta import find_installs, get_game
+    from titan._meta import find_installs, inspect_install
 
-    section = get_game(game_id).config_section  # type: ignore[union-attr]
     print(f"\nSearching for {label} installations...")
     found = find_installs(game_id, existing_config)
     for install in found:
@@ -818,21 +833,26 @@ def _setup_detect_install(
         print(f"  Incomplete or damaged {label} installation: {install.root}")
         for key, status in install.problems.items():
             print(f"    {install.resources.get(key, key)} [{status}]")
-    previous = existing_config.get(section, {}).get("game", {}).get("base")
+    previous = _configured_folder(game_id, existing_config)
     detected = next((item for item in found if item.valid), None)
-    default = str(previous or (detected.root if detected else ""))
+    folder = Path(str(previous or "")).expanduser()
+    default = _setup_default(
+        previous,
+        bool(previous) and inspect_install(game_id, folder) is not None,
+        detected.root if detected else None,
+    )
     value = (
         ui.path(f"{prompt} [{default or 'optional'}]: ", default).strip().strip('"')
     ) or default
     return _setup_select_install(
-        game_id, value, previous, setup_updates, rejected=rejected, known=found
+        game_id, value, existing_config, setup_updates, rejected=rejected, known=found
     )
 
 
 def _setup_select_install(
     game_id: str,
     value: str,
-    previous: Optional[str],
+    existing_config: dict,
     setup_updates: dict,
     *,
     rejected: str,
@@ -843,7 +863,8 @@ def _setup_select_install(
     *known* installs count too: a Lazarus folder configured by hand can't be
     found again from its Dungeon Siege folder alone.
     """
-    from titan._meta import discover_installs, get_game, install_config
+    from titan._meta import discover_installs, get_game
+    from titan._setup_config import base_correction
 
     if not value:
         return None
@@ -853,11 +874,12 @@ def _setup_select_install(
     selected = next((item for item in found if item.valid), None)
     if selected is None:
         print(f"  {rejected}; existing settings kept.")
-    elif previous and selected.root != Path(previous).expanduser().absolute():
-        print(f"  Proposed {section} base correction: {previous} -> {selected.root}")
-        setup_updates[section] = {"game": {"base": selected.root.as_posix()}}
-        if game_id == "u5laz":  # its Lazarus folder goes with the new base
-            setup_updates[section] = install_config(selected)[section]
+        return None
+    update, messages = base_correction(selected, existing_config)
+    for message in messages:
+        print(message)
+    if update:
+        setup_updates[section] = update
     return selected
 
 
@@ -891,7 +913,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
         u8_setup_lines,
     )
     from titan._meta import find_installs, install_config
-    from titan._setup_config import section_lines
+    from titan._setup_config import base_correction, follow_moved_bases, section_lines
     from titan.md.install import inspect_martian_install, martian_installation
 
     explicit = getattr(args, "config", None) or _config_mod.explicit_config_path
@@ -930,24 +952,34 @@ def cmd_setup(args: SimpleNamespace) -> int:
     if not detected_base:
         print("  No standard installation found.")
 
-    default_base = existing_u8_game.get("base") or (
-        str(detected_base) if detected_base else str(Path.cwd())
-    )
-    base_input = ui.path(
-        f"\nGame base path [{default_base}]: ", str(default_base)
-    ).strip()
-    base = base_input or default_base
+    def _u8_language(folder: str) -> Optional[str]:
+        """The language folder of the U8 install in *folder* ("" for a flat one)."""
+        installs = discover_u8_installs([Path(folder).expanduser()]) if folder else []
+        return installs[0][1] if installs else None
 
-    default_lang = existing_u8_game.get(
-        "language", detected_lang if detected_base else ""
+    previous_u8_base = existing_u8_game.get("base")
+    default_base = _setup_default(
+        previous_u8_base,
+        _u8_language(previous_u8_base or "") is not None,
+        detected_base,
     )
-    lang_prompt = (
-        f"Language folder (ENGLISH/FRENCH/GERMAN) "
-        f"[{default_lang or 'leave empty for flat mode'}]: "
-    )
-    lang = ui.text(lang_prompt, default_lang).strip()
-    if lang == "":
-        lang = default_lang  # keep detected; empty string IS flat mode only if nothing detected
+    base = (
+        ui.path(f"\nGame base path [{default_base or 'optional'}]: ", default_base)
+        .strip()
+        .strip('"')
+    ) or default_base
+
+    lang = ""
+    if base:
+        default_lang = _u8_language(base) or ""
+        if base == previous_u8_base or not previous_u8_base:
+            default_lang = existing_u8_game.get("language", default_lang)
+        lang_prompt = (
+            f"Language folder (ENGLISH/FRENCH/GERMAN) "
+            f"[{default_lang or 'leave empty for flat mode'}]: "
+        )
+        # Empty keeps what was detected; it means flat mode only if nothing was.
+        lang = ui.text(lang_prompt, default_lang).strip() or default_lang
 
     # -- U7 install detection (BG + SI) ---------------------------
     detected_u7bg: Optional[Path] = None
@@ -996,7 +1028,9 @@ def cmd_setup(args: SimpleNamespace) -> int:
         # Keep custom selections; normalize nested roots after the user's prompt.
         if previous and _u7_select(str(previous), game) is None:
             previous = None  # recorded by an older setup that mixed up the games
-        return str(previous or detected or "")
+        folder = Path(str(previous or "")).expanduser().absolute()
+        holds_game = folder in exult_statics or bool(install_roots(folder))
+        return _setup_default(previous, bool(previous) and holds_game, detected)
 
     bg_default = _u7_default("u7bg", "BG", detected_u7bg)
     si_default = _u7_default("u7si", "SI", detected_u7si)
@@ -1019,6 +1053,15 @@ def cmd_setup(args: SimpleNamespace) -> int:
     bg_paths = relative_install_paths(selected_bg)
     si_paths = relative_install_paths(selected_si)
     setup_updates: dict = {}
+    if previous_u8_base and _u8_language(base) is not None:
+        chosen_u8 = Installation(
+            "u8", Path(base).expanduser(), settings={"language": lang}
+        )
+        update, messages = base_correction(chosen_u8, existing_config)
+        for message in messages:
+            print(message)
+        if update:
+            setup_updates["u8"] = update
     for section_key, selected in (("u7bg", selected_bg), ("u7si", selected_si)):
         correction, messages = u7_base_correction(
             section_key, selected, existing_config
@@ -1028,7 +1071,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
         if correction:
             setup_updates[section_key] = correction
 
-    # -- U9, U6, UW1, UW2 and U5 Lazarus install detection ---------
+    # -- U9, U1 to U6, UW1, UW2 and U5 Lazarus install detection ---
     simple_games = (
         # game id, label, prompt, what a rejected path lacks
         (
@@ -1036,6 +1079,15 @@ def cmd_setup(args: SimpleNamespace) -> int:
             "Ultima 9",
             "Ultima IX base",
             "No valid U9 bitmap installation at that path",
+        ),
+        *(
+            (
+                f"u{number}",
+                f"Ultima {number}",
+                f"Ultima {roman} base",
+                f"No Ultima {roman} for DOS at that path",
+            )
+            for number, roman in enumerate(("I", "II", "III", "IV", "V"), 1)
         ),
         ("u6", "Ultima 6", "Ultima VI base", "No Ultima VI map data at that path"),
         (
@@ -1070,7 +1122,12 @@ def cmd_setup(args: SimpleNamespace) -> int:
     for root in found_md:
         print(f"  Found Martian Dreams: {root}")
     previous_md_base = existing_config.get("md", {}).get("game", {}).get("base")
-    md_default = str(previous_md_base or (found_md[0] if found_md else ""))
+    md_default = _setup_default(
+        previous_md_base,
+        bool(previous_md_base)
+        and inspect_martian_install(Path(previous_md_base).expanduser()) is not None,
+        found_md[0] if found_md else None,
+    )
     md_value = (
         ui.path(f"Martian Dreams base [{md_default or 'optional'}]: ", md_default)
         .strip()
@@ -1099,8 +1156,11 @@ def cmd_setup(args: SimpleNamespace) -> int:
         rejected=uo_rejected,
     )
 
+    for message in follow_moved_bases(toml_path, setup_updates):
+        print(message)
+
     # -- Third-party engine save detection -------------------------
-    engine_save_file = find_u8_engine_save()
+    engine_save_file = find_u8_engine_save() if base else None
 
     # Setup records the save folder only; choosing a save is the user's call.
     savegame_value = U8_GAME_SAVE_DIR if lang else ""
@@ -1161,16 +1221,17 @@ def cmd_setup(args: SimpleNamespace) -> int:
     exult_si_flx = (exult_si_flx_input or exult_si_flx_default).replace("\\", "/")
 
     print("\nDetected folders to write to titan.toml:")
-    print(f"  U8 base:      {base}")
-    print(f"  U8 language:  {lang or '(flat mode)'}")
-    print(f"  U8 STATIC:    {u8_static_detected}")
-    print(f"  U8 USECODE:   {u8_usecode_detected}")
-    u8_save_shown = (
-        Path(savegame_value)
-        if Path(savegame_value).is_absolute()
-        else Path(base) / savegame_value
-    )
-    print(f"  U8 saves:     {u8_save_shown}")
+    print(f"  U8 base:      {base or '(empty)'}")
+    if base:
+        print(f"  U8 language:  {lang or '(flat mode)'}")
+        print(f"  U8 STATIC:    {u8_static_detected}")
+        print(f"  U8 USECODE:   {u8_usecode_detected}")
+        u8_save_shown = (
+            Path(savegame_value)
+            if Path(savegame_value).is_absolute()
+            else Path(base) / savegame_value
+        )
+        print(f"  U8 saves:     {u8_save_shown}")
     print(f"  U7 BG base:   {u7bg_base or '(empty)'}")
     print(f"  U7 BG STATIC: {u7bg_static_detected or '(empty)'}")
     print(f"  U7 BG GAMEDAT:{u7bg_gamedat or '(empty)'}")
@@ -1278,6 +1339,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
         )
         manual_prompts = {
             "u9": "U9 installation base",
+            **{f"u{number}": f"U{number} game directory" for number in range(1, 6)},
             "u6": "U6 game directory",
             "uw1": "UW1 installation base",
             "uw2": "UW2 installation base",
@@ -1290,7 +1352,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
             selected_installs[game_id] = _setup_select_install(
                 game_id,
                 manual,
-                existing_config.get(game_id, {}).get("game", {}).get("base"),
+                existing_config,
                 setup_updates,
                 rejected=rejected,
             )
@@ -1312,7 +1374,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
         selected_installs["uo"] = _setup_select_install(
             "uo",
             ui.path("UO Classic Client base [optional]: ").strip().strip('"'),
-            existing_config.get("uo", {}).get("game", {}).get("base"),
+            existing_config,
             setup_updates,
             rejected=uo_rejected,
         )
@@ -1356,14 +1418,15 @@ def cmd_setup(args: SimpleNamespace) -> int:
 
     # -- Build and write titan.toml --------------------------------
     lines = ["# titan.toml — created by `titan setup`"]
-    lines += u8_setup_lines(
-        base,
-        lang,
-        savegame_value,
-        u8_usecode_detected,
-        manual_static=manual_u8_static,
-        manual_usecode=manual_u8_usecode,
-    )
+    if base or manual_u8_static or manual_u8_usecode:
+        lines += u8_setup_lines(
+            base,
+            lang,
+            savegame_value,
+            u8_usecode_detected,
+            manual_static=manual_u8_static,
+            manual_usecode=manual_u8_usecode,
+        )
 
     if manual_u7bg_static:
         lines += u7_manual_setup_lines(manual_u7bg_static, "blackgate")
@@ -1441,7 +1504,9 @@ def _prepare_u8_working_data(toml_path: Path) -> None:
 
 
 @app.command("flex-info")
-@meta(category="archives", results=("text",), params={"file": "input-file"})
+@meta(
+    subject="archives", action="view", results=("text",), params={"file": "input-file"}
+)
 def flex_info_cmd(
     file: Annotated[str, typer.Argument(help="Path to the .flx file")],
 ) -> None:
@@ -1450,7 +1515,9 @@ def flex_info_cmd(
 
 
 @app.command("flex-list")
-@meta(category="archives", results=("text",), params={"file": "input-file"})
+@meta(
+    subject="archives", action="view", results=("text",), params={"file": "input-file"}
+)
 def flex_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to the .flx file")],
 ) -> None:
@@ -1460,7 +1527,8 @@ def flex_list_cmd(
 
 @app.command("flex-extract")
 @meta(
-    category="archives",
+    subject="archives",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "input-file"},
 )
@@ -1482,7 +1550,8 @@ def flex_extract_cmd(
 
 @app.command("flex-create")
 @meta(
-    category="archives",
+    subject="archives",
+    action="create",
     results=("file",),
     params={"output": "output-file", "directory": "input-dir"},
 )
@@ -1536,7 +1605,8 @@ def flex_create_cmd(
 
 @app.command("flex-update")
 @meta(
-    category="archives",
+    subject="archives",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "file": "input-file", "data": "input-file"},
 )
@@ -1576,7 +1646,8 @@ def flex_update_cmd(
 
 @app.command("music-export")
 @meta(
-    category="audio",
+    subject="music",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "input-file"},
 )
@@ -1593,7 +1664,8 @@ def music_export_cmd(
 
 @app.command("music-batch")
 @meta(
-    category="audio",
+    subject="music",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "directory": "input-dir"},
 )
@@ -1618,7 +1690,7 @@ def music_batch_cmd(
 
 
 @app.command("setup")
-@meta(category="data", interactive=True)
+@meta(subject="setup", action="setup", interactive=True)
 def setup_cmd() -> None:
     """Create titan.toml by detecting Ultima, Martian Dreams and UO installs."""
     try:
@@ -1661,7 +1733,7 @@ def _fix_config(explicit: Optional[str]) -> int:
 
 
 @app.command("config")
-@meta(category="data", results=("text",))
+@meta(subject="setup", action="setup", results=("text",))
 def config_cmd(
     edit: Annotated[
         bool,
@@ -1697,8 +1769,12 @@ def config_cmd(
 
 from titan.u8.cli import u8_app  # noqa: E402
 from titan.u7.cli import u7_app  # noqa: E402
+from titan.u1.cli import u1_app  # noqa: E402
+from titan.u2.cli import u2_app  # noqa: E402
 from titan.u3.cli import u3_app  # noqa: E402
+from titan.u4.cli import u4_app  # noqa: E402
 from titan.u5.cli import u5_app  # noqa: E402
+from titan.u5laz.cli import u5laz_app  # noqa: E402
 from titan.u6.cli import u6_app  # noqa: E402
 from titan.md.cli import md_app  # noqa: E402
 from titan.u9.cli import u9_app  # noqa: E402
@@ -1709,8 +1785,12 @@ from titan.dialogue.cli import dialogue_app  # noqa: E402
 
 app.add_typer(u8_app)
 app.add_typer(u7_app)
+app.add_typer(u1_app)
+app.add_typer(u2_app)
 app.add_typer(u3_app)
+app.add_typer(u4_app)
 app.add_typer(u5_app)
+app.add_typer(u5laz_app)
 app.add_typer(u6_app)
 app.add_typer(md_app)
 app.add_typer(u9_app)

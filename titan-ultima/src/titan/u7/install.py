@@ -778,6 +778,19 @@ def discover_installs(path: Path, game_id: str) -> list[Installation]:
     ]
 
 
+def base_correction(install: Installation, config: dict) -> tuple[dict, list[str]]:
+    """Install protocol hook (see :func:`u7_base_correction`)."""
+    from titan._setup_config import plain_base_correction
+
+    game_id = install.game_id
+    if not config.get(game_id, {}).get("game", {}).get("base"):
+        return plain_base_correction(install, config, variant=_VARIANTS[game_id])
+    selected = inspect_install(
+        install.root, _GAME_LETTERS[game_id], static=install.resources.get("static")
+    )
+    return u7_base_correction(game_id, selected, config)
+
+
 def install_config(install: Installation) -> dict:
     """Install protocol: the game's tables as setup writes them, with the
     preferred GAMEDAT and any mods found under the install."""

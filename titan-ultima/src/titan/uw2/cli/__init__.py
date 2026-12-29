@@ -26,6 +26,13 @@ __all__ = [
 
 import typer
 
+from titan._cli_archives import add_archive_commands
+from titan._cli_models import add_model_commands
+from titan._cli_pictures import add_picture_commands
+from titan._cli_placed import add_placed_commands
+from titan._cli_sounds import add_sound_commands
+from titan._cli_texts import add_text_commands
+from titan._cli_animations import add_animation_commands
 from titan._cli_aliases import alias_group
 from titan.uw2.cli import graphics, maps, models, objects, textures
 from titan.uw2.cli.graphics import (
@@ -80,3 +87,11 @@ uw2_app.command("shape-batch")(graphics.shape_batch_cmd)
 uw2_app.command("terrain-export")(graphics.terrain_export_cmd)
 uw2_app.command("object-info")(objects.object_info_cmd)
 uw2_app.command("object-dump")(objects.object_dump_cmd)
+
+add_archive_commands(uw2_app, "uw2")
+add_picture_commands(uw2_app, "uw2")
+add_sound_commands(uw2_app, "uw2")
+add_placed_commands(uw2_app, "uw2")
+add_text_commands(uw2_app, "uw2")
+add_animation_commands(uw2_app, "uw2")
+add_model_commands(uw2_app, "uw2")

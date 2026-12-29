@@ -25,8 +25,10 @@ class Palette(Protocol):
     slot for U7).
     """
 
-    colors: Sequence[tuple[int, int, int]]
-    """256 ``(r, g, b)`` colours, 8 bits per channel."""
+    @property
+    def colors(self) -> Sequence[tuple[int, int, int]]:
+        """256 ``(r, g, b)`` colours, 8 bits per channel."""
+        ...
 
     def to_flat_rgb(self) -> bytes:
         """768 bytes ``r0 g0 b0 r1 ...``, as Pillow's ``putpalette`` takes."""
@@ -40,8 +42,9 @@ class Palette(Protocol):
 @runtime_checkable
 class IndexedArchive(Protocol):
     """Numbered slots of bytes, read-only: the root ``FlexArchive`` (U8 and
-    U7 Flex), ``U7FlexArchive``, ``U9FlxArchive``, ``U6Library`` and UW2's
-    ``ArkArchive``.
+    U7 Flex), ``U7FlexArchive``, ``U9FlxArchive``, ``U6Library``, UW1's
+    ``UW1ArkArchive`` and UW2's ``ArkArchive``. :func:`titan.archives.open_archive`
+    picks the right one for a file.
 
     Writing stays per format (the U7 and U8 Flex headers differ byte for byte);
     UO's hashed ``UOPArchive`` and image collections are not indexed archives.

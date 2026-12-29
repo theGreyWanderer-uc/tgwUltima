@@ -33,7 +33,6 @@ from titan.u9.process_data._base import (
     _validate_object_reference_index,
 )
 
-
 # Controller-specific blocks around the base save, as (leading, trailing)
 # (kind, size) lists in stream order. Leading blocks are written before the
 # routine calls its parent, so they sit between the type word and the common
@@ -66,6 +65,9 @@ MOVEMENT_CONTROLLER_EXTENSIONS: dict[
 MOVEMENT_CONTROLLER_VERSION = 1
 MOVEMENT_CONTROLLER_STATE_SIZE = 1394
 MOVEMENT_CONTROLLER_REFERENCE_OFFSETS = (40, 48)
+MOVEMENT_ANIMATION_TABLE_OFFSET = 362
+MOVEMENT_ANIMATION_ROWS = 9
+MOVEMENT_ANIMATION_ROW = struct.Struct("<12i4x")  # the last one is no clip
 FLYING_MOVEMENT_STATE = struct.Struct("<2f5ii5ii2I")
 HUMANOID_MOVEMENT_VERSION = 2
 HUMANOID_MOVEMENT_STATE = struct.Struct("<iiBB")
@@ -90,6 +92,12 @@ class U9MovementControllerState:
     keeps the complete block. The two references are written only while a
     global save-mode flag is clear, which holds for every trusted save; a save
     written with it set would store a block 8 bytes shorter.
+
+    ``animation_table`` has the clips of ``anim.flx`` the creature moves with now: a row for each
+    way to travel (walking, running, swimming, swimming under water, flying, unknown, sliding,
+    falling, unknown), and in it the clip for staying there, for going forward, back, left and
+    right, for turning left and right, and more; -1 = none. The program copies 13 numbers from
+    rows of 12, so the 13th is whatever follows a row in the program, and is left out here.
     """
 
     version: int
@@ -100,6 +108,12 @@ class U9MovementControllerState:
     @property
     def end_offset(self) -> int:
         return self.offset + MOVEMENT_CONTROLLER_STATE_SIZE
+
+    @property
+    def animation_table(self) -> tuple[tuple[int, ...], ...]:
+        size = MOVEMENT_ANIMATION_ROWS * MOVEMENT_ANIMATION_ROW.size
+        table = self.raw[MOVEMENT_ANIMATION_TABLE_OFFSET:][:size]
+        return tuple(MOVEMENT_ANIMATION_ROW.iter_unpack(table))
 
     @classmethod
     def from_bytes(

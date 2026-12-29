@@ -23,7 +23,7 @@ from titan.uo.housing import (
     house_footprint,
     parse_house_placement_tool,
 )
-from titan.uo.installs import resolve_install
+from titan.uo.installs import resolve_install, server_references
 from titan.uo.localization import UOCliloc
 from titan.uo.map import UOMap
 from titan.uo.multi import UOMultis
@@ -63,14 +63,12 @@ def _try_load_cliloc(client: Path, language: str) -> UOCliloc | None:
 
 def _reference(args: SimpleNamespace) -> dict[str, str]:
     """[uo.reference] settings, overridden by the install's own references."""
-    merged = dict(get_config().get("uo", {}).get("reference", {}))
+    config = get_config()
     try:
         install = resolve_install(getattr(args, "client", None))[1]
     except FileNotFoundError:
         install = None
-    if install is not None and install.reference:
-        merged.update(install.reference)
-    return merged
+    return server_references(config, install)
 
 
 _REGION_FACETS = {
@@ -161,7 +159,7 @@ def cmd_house_footprints(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "housing"
+    outdir = _common._out(args, "housing")
     outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
     cells: dict[str, dict[str, object]] = {}
@@ -462,7 +460,7 @@ def cmd_house_capacity(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "housing" / "capacity" / f"map{args.facet}"
+    outdir = _common._out(args, "housing", "capacity", f"map{args.facet}")
     outdir.mkdir(parents=True, exist_ok=True)
     radar = _common._load_radar(client)
     base = None
@@ -644,7 +642,8 @@ def cmd_house_capacity(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="world",
+    subject="places",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "server_profile": "input-file"},
 )
@@ -694,7 +693,8 @@ def house_footprints_cmd(
 
 
 @meta(
-    category="world",
+    subject="places",
+    action="render",
     results=("files",),
     params={
         "output": "output-dir",

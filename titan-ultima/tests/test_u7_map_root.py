@@ -5,6 +5,7 @@ from __future__ import annotations
 import struct
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 from typer.testing import CliRunner
@@ -13,6 +14,7 @@ from titan.u7 import cli as u7_cli
 from titan.u7 import install as u7_install
 from titan.u7.flex import U7FlexArchive
 from titan.u7.map import U7MapRenderer, _frame_to_rgba, _load_map_font
+from titan.u7.mods import U7Mod
 from titan.u7.shape import U7Shape
 
 
@@ -391,3 +393,144 @@ def test_full_size_superchunk_keeps_the_superchunk_renderer(
     assert u7_cli.maps.cmd_map_render(args) == 0
     assert captured["call"] == ("superchunk", 13)
     assert captured["name"] == "u7_bg_map00_sc0D_classic.png"
+
+
+# -- map-render --mod ------------------------------------------------------
+
+
+def _map_layout(first_terrain: int) -> bytes:
+    """A U7MAP whose first chunk uses *first_terrain* and the rest terrain 0."""
+    layout = bytearray(144 * 256 * 2)
+    struct.pack_into("<H", layout, 0, first_terrain)
+    return bytes(layout)
+
+
+def _ifix_archive(path: Path, tile_x: int) -> None:
+    """A superchunk's objects: one of shape 1 at (*tile_x*, 0) in its first chunk."""
+    _write_shapes_archive(path, [bytes((tile_x << 4, 0, 1, 0))])
+
+
+def _game_static(folder: Path, *, terrain_shape: int, tile_x: int) -> Path:
+    """A STATIC folder complete enough to render: flat tiles, one object in superchunks
+    0 and 1 at *tile_x*, and terrain 1 made of *terrain_shape*."""
+    folder.mkdir(parents=True)
+    frame = U7Shape.Frame()
+    frame.width = frame.height = 8
+    frame.pixels = np.full((8, 8), 6, dtype=np.uint8)
+    shape = U7Shape()
+    shape.frames = [frame]
+    _write_shapes_archive(folder / "SHAPES.VGA", [bytes([5]) * 64, shape.to_bytes()])
+    _write_shapes_archive(folder / "PALETTES.FLX", [bytes(768)])
+    (folder / "TFA.DAT").write_bytes(bytes(3072))
+    (folder / "U7MAP").write_bytes(_map_layout(0))
+    (folder / "U7CHUNKS").write_bytes(bytes(512) + bytes((terrain_shape, 0)) * 256)
+    for superchunk in (0, 1):
+        _ifix_archive(folder / f"U7IFIX{superchunk:02X}", tile_x)
+    return folder
+
+
+def _render_mod(tmp_path: Path, monkeypatch, mod: U7Mod, *arguments: str):
+    """Run ``map-render --mod`` for *mod* over a retail game; return its renderer."""
+    retail = _game_static(tmp_path / "STATIC", terrain_shape=2, tile_x=2)
+    monkeypatch.setattr("titan.u7.mods.configured_u7_mods", lambda *a, **k: [mod])
+    monkeypatch.setattr(
+        u7_install,
+        "resolve_u7_static_and_palette",
+        lambda game: (str(retail), str(retail / "PALETTES.FLX")),
+    )
+    renderers: list[U7MapRenderer] = []
+
+    class Recorded(U7MapRenderer):
+        def __init__(self, *args, **kwargs) -> None:
+            super().__init__(*args, **kwargs)
+            renderers.append(self)
+
+    monkeypatch.setattr("titan.u7.map.U7MapRenderer", Recorded)
+    output = tmp_path / "map.png"
+    result = CliRunner().invoke(
+        u7_cli.u7_app,
+        ["map-render", "--mod", mod.key, "--sc", "0", "-o", str(output), *arguments],
+    )
+    assert result.exit_code == 0, result.output
+    assert output.is_file()
+    return renderers[0]
+
+
+def _object_tiles(renderer: U7MapRenderer, superchunk: int) -> list[int]:
+    """Each object's x tile within its superchunk."""
+    return [obj.tx % 256 for obj in renderer._fixed_objects_for_superchunk(superchunk)]
+
+
+def test_a_mods_map_files_lie_over_the_base_games(tmp_path: Path, monkeypatch) -> None:
+    """A patch holds only what the mod changes; Exult reads the rest from STATIC."""
+    patch = tmp_path / "mods" / "Keyring" / "data"
+    patch.mkdir(parents=True)
+    (patch / "u7map").write_bytes(_map_layout(1))
+    _ifix_archive(patch / "u7ifix01", 9)
+
+    renderer = _render_mod(tmp_path, monkeypatch, U7Mod("Keyring", "K", patch=patch))
+
+    assert renderer.terrain_map[0][0] == 1  # the mod's layout
+    assert renderer.terrains[1][0] == (2, 0)  # the base game's terrain
+    assert _object_tiles(renderer, 0) == [2]  # the base game's objects
+    assert _object_tiles(renderer, 1) == [9]  # the mod's objects
+
+
+def test_a_mods_new_map_uses_the_base_games_terrain(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """U7CHUNKS is shared by every map, so a new mapNN may rely on STATIC's."""
+    patch = tmp_path / "mods" / "Keyring" / "data"
+    (patch / "map01").mkdir(parents=True)
+    (patch / "map01" / "u7map").write_bytes(_map_layout(1))
+    _ifix_archive(patch / "map01" / "u7ifix01", 9)
+
+    renderer = _render_mod(
+        tmp_path, monkeypatch, U7Mod("Keyring", "K", patch=patch), "--map-num", "1"
+    )
+
+    assert renderer.terrain_map[0][0] == 1
+    assert renderer.terrains[1][0] == (2, 0)
+    assert _object_tiles(renderer, 0) == []  # not the main world's objects
+    assert _object_tiles(renderer, 1) == [9]
+
+
+@pytest.mark.parametrize("kind", ["mod", "exult-game"])
+def test_a_mods_own_static_replaces_the_base_games(
+    tmp_path: Path, monkeypatch, kind: str
+) -> None:
+    own = _game_static(tmp_path / "own" / "static", terrain_shape=3, tile_x=3)
+    patch = tmp_path / "own" / "patch"
+    patch.mkdir()
+    _ifix_archive(patch / "u7ifix01", 9)
+
+    renderer = _render_mod(
+        tmp_path, monkeypatch, U7Mod("own", "Own", kind, patch=patch, static=own)
+    )
+
+    assert renderer.terrains[1][0] == (3, 0)
+    assert _object_tiles(renderer, 0) == [3]
+    assert _object_tiles(renderer, 1) == [9]
+
+
+def test_an_explicit_map_root_stands_alone_with_a_mod(
+    tmp_path: Path, monkeypatch
+) -> None:
+    patch = tmp_path / "patch"
+    patch.mkdir()
+    _ifix_archive(patch / "u7ifix00", 9)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    (scratch / "u7map").write_bytes(_map_layout(1))
+    (scratch / "u7chunks").write_bytes(bytes(512) + bytes((4, 0)) * 256)
+
+    renderer = _render_mod(
+        tmp_path,
+        monkeypatch,
+        U7Mod("Keyring", "K", patch=patch),
+        "--map-root",
+        str(scratch),
+    )
+
+    assert renderer.terrains[1][0] == (4, 0)
+    assert _object_tiles(renderer, 0) == []  # neither the mod's nor the base game's

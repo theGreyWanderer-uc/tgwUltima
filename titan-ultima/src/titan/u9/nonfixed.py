@@ -67,6 +67,7 @@ __all__ = [
 import os
 import struct
 from dataclasses import dataclass
+
 from titan.errors import InvalidDataError
 
 WIDTH_OFFSET = 0x14

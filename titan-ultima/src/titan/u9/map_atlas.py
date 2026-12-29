@@ -21,6 +21,7 @@ from typing import Literal
 
 from PIL import Image, ImageDraw, ImageFont
 
+from titan.errors import TitanError
 from titan.u9.fixed import U9FixedError
 from titan.u9.map_render import (
     MAX_MAP_PIXELS_PER_CELL,
@@ -39,7 +40,6 @@ from titan.u9.object_placement import (
 from titan.u9.region_scene import U9RegionScene, U9RegionSceneError
 from titan.u9.terrain import CHUNK_POINTS, U9Terrain, U9TerrainError
 from titan.u9.types_dat import U9TypesDat, U9TypesDatError
-from titan.errors import TitanError
 
 _NUMBERED_FILE = re.compile(r"^(?P<prefix>[a-z]+)\.(?P<region>\d+)$", re.I)
 _ATLAS_FORMAT = "titan-u9-map-atlas-v1"

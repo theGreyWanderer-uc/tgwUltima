@@ -105,7 +105,7 @@ def cmd_tiledata_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "tiledata"
+    outdir = _common._out(args, "tiledata")
     outdir.mkdir(parents=True, exist_ok=True)
 
     texterr = defs.get("texterr.def")
@@ -177,7 +177,7 @@ def cmd_animdata_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "animdata"
+    outdir = _common._out(args, "animdata")
     outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
 
@@ -216,7 +216,7 @@ def cmd_artdef_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "artdef"
+    outdir = _common._out(args, "artdef")
     outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = [
         {
@@ -244,7 +244,7 @@ def cmd_def_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "defs"
+    outdir = _common._out(args, "defs")
     outdir.mkdir(parents=True, exist_ok=True)
 
     summary_rows: list[dict[str, object]] = []
@@ -346,7 +346,7 @@ def cmd_localization_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "localization"
+    outdir = _common._out(args, "localization")
     outdir.mkdir(parents=True, exist_ok=True)
     languages = (
         sorted(
@@ -507,7 +507,7 @@ def cmd_sound_export(args: SimpleNamespace) -> int:
         return exit_code(exc)
 
     entries = _common._entry_iter(indexed, args.range_start, args.range_end)
-    outdir = _common._out(args) / "sounds"
+    outdir = _common._out(args, "sounds")
     outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
     saved = 0
@@ -547,7 +547,12 @@ def cmd_sound_export(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="data", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="types",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def tiledata_export_cmd(
     client: Annotated[
         Optional[str],
@@ -568,7 +573,12 @@ def tiledata_export_cmd(
     raise SystemExit(cmd_tiledata_export(SimpleNamespace(**locals())))
 
 
-@meta(category="models", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="sprites",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def animdata_export_cmd(
     client: Annotated[
         Optional[str],
@@ -589,7 +599,12 @@ def animdata_export_cmd(
     raise SystemExit(cmd_animdata_export(SimpleNamespace(**locals())))
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="sprites",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def artdef_export_cmd(
     client: Annotated[
         Optional[str],
@@ -610,7 +625,12 @@ def artdef_export_cmd(
     raise SystemExit(cmd_artdef_export(SimpleNamespace(**locals())))
 
 
-@meta(category="data", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="types",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def def_export_cmd(
     client: Annotated[
         Optional[str],
@@ -631,7 +651,9 @@ def def_export_cmd(
     raise SystemExit(cmd_def_export(SimpleNamespace(**locals())))
 
 
-@meta(category="text", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="text", action="export", results=("files",), params={"output": "output-dir"}
+)
 def localization_export_cmd(
     client: Annotated[
         Optional[str],
@@ -656,7 +678,12 @@ def localization_export_cmd(
     raise SystemExit(cmd_localization_export(SimpleNamespace(**locals())))
 
 
-@meta(category="audio", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="sounds",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def sound_export_cmd(
     client: Annotated[
         Optional[str],

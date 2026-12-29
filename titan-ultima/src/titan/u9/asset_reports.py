@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
+from titan._files import case_insensitive_child
+from titan.errors import TitanError
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.model import INVISIBLE_TEXTURE_ID, U9Material, U9Model, U9ModelError
 from titan.u9.model_naming import names_for_model
@@ -35,8 +37,6 @@ from titan.u9.texture import U9TextureError, parse_texture_set
 from titan.u9.texture_writer import U9TextureWriteError, frame_encoding
 from titan.u9.typename import U9TypeNames
 from titan.u9.types_dat import U9TypesDat, U9TypesDatError
-from titan._files import case_insensitive_child
-from titan.errors import TitanError
 
 
 class U9AssetReportError(TitanError):

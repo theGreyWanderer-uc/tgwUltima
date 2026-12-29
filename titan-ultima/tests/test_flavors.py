@@ -428,12 +428,25 @@ def test_u8_maps_are_the_fixed_slots_with_items(workspace) -> None:
 
 def test_u9_maps_are_the_terrain_regions(workspace) -> None:
     base = workspace / "Ultima IX"
-    static = _map_files(base / "static", "terrain.0", "terrain.5", "fixed.5")
+    names = [f"terrain.{n}" for n in (0, 4, 5, 9, 34, 123, 250)]
+    static = _map_files(base / "static", *names, "fixed.5")
     flavor = _meta.Flavor("u9", "configured", "X", "install", default=True)
     config = {"u9": {"game": {"base": str(base)}, "paths": {"static": "static"}}}
     maps = _meta.list_maps(flavor, config)
-    assert [m.key for m in maps] == ["region:0", "region:5"]
-    assert maps[1].args == {
+    assert [(m.key, m.title, m.notes) for m in maps] == [
+        ("region:0", "Setup area", ("Region 0",)),  # the player's name for it
+        ("region:4", "Moonglow", ("Region 4", "Development/test map")),
+        ("region:5", "Cove", ("Region 5",)),
+        ("region:9", "Britannia", ("Region 9",)),
+        ("region:34", "Region 34", ("Development/test map",)),  # never named
+        (
+            "region:123",
+            "Franzingruven",
+            ("Region 123", "Unclear if the game uses it"),
+        ),
+        ("region:250", "Region 250", ()),  # not one the game shipped
+    ]
+    assert maps[2].args == {
         "terrain": str(static / "terrain.5"),
         "fixed": str(static / "fixed.5"),
     }
@@ -446,10 +459,11 @@ def test_map_commands_take_every_map_argument() -> None:
 
     root = typer.main.get_command(app)
     argument_names = {
+        **{game_id: {"map_name"} for game_id in ("u1", "u2", "u3", "u4", "u5")},
         "u7bg": {"map_num", "mod"},
         "u8": {"map_num"},
         "u9": {"terrain", "fixed"},
-        "u5laz": {"layer", "region"},
+        "u5laz": {"layer", "region"},  # each map sets one and leaves the other out
     }
     for game in _meta.GAMES:
         command = _meta.map_command(game.id)
@@ -459,18 +473,16 @@ def test_map_commands_take_every_map_argument() -> None:
         params = {p.name for p in root.commands[group].commands[name].params}
         assert argument_names.get(game.id, set()) <= params, game.id
         assert set(_meta.map_options(game.id)) <= params, game.id
-    assert _meta.has_maps("u7si") and not _meta.has_maps("u3nes")
+    assert _meta.has_maps("u7si") and not _meta.has_maps("u10")
 
 
-def test_a_mods_map_folder_is_its_patch_first(tmp_path) -> None:
-    from titan.u7.map_list import mod_map_root
-
-    patch = _map_files(tmp_path / "patch" / "map01", "u7ifix00").parent
-    static = _map_files(tmp_path / "static", "U7MAP")
-    _map_files(static / "map01", "U7IFIX00")
-    mod = _meta.ModInfo("m", "M", "mod", True, {"patch": patch, "static": static})
-    assert (
-        mod_map_root(mod, 1) == patch
-    )  # both have map 01: the patch wins, as in Exult
-    assert mod_map_root(mod, 0) == static  # only the static has a main world
-    assert mod_map_root(mod, 2) is None  # the base game's
+def test_the_map_of_a_game_without_an_install() -> None:
+    """Its command draws it as well, so that a front end has a picture to show."""
+    assert _meta.list_flavors("u3nes", {}) == []
+    maps = _meta.list_maps(_meta.bare_flavor("u3nes"), {})
+    assert [(one.title, dict(one.args)) for one in maps] == [
+        ("Sosaria", {"land": "sosaria", "render": "true"}),
+        ("Ambrosia", {"land": "ambrosia", "render": "true"}),
+    ]
+    assert "snow" in maps[1].notes[0] and "snow" not in maps[0].notes[0]
+    assert _meta.command_metas()[_meta.map_command("u3nes")].game == "u3nes"

@@ -1,10 +1,9 @@
-"""Shared 3D scene construction for Ultima Underworld II maps."""
+"""Shared 3D scene construction for the maps of both Ultima Underworld games."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Iterable
 
 from PIL import Image
@@ -32,7 +31,6 @@ from titan.uw2.instances import (
     is_open_door,
     is_portcullis,
     is_secret_door,
-    is_ceiling_bridge,
     is_wall_mounted,
     moongate_palette,
     object_material_for,
@@ -44,8 +42,14 @@ from titan.uw2.instances import (
     writing_message_index,
     writing_prefix_index,
 )
-from titan.uw2.map_pipeline import MapRenderAssets, load_levels, load_render_assets
+from titan.uw2.map_pipeline import (
+    MapRenderAssets,
+    Source,
+    load_levels,
+    load_render_assets,
+)
 from titan.uw2.model_render import ITEM_MODEL_NAMES
+from titan.uw2.topology import ceiling_bridges
 from titan.errors import TitanError
 
 
@@ -121,7 +125,7 @@ class SceneObject:
 
 @dataclass
 class UW2Scene:
-    """Renderer/exporter-neutral UU2 scene."""
+    """Renderer/exporter-neutral scene of a map."""
 
     slot: int
     level_name: str | None
@@ -130,6 +134,7 @@ class UW2Scene:
     architecture: list[ScenePart] = field(default_factory=list)
     objects: list[SceneObject] = field(default_factory=list)
     skipped: dict[str, int] = field(default_factory=dict)
+    game: str = "uw2"
 
     @property
     def triangle_count(self) -> int:
@@ -155,7 +160,7 @@ def parse_tile_region(value: str | None) -> tuple[int, int, int, int]:
 
 
 def build_map_scene(
-    source: str | Path,
+    source: Source,
     *,
     slot: int,
     region: tuple[int, int, int, int] = (0, 0, 63, 63),
@@ -170,7 +175,7 @@ def build_map_scene(
     """Read original game files and build one map scene fully in memory."""
     levels = load_levels(source, [slot])
     if not levels:
-        raise UW2SceneError(f"UU2 LEV.ARK slot {slot} is unavailable")
+        raise UW2SceneError(f"LEV.ARK has no level in slot {slot}")
     return build_level_scene(
         levels[0],
         load_render_assets(source),
@@ -210,6 +215,7 @@ def build_level_scene(
         slot=int(level["slot_index"]),
         level_name=level.get("level_name"),
         region=region,
+        game=level.get("game", "uw2"),
     )
     tiles = level["tiles"]
     tile_map = {(int(tile["x"]), int(tile["y"])): tile for tile in tiles}
@@ -238,6 +244,7 @@ def build_level_scene(
             part.triangles.append(_from_textured_triangle(triangle))
     scene.architecture.extend(architecture.values())
 
+    ceilings = set() if include_ceilings else ceiling_bridges(level)
     for obj in level.get("objects", []):
         tile = _object_tile(obj, tile_map, region)
         if tile is None or bool(obj.get("hidden")):
@@ -245,11 +252,9 @@ def build_level_scene(
         item_id = int(obj.get("item_id", 0))
         if item_id == 0:
             continue
-        if not include_ceilings and is_ceiling_bridge(
-            item_id, obj.get("zpos", tile["floor_height"])
-        ):
-            # A bridge at ceiling height roofs the room below it, so it goes
-            # with the ceiling planes rather than staying behind to hide it.
+        if obj.get("slot") in ceilings:
+            # A bridge that roofs the room below it goes with the ceiling
+            # planes rather than staying behind to hide it.
             scene.skipped["ceiling_bridge"] = scene.skipped.get("ceiling_bridge", 0) + 1
             continue
         metadata = assets.common_objects.get(item_id)
@@ -467,7 +472,7 @@ def _build_model_object(
 ) -> SceneObject:
     name = _object_name(obj, "model")
     metadata = _placed_metadata(obj, tile)
-    reference = object_material_for(obj)
+    reference = object_material_for(obj, game=scene.game)
     textured_key = _register_material(scene, reference, level or {}, assets)
     if reference is not None:
         metadata["texture_source"] = reference.source
@@ -614,7 +619,7 @@ def _build_door_object(
     # except a secret door which also wears the wall.
     frame_reference = MaterialRef(TERRAIN, int(tile["wall_texture_index"]), WALL_ROLE)
     frame_key = _register_material(scene, frame_reference, level, assets)
-    panel_reference = object_material_for(obj, tile)
+    panel_reference = object_material_for(obj, tile, scene.game)
     panel_key = _register_material(scene, panel_reference, level, assets)
     if panel_reference is not None:
         metadata["texture_source"] = panel_reference.source

@@ -40,6 +40,7 @@ __all__ = [
 
 import os
 from pathlib import Path
+
 from titan.errors import InvalidDataError
 
 PALETTE_SIZE = 256

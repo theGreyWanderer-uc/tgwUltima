@@ -18,7 +18,8 @@ from titan.errors import exit_code
 
 
 @meta(
-    category="world",
+    subject="objects",
+    action="view",
     results=("json",),
     params={"output": "output-file", "file": "input-file"},
 )
@@ -95,7 +96,8 @@ def ireg_dump_cmd(
 
 
 @meta(
-    category="world",
+    subject="objects",
+    action="search",
     results=("table", "text"),
     params={
         "format": "format",
@@ -385,7 +387,8 @@ def world_query_cmd(
 
 
 @meta(
-    category="world",
+    subject="containers",
+    action="browse",
     results=("table", "text"),
     params={
         "format": "format",
@@ -663,7 +666,8 @@ def container_browse_cmd(
 
 
 @meta(
-    category="world",
+    subject="eggs",
+    action="search",
     results=("table", "text"),
     params={"format": "format", "gamedat": "save", "output": "output-file"},
     interactive=True,

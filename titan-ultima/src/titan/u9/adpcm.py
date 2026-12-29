@@ -78,7 +78,10 @@ __all__ = [
     "BLOCK_SIZE_OUT_SAMPLES_MONO",
 ]
 
-import struct
+from array import array
+
+import numpy as np
+
 from titan.errors import InvalidDataError
 
 BLOCK_SIZE_IN = 30
@@ -95,62 +98,40 @@ class AdpcmDecodeError(InvalidDataError):
     """Raised when a block's coefficient index is out of the valid 0-3 range."""
 
 
-def _clamp16(x: int) -> int:
-    if x > 32767:
-        return 32767
-    if x < -32768:
-        return -32768
-    return x
+_DELTAS = tuple(
+    tuple(((n - 16 if n & 8 else n) << (20 - shift)) + 0x80 for n in range(16))
+    for shift in range(16)
+)
+"""What a nibble adds to a sample, by the block's shift: signed, and rounded."""
 
 
-def _sign_extend_nibble(n: int) -> int:
-    n &= 0xF
-    return n - 0x10 if n & 0x8 else n
+def _decode_channel(
+    coefficients: np.ndarray, shifts: np.ndarray, nibbles: np.ndarray
+) -> np.ndarray:
+    """One channel's samples: a coefficient, a shift and a row of nibbles per block. The
+    last two samples carry over from block to block."""
+    out = array("h")
+    append = out.append
+    data = nibbles.tobytes()
+    width = nibbles.shape[1]
+    last = before = 0
+    for block, (index, shift) in enumerate(zip(coefficients.tolist(), shifts.tolist())):
+        a, b, deltas = COEFF_A[index], COEFF_B[index], _DELTAS[shift]
+        for nibble in data[block * width : (block + 1) * width]:
+            sample = (deltas[nibble] + last * a + before * b) >> 8
+            if sample > 32767:
+                sample = 32767
+            elif sample < -32768:
+                sample = -32768
+            append(sample)
+            before = last
+            last = sample
+    return np.array(out, "<i2")
 
 
-def _decode_pair(
-    osa: int, osb: int, a: int, b: int, shift: int, n1: int, n2: int
-) -> tuple[int, int]:
-    d1 = _sign_extend_nibble(n1)
-    d2 = _sign_extend_nibble(n2)
-    ua = _clamp16(((d1 << (20 - shift)) + osb * a + osa * b + 0x80) >> 8)
-    ub = _clamp16(((d2 << (20 - shift)) + ua * a + osb * b + 0x80) >> 8)
-    return ua, ub
-
-
-def _decode_block(block: bytes, state_l: list[int], state_r: list[int]) -> list[int]:
-    """``state_l``/``state_r`` are ``[osa, osb]``, mutated in place across blocks."""
-    c_l = (block[0] >> 4) & 0xF
-    c_r = block[0] & 0xF
-    if c_l > 3 or c_r > 3:
-        raise AdpcmDecodeError(f"invalid coefficient index: left={c_l} right={c_r}")
-    sh_l = (block[1] >> 4) & 0xF
-    sh_r = block[1] & 0xF
-    a_l, b_l = COEFF_A[c_l], COEFF_B[c_l]
-    a_r, b_r = COEFF_A[c_r], COEFF_B[c_r]
-
-    osa_l, osb_l = state_l
-    osa_r, osb_r = state_r
-    out: list[int] = []
-    for i in range(2, BLOCK_SIZE_IN, 2):
-        left_byte, right_byte = block[i], block[i + 1]
-        osa_l, osb_l = _decode_pair(
-            osa_l,
-            osb_l,
-            a_l,
-            b_l,
-            sh_l,
-            (left_byte >> 4) & 0xF,
-            (right_byte >> 4) & 0xF,
-        )
-        osa_r, osb_r = _decode_pair(
-            osa_r, osb_r, a_r, b_r, sh_r, left_byte & 0xF, right_byte & 0xF
-        )
-        out.extend((osa_l, osa_r, osb_l, osb_r))
-
-    state_l[0], state_l[1] = osa_l, osb_l
-    state_r[0], state_r[1] = osa_r, osb_r
-    return out
+def _blocks(payload: bytes, size: int) -> np.ndarray:
+    count = len(payload) // size
+    return np.frombuffer(payload, np.uint8, count * size).reshape(count, size)
 
 
 def decode_stereo(payload: bytes) -> bytes:
@@ -162,33 +143,20 @@ def decode_stereo(payload: bytes) -> bytes:
     silently dropped (every real ``music.flx`` entry checked divided
     evenly; see the module docstring).
     """
-    state_l = [0, 0]
-    state_r = [0, 0]
-    samples: list[int] = []
-    num_blocks = len(payload) // BLOCK_SIZE_IN
-    for i in range(num_blocks):
-        block = payload[i * BLOCK_SIZE_IN : (i + 1) * BLOCK_SIZE_IN]
-        samples.extend(_decode_block(block, state_l, state_r))
-    return struct.pack(f"<{len(samples)}h", *samples)
-
-
-def _decode_block_mono(block: bytes, state: list[int]) -> list[int]:
-    """``state`` is ``[osa, osb]``, mutated in place across blocks."""
-    c = (block[0] >> 4) & 0xF
-    if c > 3:
-        raise AdpcmDecodeError(f"invalid coefficient index: {c}")
-    shift = block[0] & 0xF
-    a, b = COEFF_A[c], COEFF_B[c]
-
-    osa, osb = state
-    out: list[int] = []
-    for i in range(1, BLOCK_SIZE_IN_MONO):
-        byte = block[i]
-        osa, osb = _decode_pair(osa, osb, a, b, shift, (byte >> 4) & 0xF, byte & 0xF)
-        out.extend((osa, osb))
-
-    state[0], state[1] = osa, osb
-    return out
+    blocks = _blocks(payload, BLOCK_SIZE_IN)
+    left, right = blocks[:, 0] >> 4, blocks[:, 0] & 0xF
+    wrong = np.flatnonzero((left > 3) | (right > 3))
+    if len(wrong):
+        first = wrong[0]
+        raise AdpcmDecodeError(
+            f"invalid coefficient index: left={left[first]} right={right[first]}"
+        )
+    samples = blocks[:, 2:]
+    channels = (
+        _decode_channel(left, blocks[:, 1] >> 4, samples >> 4),
+        _decode_channel(right, blocks[:, 1] & 0xF, samples & 0xF),
+    )
+    return np.stack(channels, axis=1).tobytes()
 
 
 def decode_mono(payload: bytes) -> bytes:
@@ -200,10 +168,15 @@ def decode_mono(payload: bytes) -> bytes:
     silently dropped (every real ``sfx.flx`` mono entry checked divided
     evenly; see the module docstring).
     """
-    state = [0, 0]
-    samples: list[int] = []
-    num_blocks = len(payload) // BLOCK_SIZE_IN_MONO
-    for i in range(num_blocks):
-        block = payload[i * BLOCK_SIZE_IN_MONO : (i + 1) * BLOCK_SIZE_IN_MONO]
-        samples.extend(_decode_block_mono(block, state))
-    return struct.pack(f"<{len(samples)}h", *samples)
+    blocks = _blocks(payload, BLOCK_SIZE_IN_MONO)
+    coefficients = blocks[:, 0] >> 4
+    wrong = coefficients[coefficients > 3]
+    if len(wrong):
+        raise AdpcmDecodeError(f"invalid coefficient index: {wrong[0]}")
+    samples = blocks[:, 1:]
+    nibbles = np.stack((samples >> 4, samples & 0xF), axis=2)
+    return _decode_channel(
+        coefficients,
+        blocks[:, 0] & 0xF,
+        nibbles.reshape(-1, BLOCK_SIZE_OUT_SAMPLES_MONO),
+    ).tobytes()

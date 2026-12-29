@@ -24,6 +24,7 @@ import os
 from collections.abc import Iterable, Sequence
 
 from PIL import Image
+
 from titan.errors import InvalidDataError
 
 PALETTE_ENTRY_COUNT = 256

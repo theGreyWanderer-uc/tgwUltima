@@ -6,19 +6,20 @@ TITAN is a Python CLI and library for working with proprietary data formats
 from *Ultima 8: Pagan*, *Ultima Underworld: The Stygian Abyss*,
 *Ultima Underworld II: Labyrinth of Worlds*,
 *Ultima 7: The Black Gate / Serpent Isle*, *Ultima 6: The False Prophet*,
-*Martian Dreams*,
+*Martian Dreams*, *Ultima I* to *V* for DOS,
 and the *Ultima Online Classic Client*.
 It reads, extracts, converts, inspects, and
 reconstructs archives, shapes/tiles, palettes, music, speech, maps, world
 objects, saves, dialogue, and Exult runtime data. Early *Ultima 9: Ascension*
 support (FLX archives, `TYPENAME.FLX`, and `sound/*.flx` decoding) is also
 available under `titan u9`.
-Deterministic *Ultima III: Exodus* NES Sosaria-to-U7 map conversion is
-available under `titan u3`. `titan u5` finds and checks installs of
+`titan u1` to `titan u5` draw the maps of the first five Ultimas and export their
+tiles, pictures and fonts; `titan u3` also makes Ultima 7 maps of the NES version's
+Sosaria and Ambrosia. `titan u5laz` finds and checks installs of
 *Ultima V: Lazarus*, the Dungeon Siege remake, and renders its maps.
 
 Run `titan --help`, `titan uw1 --help`, `titan uw2 --help`, `titan u8 --help`, `titan u7 --help`,
-`titan u6 --help`, `titan md --help`, `titan u3 --help`, `titan u5 --help`, `titan u9 --help`, `titan uo --help`, or see the full
+`titan u6 --help`, `titan md --help`, `titan u1 --help` to `titan u5 --help`, `titan u5laz --help`, `titan u9 --help`, `titan uo --help`, or see the full
 [CLI reference](cli_reference.md).
 
 ---
@@ -34,6 +35,7 @@ Requirements:
 - Python 3.10+
 - NumPy >= 1.24
 - Pillow >= 10.0
+- PyAV >= 15.0 (`av`), for the films of Ultima IX and Ultima Online
 - Typer >= 0.15
 - questionary >= 2.0
 - tomli >= 2.0 on Python < 3.11, for `titan.toml` support
@@ -51,7 +53,7 @@ Optional:
 
 ## Quick Start
 
-Run setup once. It detects common Ultima 6, Ultima 7, Ultima 8, Ultima 9, Martian Dreams, Ultima V: Lazarus, and UO install locations,
+Run setup once. It detects common Ultima 1 to 5, Ultima 6, Ultima 7, Ultima 8, Ultima 9, Martian Dreams, Ultima V: Lazarus, and UO install locations,
 detects Exult runtime folders and the Exult install directory (for
 `exult_bg.flx` / `exult_si.flx`), writes `titan.toml`, and can extract the
 U8 shape/glob data used by map rendering.
@@ -79,7 +81,7 @@ titan u7 typeflag-dump --game si -f csv -o tfa_si.csv
 titan u7 gamedat-info --game si -f detail -o gamedat_info.txt
 
 # Build embedded U3 NES Sosaria as a selected native U7 secondary map
-titan u3 map-create si_source_map.json --output-dir scratch/ --map-num 4 --no-render
+titan u3 map-create --output-dir scratch/ --map-num 4 --no-render
 
 # UO configured commands, if [uo.game] base is set
 titan uo gump-export -o uo_gumps/
@@ -181,17 +183,24 @@ place for command options, longer examples, and format notes.
 
 | Area | Ultima 8 | Ultima 7 / Exult | Quick example | Reference |
 |---|---|---|---|---|
-| Archives | Flex `.FLX` list/extract/create/update | Create an empty U7/Exult archive via `u7 flex-create`; add a standalone shape to its lowest permitted empty or a specific record via `u7 flex-add-shape` (`SHAPES.VGA` automatic allocation starts at 150) | `titan u7 flex-add-shape U7O.VGA actor.shp --index 460 --in-place` | [Shared Flex commands](cli_reference.md#flex-archive-commands), [U7 Flex commands](cli_reference.md#u7-flex-archive-commands) |
-| Shapes | Export/import U8 `.shp` frames; `shape-batch` also accepts `U8SHAPES.FLX` directly and uses bundled U8 class names in exported PNG filenames when available | Export U7 shapes from `SHAPES.VGA`, `FACES.VGA`, etc.; create standalone `.shp` files from A-Z-sorted PNG frames via `shape-import`; export combined frame/origin/hotspot/WIHH data via `shape-frame-report`; render animations via `shape-animate`; inventory cycling/translucency/animation content via `shape-cycle-scan` | `titan u7 shape-frame-report STATIC/SHAPES.VGA -o shape_frames.csv` | [U8 commands](cli_reference.md#ultima-8-commands-titan-u8), [U7 shape commands](cli_reference.md#u7-shape-commands) |
+| Archives | Flex `.FLX` list/extract/create/update (`archive-list` and `archive-extract` do the first two in every game) | Create an empty U7/Exult archive via `u7 flex-create`; add a standalone shape to its lowest permitted empty or a specific record via `u7 flex-add-shape` (`SHAPES.VGA` automatic allocation starts at 150) | `titan u7 flex-add-shape U7O.VGA actor.shp --index 460 --in-place` | [Shared Flex commands](cli_reference.md#flex-archive-commands), [U7 Flex commands](cli_reference.md#u7-flex-archive-commands) |
+| Shapes | `sprite-list` and `sprite-export` show and export the sprites of every game, `tileset-list` and `tileset-export` the tiles and textures of every game but Ultima VIII, `gumpset-list` and `gumpset-export` the windows, buttons, pointers and menus of every game but Ultima I to III, `sceneset-list` and `sceneset-export` the pictures of the story of Ultima I to VII, Ultima V: Lazarus, Martian Dreams and Underworld II; export/import U8 `.shp` frames; `shape-batch` also accepts `U8SHAPES.FLX` directly and uses bundled U8 class names in exported PNG filenames when available | Export U7 shapes from `SHAPES.VGA`, `FACES.VGA`, etc.; create standalone `.shp` files from A-Z-sorted PNG frames via `shape-import`; export combined frame/origin/hotspot/WIHH data via `shape-frame-report`; render animations via `shape-animate`; inventory cycling/translucency/animation content via `shape-cycle-scan` | `titan u7 shape-frame-report STATIC/SHAPES.VGA -o shape_frames.csv` | [U8 commands](cli_reference.md#ultima-8-commands-titan-u8), [U7 shape commands](cli_reference.md#u7-shape-commands) |
 | Shape conversion | `shape-convert-u7`/`shape-convert-u7-all`: convert one or every U8 static/scenery shape into a U7/Exult-compatible shape (resize + palette requantize + hotspot-convention shift, footprint-calibrated against real U7 game data) | (target format) | `titan u8 shape-convert-u7-all STATIC/U8SHAPES.FLX --typeflag STATIC/TYPEFLAG.DAT --u7-static /path/to/u7/STATIC` | [U8 shape-convert-u7](cli_reference.md#u8-shape-convert-u7) |
 | Palettes | Export U8 VGA palette | Export 12+ U7 palettes from `PALETTES.FLX`; inspect slots, semantic names, and colour-cycling via `palette-info` | `titan u7 palette-export PALETTES.FLX -o palettes/` | [U7 palette commands](cli_reference.md#u7-palette-commands) |
-| Music | XMIDI to MIDI from `MUSIC.FLX` (preserves embedded playlist names in exported MIDI filenames when present) | MIDI export from `ADLIBMUS.DAT`, `MT32MUS.DAT`, `ENDSCORE.XMI`; optional GM rewrite | `titan u7 music-export MT32MUS.DAT --target gm -o music_gm/` | [U8 music commands](cli_reference.md#music-commands), [U7 music commands](cli_reference.md#u7-music-commands) |
-| Sound and speech | Sonarc sound effects and speech FLX archives (preserves embedded 8-byte SFX identifiers in exported WAV filenames when present) | Creative Voice `.voc` decode and `U7SPEECH.SPC` export | `titan u7 speech-export U7SPEECH.SPC -o speech_wav/` | [Sound commands](cli_reference.md#sound-commands), [U7 voice commands](cli_reference.md#u7-voice--speech-commands) |
+| Music | `track-list` and `track-export` show and export the music of every game but Ultima I to V, for the MT-32 or (`--gm`) for today's players; XMIDI to MIDI from `MUSIC.FLX` (preserves embedded playlist names in exported MIDI filenames when present) | MIDI export from `ADLIBMUS.DAT`, `MT32MUS.DAT`, `ENDSCORE.XMI`; optional GM rewrite | `titan u7 music-export MT32MUS.DAT --target gm -o music_gm/` | [U8 music commands](cli_reference.md#music-commands), [U7 music commands](cli_reference.md#u7-music-commands) |
+| Sound and speech | `soundset-list` and `soundset-export` show and export the sounds and speech of every game that has recordings (not Ultima I to VI and Martian Dreams), with the words where the game has them; Sonarc sound effects and speech FLX archives (preserves embedded 8-byte SFX identifiers in exported WAV filenames when present) | Creative Voice `.voc` decode and `U7SPEECH.SPC` export | `titan u7 speech-export U7SPEECH.SPC -o speech_wav/` | [Sound commands](cli_reference.md#sound-commands), [U7 voice commands](cli_reference.md#u7-voice--speech-commands) |
 | Dialogue web | Prepare, optionally copy NPC JSON/META files, validate, and launch the U8 dialogue web machine | Not applicable | `titan dialogue launch` | [Dialogue CLI](cli_reference.md#dialogue-commands-titan-dialogue), [Dialogue README](src/titan/dialogue/websrc/READMEd.md) |
-| Maps | Render U8 isometric/top-down maps from `FIXED.DAT`, GLOBs, shapes, saves | Export, render, and materialize universal U7 map JSON; create empty secondary Exult maps; render native maps with `SHAPES.VGA` and optional `u7ireg*` | `titan u7 map-export-json STATIC/ -o u7_map.json` | [U8 map commands](cli_reference.md#u8-map-commands), [U7 map commands](cli_reference.md#u7-map-commands) |
+| Maps | `map-list` and `map-render` draw the worlds, towns and dungeons of Ultima I to V; render U8 isometric/top-down maps from `FIXED.DAT`, GLOBs, shapes, saves | Export, render, and materialize universal U7 map JSON; create empty secondary Exult maps; render native maps with `SHAPES.VGA` and optional `u7ireg*` | `titan u7 map-export-json STATIC/ -o u7_map.json` | [U8 map commands](cli_reference.md#u8-map-commands), [U7 map commands](cli_reference.md#u7-map-commands) |
 | Type data | Decode U8 `TYPEFLAG.DAT` | Decode U7 `TFA.DAT`, `SHPDIMS.DAT`, `WGTVOL.DAT`, `OCCLUDE.DAT` | `titan u7 typeflag-dump STATIC/ -f csv -o tfa_data.csv` | [U8 data commands](cli_reference.md#u8-data-inspection-commands), [U7 type flag commands](cli_reference.md#u7-type-flag-commands) |
-| Saves and runtime data | List/extract U8 save archives | Read Exult `.sav`; inspect loose `gamedat/`; dump NPCs, schedules, flags | `titan u7 save-info exult00bg.sav` | [U8 save commands](cli_reference.md#u8-save-archive-commands), [U7 save commands](cli_reference.md#u7-save-commands) |
-| Fonts | U8 font archives can be extracted as Flex data | U7 `font-create` wizard for Exult-compatible font shapes | `titan u7 font-create` | [U7 font-create](cli_reference.md#u7-font-create) |
+| Saves and runtime data | `saveset-list` shows what is in a save of Ultima VI, VII, VIII, IX or Martian Dreams (time, place, party, notes) and `flagset-list` its story flags with who sets and checks each one, and for Ultima VII what people say with it off and on; the `-export` commands write them as CSV or JSON. List/extract U8 save archives | The same, with `--mod` for a mod's. Read Exult `.sav`; inspect loose `gamedat/`; dump NPCs, schedules, flags; set story flags in a new copy of an Exult or original save (`flags-set`) | `titan u7 flagset-list global --save 3` | [Saves and flags](cli_reference.md#saves-and-flags-of-any-game), [U8 save commands](cli_reference.md#u8-save-archive-commands), [U7 save commands](cli_reference.md#u7-save-commands) |
+| Books, names, conversations and scripts | `bookset-list`, `textset-list`, `talkset-list` and `scriptset-list` show what one can read in a game, its names and messages, what its people say, and its own code, for every game but Ultima I to V (Ultima Online: names and messages only); `--find` looks for words in all of it; the `-export` commands write text, CSV or JSON | The same, with `--mod` for a mod's | `titan u7 talkset-list people --talks 1025` | [Books, names, conversations and scripts](cli_reference.md#books-names-conversations-and-scripts-of-any-game) |
+| 3D models | `modelset-list` and `modelset-export` show and export the 3D models of Ultima IX, both Ultima Underworlds and Ultima V: Lazarus, as GLB for Blender or as pictures from any side | Not applicable | `titan u9 modelset-export creatures --format png` | [3D models](cli_reference.md#3d-models-of-any-game) |
+| Animations | `animset-list` and `animset-export` show and export what moves in every game but Ultima I to V (people and creatures with all they do, things, effects, cutscenes), as GIF or PNG, and the films of Ultima IX and Ultima Online as videos with sound | The same, with `--mod` for a mod's | `titan uw2 animset-export creatures --figures 64` | [Animations](cli_reference.md#animations-of-any-game) |
+| Fonts | `fontset-list` and `fontset-export` show and export the fonts of every game but Ultima I and II, and write your own words with them (`--text`) | The same, with `--mod` for a mod's; `font-create` wizard for Exult-compatible font shapes | `titan u7 fontset-export font-0 --text "Hail, Avatar"` | [Fonts](cli_reference.md#fonts-of-any-game), [U7 font-create](cli_reference.md#u7-font-create) |
+| Object types | `typeset-list` and `typeset-export` say what holds for each kind of thing in every game but Ultima I to V: weight, size, what weapons do and armour protects, what it is worn on, and the spells of Ultima VI, VII, VIII and IX, Ultima V: Lazarus, both Ultima Underworlds and Ultima Online (Magery) | The same, with `--mod` for a mod's | `titan uw1 typeset-list objects --types 0-15` | [Object types and places](cli_reference.md#object-types-and-places-of-any-game) |
+| Places and zones | `placeset-list` and `placeset-export` show the places of Ultima IX (rooms, zones, roads), Ultima V: Lazarus and Ultima Online (houses, and regions with a server profile) | Towns, buildings and dungeons of Black Gate, zones of Serpent Isle | `titan u7 placeset-list towns` | [Object types and places](cli_reference.md#object-types-and-places-of-any-game) |
+| What is on a map | `objectset-list`, `containerset-list` and `eggset-list` show the objects, containers and eggs or triggers on the maps of every game but Ultima I to V (Ultima Online: objects only), new or from a `--save`; the `-export` commands write them as CSV or JSON | The same, with `--mod` for a mod's maps | `titan u8 eggset-list 40` | [Objects, containers and eggs](cli_reference.md#objects-containers-and-eggs-of-any-game) |
+| People and monsters | `npcset-list`, `scheduleset-list` and `monsterset-list` show who is in a game and what they carry, what they do when and where, and what each kind of monster is like, where the game's files say so; the `-export` commands write them as CSV or JSON. `--save` takes a save | The same, with `--mod` for a mod's people | `titan u7 npcset-list people --npcs 1-3` | [People, schedules and monsters](cli_reference.md#people-schedules-and-monsters-of-any-game) |
 | World query | Not applicable | Repeatable IFIX/IREG searches with shape/frame, name, class, flags, area, mod inheritance, refinement and TOML recipes | `titan u7 world-query --game bg` | [U7 world-query](cli_reference.md#u7-world-query) |
 | Container data | Not applicable | Browse IREG container contents with full nesting; filter by container name, item name, or tile area; optional per-frame item names via Exult FLX | `titan u7 container-browse --game bg --container-name chest` | [U7 container-browse](cli_reference.md#u7-container-browse) |
 | Egg data | Not applicable | Query IREG egg trigger objects — type, usecode function, probability, location | `titan u7 egg-query --game bg --type usecode` | [U7 egg-query](cli_reference.md#u7-egg-query) |
@@ -199,15 +208,27 @@ place for command options, longer examples, and format notes.
 
 ### Ultima Underworld
 
-Native UW1 support currently covers all floor/ceiling and wall texture
-archives. It preserves texture IDs, uses palette 0 from `PALS.DAT`, joins the
-descriptions in `STRINGS.PAK`, and writes both CSV and JSON manifests.
+Titan draws the nine levels of `LEV.ARK` as cutaway maps and in 3D, and exports them as
+GLB files for Blender. The textures of walls, floors and ceilings come with the names
+the game has for them in `STRINGS.PAK`.
 
 `titan setup` records the install as `[uw1.game] base`; `-g` overrides it.
 
 ```powershell
+titan uw1 map-render --level 1 -g "C:/UW1" -o uw1_maps/
+titan uw1 map-3d-render --level 1 --view iso-ne -g "C:/UW1" -o uw1_3d/
+titan uw1 map-3d-export --level 9 -g "C:/UW1" -o uw1_void/
 titan uw1 texture-info -g "C:/UW1"
 titan uw1 texture-export -g "C:/UW1" -o uw1_textures/ --contact-sheets
+titan uw1 palette-export --all -g "C:/UW1" -o uw1_palettes/
+titan uw1 archive-extract LEV.ARK
+titan uw1 sprite-export objects -o uw1_objects/
+titan uw1 tileset-export walls -o uw1_walls/
+titan uw1 gumpset-export screens -o uw1_screens/
+titan uw1 soundset-export speech -o uw1_speech/
+titan uw1 track-export music --gm -o uw1_music/
+titan uw1 containerset-export level:1 -o uw1_level1_containers.csv
+titan uw1 npcset-export people -o uw1_people.csv
 ```
 
 See [UW1 commands](cli_reference.md#ultima-underworld-commands-titan-uw1).
@@ -231,7 +252,13 @@ also relative to that pivot. NPC animation archives remain future work.
 | Maps | Render directly from `LEV.ARK`, terrain, doors, decals, `OBJECTS.GR`, animated `ANIMO.GR` overlays, and 2D furniture icons; optional `UW2.EXE` geometry and diagnostic extraction | `titan uw2 map-render --slots 0 -g "C:/UW2" -o maps/ --tick 1` |
 | 3D maps | Render selectable camera views or export GLB from textured tile geometry, placed `UW2.EXE` furniture, and sprite/ANIMO billboards; objects remain individually named | `titan uw2 map-3d-render --slot 0 --region 17,46,22,52 -g "C:/UW2" -o castle_3d/` |
 | 3D objects | Render standalone camera views or export 21 mapped built-in item IDs as individual OBJ/MTL assets; UV faces use `TMOBJ.GR`, other faces use palette materials | `titan uw2 model-export -g "C:/UW2" -o models/` |
-| Palettes | Export any 256-color VGA palette from `PALS.DAT` | `titan uw2 palette-export PALS.DAT --index 0 -o palettes/` |
+| Archives | List and extract the blocks of `LEV.ARK`, `CNV.ARK`, `SCD.ARK` and `BYT.ARK`, decompressed | `titan uw2 archive-extract LEV.ARK` |
+| Palettes | Export any 256-color VGA palette from `PALS.DAT`, or `--all` of them | `titan uw2 palette-export PALS.DAT --index 0 -o palettes/` |
+| Sprites | Export the objects (with their names), portraits, weapons, effects and armour | `titan uw2 sprite-export portraits -o portraits/` |
+| Tiles and textures | Export the walls and floors (under the names the game gives them), doors, furniture and switches | `titan uw2 tileset-export walls -o walls/` |
+| Gumps | Export the windows, buttons, gauges, icons, mouse pointers and full screens | `titan uw2 gumpset-export screens -o screens/` |
+| Story pictures | Export the backgrounds of the cutscenes, put together as their scripts do | `titan uw2 sceneset-export cutscenes -o backgrounds/` |
+| Sound and music | Export the speech, effects and music, as WAV and MIDI | `titan uw2 track-export music --gm -o music/` |
 | Shapes | Inspect/export one or every non-empty image from any `.GR` archive | `titan uw2 shape-export OBJECTS.GR 302 -g "C:/UW2" -o fountain/` |
 | Object metadata | Dump sprite/NPC/model/texture render types; inspect `ANIMO.GR` frame ranges | `titan uw2 object-info 457 -g "C:/UW2"` |
 
@@ -245,7 +272,12 @@ flags, dialogue, and text/reference data.
 
 | Area | Coverage | Quick example |
 |---|---|---|
-| Archives | LZW decompression; `lib_16`/`lib_32` library files (`CONVERSE.A/B`, etc.) | `titan u6 lib-list CONVERSE.A` |
+| Archives | List and extract the game's libraries (`CONVERSE.A/B`, `BOOK.DAT`, the VGA pictures); LZW decompression | `titan u6 archive-extract CONVERSE.A` |
+| Sprites | Objects and people put together from their tiles, with names; portraits | `titan u6 sprite-export portraits -o portraits/` |
+| Tiles | The ground's tiles with their names, moving ones with every frame, or all 2,048 | `titan u6 tileset-export ground -o ground/` |
+| Gumps | The windows, main menu, title and mouse pointers | `titan u6 gumpset-export menu -o menu/` |
+| Story pictures | The introduction, creating a character, the rescue from the gargoyles and the ending, in their own colours | `titan u6 sceneset-export ending -o ending/` |
+| Music | The game's twelve songs, written for the AdLib card, as MIDI | `titan u6 track-export music --gm -o music/` |
 | Graphics | Tiles (plain/transparent/pixel-block), palette, `TILEFLAG` terrain/object metadata | `titan u6 tile-export-all -g "<install>" -o tiles_png/` |
 | Maps | Surface world and dungeon-level rendering, animated tiles, correct multi-tile object compositing, optional world-object overlay | `titan u6 map-render -g "<install>" --full -o u6_world.png` |
 | World objects | Object placement with container/inventory resolution; eggs (spawn probability/target); the 256-actor identity table | `titan u6 object-list -g "<install>" --block 5` |
@@ -338,7 +370,7 @@ texture export from `static/sappear.flx`.
 
 | Area | Coverage | Quick example |
 |---|---|---|
-| Archives | List/extract any U9 `.flx`/`.FLX` archive | `titan u9 flx-list sound/Speech.flx` |
+| Archives | List/extract any U9 `.flx`/`.FLX` archive | `titan u9 archive-list sound/Speech.flx` |
 | Save browser | Browse saves, plain integrity findings, maps, NPCs and activities; make preserving backups and offline reports | `titan u9 save-browse --game-dir C:\Ultima\Ultima9` |
 | Save integrity | Verify selected archive custody, fixed/nonfixed allocator structure, and fixed-layout compatibility; display separate verdicts or write JSON | `titan u9 save-check C:\Ultima\Ultima9 --fixed-reference C:\Ultima\Ultima9\static` |
 | Metadata | Decode `TYPENAME.FLX` type-ID → name pairs | `titan u9 typename-dump static/TYPENAME.FLX` |
@@ -460,26 +492,27 @@ manifests also preserve the format and header for reconstruction; fresh root
 `flex-create` outputs use U7 for `.VGA`, otherwise U8 unless
 `--archive-format u7` is supplied.
 
-### U3 NES Sosaria Map Creation
+### U3 NES Map Creation
 
 ```bash
 # List U3 NES commands, then inspect every map-create option
 titan u3 --help
 titan u3 map-create --help
 
-# Export the Serpent Isle construction source
-titan u7 map-export-json --game si -o si_source_map.json
+# Make a map and a picture of it, from the terrain of the configured Serpent Isle
+titan u3 map-create --render
+titan u3 map-create --land ambrosia --render
 
 # Create the map in the selected native U7 secondary-map slot
-titan u3 map-create si_source_map.json \
-  --output-dir "D:/work/maps" --map-num 4 --seed 42
+titan u3 map-create --output-dir "D:/work/maps" --map-num 4 --seed 42
 ```
 
-U3-specific generation uses Titan's embedded original NES overworld, then
+U3-specific generation uses Titan's embedded original NES maps, then
 passes resulting universal map document directly to shared U7 native writer.
-Existing `mapNN` replacement still requires `--overwrite-map`; shared terrain
-append still requires `--update-chunks`. Interactive runs offer a full classic
-render after creation. Scripts can choose `--render` or `--no-render`.
+Without `--output-dir` the map goes to titan's exports folder, where a new one
+replaces the last of the same land. In a folder of your own, replacing `mapNN` requires
+`--overwrite-map` and adding shared terrain `--update-chunks`. Interactive runs
+offer a classic render after creation. Scripts can choose `--render` or `--no-render`.
 
 ### U7 World Query
 

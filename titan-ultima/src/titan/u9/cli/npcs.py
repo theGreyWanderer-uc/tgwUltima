@@ -19,8 +19,8 @@ from typing import Annotated, Optional
 
 import typer
 
-from titan.u9.npc import NO_COMBAT_BEHAVIOR, U9NpcError, U9Npcs
 from titan._meta import meta
+from titan.u9.npc import NO_COMBAT_BEHAVIOR, U9NpcError, U9Npcs
 
 
 def _npc_level_csv_columns(prefix: str) -> list[str]:
@@ -468,7 +468,7 @@ def cmd_npc_diff(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="characters", results=("text",))
+@meta(subject="npcs", action="view", results=("text",))
 def npc_list_cmd(
     file: Annotated[
         str,
@@ -517,7 +517,7 @@ def npc_list_cmd(
     )
 
 
-@meta(category="characters", results=("text",))
+@meta(subject="npcs", action="view", results=("text",))
 def npc_show_cmd(
     file: Annotated[
         str,
@@ -537,7 +537,7 @@ def npc_show_cmd(
     raise SystemExit(cmd_npc_show(SimpleNamespace(file=file, index=index, save=save)))
 
 
-@meta(category="characters", results=("text",))
+@meta(subject="npcs", action="view", results=("text",))
 def npc_classes_cmd(
     file: Annotated[
         str,
@@ -562,7 +562,7 @@ def npc_classes_cmd(
     )
 
 
-@meta(category="characters", params={"save_file": "save"})
+@meta(subject="npcs", action="compare", params={"save_file": "save"})
 def npc_diff_cmd(
     file: Annotated[str, typer.Argument(help="Path to the shipped runtime/NPC.FLX")],
     save_file: Annotated[
@@ -578,7 +578,12 @@ def npc_diff_cmd(
     )
 
 
-@meta(category="characters", results=("table",), params={"output": "output-file"})
+@meta(
+    subject="npcs",
+    action="export",
+    results=("table",),
+    params={"output": "output-file"},
+)
 def npc_csv_cmd(
     file: Annotated[
         str,

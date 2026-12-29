@@ -33,6 +33,11 @@ def validate_u7_shape_data(data: bytes, *, is_tile: bool = False) -> None:
         _validate_u7_rle_frame(data, start, end, frame_index)
 
 
+def validate_u7_frame_data(data: bytes) -> None:
+    """Reject a frame that stands alone when its extents or spans are damaged."""
+    _validate_u7_rle_frame(data, 0, len(data), 0)
+
+
 def _validate_u7_rle_frame(data: bytes, start: int, end: int, frame_index: int) -> None:
     """Check one frame's spans within its declared byte and pixel bounds."""
     error_prefix = f"U7 RLE frame {frame_index}"

@@ -3,8 +3,8 @@
 Map 0 is the main world: ``U7MAP``/``U7CHUNKS``/``U7IFIXnn`` at the root of a map
 folder. Exult adds maps as ``mapNN`` sub-folders (``NN`` in hex) of the same root.
 The base game's maps live in its STATIC; a mod or Exult custom game can bring
-its own in its patch (or STATIC) folder. ``map-render --mod`` finds them there
-(:func:`mod_map_root`), so a map only needs its number.
+its own in its patch (or STATIC) folder. ``map-render --mod`` lays those over the
+base game's, file by file, so a map only needs its number.
 
 Exult records nothing that marks a map as a mod's, so a mod's map is compared with
 the base game's map of the same number (:func:`mod_map_note`): the same layout
@@ -15,7 +15,7 @@ edited by the mod's layout, object files (``U7IFIXnn``) and terrain (the shared
 
 from __future__ import annotations
 
-__all__ = ["MAP_COMMAND", "MAP_OPTIONS", "list_maps", "mod_map_note", "mod_map_root"]
+__all__ = ["MAP_COMMAND", "MAP_OPTIONS", "list_maps", "mod_map_note"]
 
 import re
 from pathlib import Path
@@ -197,14 +197,6 @@ def mod_map_roots(mod) -> list[Path]:
     else:  # U7Mod
         roots = (mod.patch, mod.static)
     return [Path(root) for root in roots if root is not None]
-
-
-def mod_map_root(mod, map_num: int) -> Optional[Path]:
-    """The folder ``map-render --mod`` reads map *map_num* from: the mod's own
-    folder holding it, or ``None`` (the base game's)."""
-    return next(
-        (root for root in mod_map_roots(mod) if map_num in _numbers(root)), None
-    )
 
 
 def list_maps(flavor: Flavor, config: dict) -> list[MapInfo]:

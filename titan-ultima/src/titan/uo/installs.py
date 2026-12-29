@@ -30,6 +30,7 @@ from __future__ import annotations
 __all__ = [
     "NOT_CONFIGURED",
     "UOInstall",
+    "base_correction",
     "configured_install",
     "configured_installs",
     "default_client",
@@ -39,6 +40,7 @@ __all__ = [
     "install_config",
     "looks_like_uo_root",
     "resolve_install",
+    "server_references",
     "uo_install_candidates",
 ]
 
@@ -161,6 +163,15 @@ def default_client(config: dict | None = None) -> str | None:
     return None
 
 
+def server_references(config: dict, install: UOInstall | None) -> dict[str, str]:
+    """The files that say what a server knows: those of ``[uo.reference]``, and over them the
+    *install*'s own."""
+    return {
+        **config.get("uo", {}).get("reference", {}),
+        **((install and install.reference) or {}),
+    }
+
+
 def _install_for_path(path: Path, installs: dict[str, UOInstall]) -> UOInstall | None:
     try:
         target = path.resolve()
@@ -254,6 +265,26 @@ def configured_install(config: dict) -> Installation | None:
     name = config.get("uo", {}).get("game", {}).get("install")
     settings = {"install": str(name)} if name else {}
     return Installation("uo", path, resources, {}, settings)
+
+
+def base_correction(install: Installation, config: dict) -> tuple[dict, list[str]]:
+    """Install protocol hook: with ``[uo.game] install`` set, that named client is the
+    one in use, so its ``[uo.installs.*]`` path is what changes."""
+    from titan._setup_config import plain_base_correction, same_folder
+
+    name = config.get("uo", {}).get("game", {}).get("install")
+    if not name:
+        return plain_base_correction(install, config)
+    entries = config["uo"].get("installs", {})
+    key = next((k for k in entries if k.lower() == str(name).lower()), str(name))
+    entry = entries.get(key)
+    previous = entry.get("path") if isinstance(entry, dict) else None
+    if previous and same_folder(previous, install.root):
+        return {}, []
+    return {"installs": {key: {"path": install.root.as_posix()}}}, [
+        f"  Proposed [uo.installs.{key}] path correction: "
+        f"{previous or '(not set)'} -> {install.root}"
+    ]
 
 
 def install_config(install: Installation) -> dict:

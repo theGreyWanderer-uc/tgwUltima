@@ -1019,7 +1019,12 @@ def _serve_dialogue(
 
 
 @dialogue_app.command("prepare")
-@meta(category="text", results=("files",), params={"workdir": "output-dir"})
+@meta(
+    subject="conversations",
+    action="export",
+    results=("files",),
+    params={"workdir": "output-dir"},
+)
 def prepare_cmd(
     usecode: Optional[Path] = typer.Option(
         None, "--usecode", help="Path to EUSECODE.FLX"
@@ -1058,7 +1063,12 @@ def prepare_cmd(
 
 
 @dialogue_app.command("copy")
-@meta(category="text", interactive=True, batch_with=("destination",))
+@meta(
+    subject="conversations",
+    action="export",
+    interactive=True,
+    batch_with=("destination",),
+)
 def copy_cmd(
     workdir: Optional[Path] = typer.Option(
         None, "--workdir", help="Runtime output directory"
@@ -1083,7 +1093,12 @@ def copy_cmd(
 
 
 @dialogue_app.command("validate")
-@meta(category="text", results=("text",), params={"workdir": "working-dir"})
+@meta(
+    subject="conversations",
+    action="check",
+    results=("text",),
+    params={"workdir": "working-dir"},
+)
 def validate_cmd(
     workdir: Optional[Path] = typer.Option(
         None, "--workdir", help="Runtime output directory"
@@ -1105,7 +1120,7 @@ def validate_cmd(
 
 
 @dialogue_app.command("launch")
-@meta(category="text", params={"workdir": "working-dir"})
+@meta(subject="conversations", action="browse", params={"workdir": "working-dir"})
 def launch_cmd(
     usecode: Optional[Path] = typer.Option(
         None, "--usecode", help="Path to EUSECODE.FLX"

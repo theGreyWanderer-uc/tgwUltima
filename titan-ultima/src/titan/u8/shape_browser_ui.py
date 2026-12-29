@@ -784,7 +784,8 @@ def browse_u8_npc_shape(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="browse",
     results=("files",),
     params={
         "output": "output-dir",

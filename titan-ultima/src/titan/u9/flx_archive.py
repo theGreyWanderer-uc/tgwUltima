@@ -58,11 +58,14 @@ __all__ = [
     "U9FlxArchive",
     "U9FlxArchiveError",
     "U9FlxDirEntry",
+    "U9FlxFile",
 ]
 
 import os
 import struct
 from dataclasses import dataclass
+from pathlib import Path
+
 from titan.errors import InvalidDataError
 
 COMMENT_SIZE = 0x4C
@@ -202,3 +205,45 @@ class U9FlxArchive:
     def to_bytes(self) -> bytes:
         """Return the original FLX archive byte for byte."""
         return bytes(self._data)
+
+
+class U9FlxFile:
+    """An archive on disk, read one entry at a time: the largest has 320 MB. The file is
+    open only while something is read."""
+
+    def __init__(self, filepath: str | os.PathLike[str]) -> None:
+        self.path = Path(filepath)
+        with self.path.open("rb") as stream:
+            head = stream.read(DIR_OFFSET)
+            if len(head) == DIR_OFFSET:
+                (count,) = struct.unpack_from("<I", head, COUNT_OFFSET)
+                head += stream.read(min(count, MAX_ENTRIES) * DIR_ENTRY_SIZE)
+        self._entries = U9FlxArchive(head).entries
+
+    @property
+    def num_entries(self) -> int:
+        """Number of slots, used or not."""
+        return len(self._entries)
+
+    def read_entry(self, index: int) -> bytes:
+        """Return raw bytes for one entry; ``b""`` if that slot is unused."""
+        if not 0 <= index < len(self._entries):
+            raise U9FlxArchiveError(
+                f"entry index {index} out of range (0..{len(self._entries) - 1})"
+            )
+        entry = self._entries[index]
+        if not entry.is_used:
+            return b""
+        with self.path.open("rb") as stream:
+            stream.seek(entry.offset)
+            return stream.read(entry.length)
+
+    def heads(self, size: int) -> dict[int, bytes]:
+        """The first *size* bytes of every used entry, by index."""
+        found = {}
+        with self.path.open("rb") as stream:
+            for entry in self._entries:
+                if entry.is_used:
+                    stream.seek(entry.offset)
+                    found[entry.index] = stream.read(min(size, entry.length))
+        return found

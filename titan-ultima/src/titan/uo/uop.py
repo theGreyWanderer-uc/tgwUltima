@@ -6,8 +6,13 @@ __all__ = ["UOPArchive", "UOPEntry", "hash_uop_path"]
 
 from dataclasses import dataclass
 from pathlib import Path
+from array import array
 import struct
+from typing import Any, Iterator, Sequence
 import zlib
+
+import numpy as np
+
 from titan.errors import InvalidDataError
 
 _U32_MASK = 0xFFFFFFFF
@@ -31,180 +36,130 @@ class UOPEntry:
         return self.offset + self.header_length
 
 
-def _u32(value: int) -> int:
+def _u32(value: Any) -> Any:
     return value & _U32_MASK
 
 
-def _rot(value: int, count: int) -> int:
+def _rot(value: Any, count: int) -> Any:
     return _u32((value << count) | (value >> (32 - count)))
+
+
+def _hash(characters: Sequence[Any]) -> Any:
+    """The hash of a name in lower case. Each character is its code, or an array with
+    the codes many names of the same length have there."""
+    length = len(characters)
+    a = b = c = _u32(0xDEADBEEF + length)
+
+    def word(at: int) -> Any:
+        """Four characters as a number; those after the name's end count as 0."""
+        value: Any = 0
+        for shift, code in zip((0, 8, 16, 24), characters[at : at + 4]):
+            value = value + (code << shift)
+        return value
+
+    k = 0
+    while length - k > 12:
+        a = _u32(a + word(k))
+        b = _u32(b + word(k + 4))
+        c = _u32(c + word(k + 8))
+
+        a = _u32(a - c) ^ _rot(c, 4)
+        c = _u32(c + b)
+        b = _u32(b - a) ^ _rot(a, 6)
+        a = _u32(a + c)
+        c = _u32(c - b) ^ _rot(b, 8)
+        b = _u32(b + a)
+        a = _u32(a - c) ^ _rot(c, 16)
+        c = _u32(c + b)
+        b = _u32(b - a) ^ _rot(a, 19)
+        a = _u32(a + c)
+        c = _u32(c - b) ^ _rot(b, 4)
+        b = _u32(b + a)
+        k += 12
+
+    if length > k:
+        a = _u32(a + word(k))
+        b = _u32(b + word(k + 4))
+        c = _u32(c + word(k + 8))
+
+        c = _u32((c ^ b) - _rot(b, 14))
+        a = _u32((a ^ c) - _rot(c, 11))
+        b = _u32((b ^ a) - _rot(a, 25))
+        c = _u32((c ^ b) - _rot(b, 16))
+        a = _u32((a ^ c) - _rot(c, 4))
+        b = _u32((b ^ a) - _rot(a, 14))
+        c = _u32((c ^ b) - _rot(b, 24))
+
+    return (b << 32) | c
 
 
 def hash_uop_path(path: str) -> int:
     """Return the UOP path hash used by Mythic/EA UOP archives."""
-    data = path.lower()
-    length = len(data)
-    a = b = c = _u32(0xDEADBEEF + length)
-    k = 0
-
-    while length > 12:
-        a = _u32(
-            a
-            + ord(data[k])
-            + (ord(data[k + 1]) << 8)
-            + (ord(data[k + 2]) << 16)
-            + (ord(data[k + 3]) << 24)
-        )
-        b = _u32(
-            b
-            + ord(data[k + 4])
-            + (ord(data[k + 5]) << 8)
-            + (ord(data[k + 6]) << 16)
-            + (ord(data[k + 7]) << 24)
-        )
-        c = _u32(
-            c
-            + ord(data[k + 8])
-            + (ord(data[k + 9]) << 8)
-            + (ord(data[k + 10]) << 16)
-            + (ord(data[k + 11]) << 24)
-        )
-
-        a = _u32(a - c)
-        a ^= _rot(c, 4)
-        c = _u32(c + b)
-        b = _u32(b - a)
-        b ^= _rot(a, 6)
-        a = _u32(a + c)
-        c = _u32(c - b)
-        c ^= _rot(b, 8)
-        b = _u32(b + a)
-        a = _u32(a - c)
-        a ^= _rot(c, 16)
-        c = _u32(c + b)
-        b = _u32(b - a)
-        b ^= _rot(a, 19)
-        a = _u32(a + c)
-        c = _u32(c - b)
-        c ^= _rot(b, 4)
-        b = _u32(b + a)
-
-        length -= 12
-        k += 12
-
-    if length:
-        tail = data[k:]
-        if length >= 12:
-            c = _u32(c + (ord(tail[11]) << 24))
-        if length >= 11:
-            c = _u32(c + (ord(tail[10]) << 16))
-        if length >= 10:
-            c = _u32(c + (ord(tail[9]) << 8))
-        if length >= 9:
-            c = _u32(c + ord(tail[8]))
-        if length >= 8:
-            b = _u32(b + (ord(tail[7]) << 24))
-        if length >= 7:
-            b = _u32(b + (ord(tail[6]) << 16))
-        if length >= 6:
-            b = _u32(b + (ord(tail[5]) << 8))
-        if length >= 5:
-            b = _u32(b + ord(tail[4]))
-        if length >= 4:
-            a = _u32(a + (ord(tail[3]) << 24))
-        if length >= 3:
-            a = _u32(a + (ord(tail[2]) << 16))
-        if length >= 2:
-            a = _u32(a + (ord(tail[1]) << 8))
-        if length >= 1:
-            a = _u32(a + ord(tail[0]))
-
-        c ^= b
-        c = _u32(c - _rot(b, 14))
-        a ^= c
-        a = _u32(a - _rot(c, 11))
-        b ^= a
-        b = _u32(b - _rot(a, 25))
-        c ^= b
-        c = _u32(c - _rot(b, 16))
-        a ^= c
-        a = _u32(a - _rot(c, 4))
-        b ^= a
-        b = _u32(b - _rot(a, 14))
-        c ^= b
-        c = _u32(c - _rot(b, 24))
-
-    return ((b & _U32_MASK) << 32) | (c & _U32_MASK)
+    return _hash(path.lower().encode("latin-1"))
 
 
 def _bwt_decompress(buffer: bytes) -> bytes:
+    """Undo the step before the compression that sorts bytes: move-to-front codes from
+    offset 4 (the last isn't used), then how often each byte occurs, and their order."""
     if len(buffer) < 1029:
         return b""
 
-    first_char = buffer[4]
-    table = sorted(((first_char + i) & 0xFFFF) for i in range(256 * 256))
-    decoded = bytearray()
-    pos = 5
+    # Code 0 means the same byte again, and most codes are 0.
+    codes = np.frombuffer(buffer, np.uint8, len(buffer) - 5, 4)
+    changes = codes != 0
+    table = list(range(256))
+    # Collected in arrays, not lists: numpy takes tens of milliseconds to read a long list,
+    # and no other thread runs meanwhile.
+    values = bytearray(1)
+    for code in codes[changes].tobytes():
+        value = table.pop(code)
+        table.insert(0, value)
+        values.append(value)
+    decoded = np.frombuffer(values, np.uint8)[np.cumsum(changes)]
 
-    while pos < len(buffer):
-        current = first_char
-        value = table[current]
-        if current > 0:
-            table[1 : current + 1] = table[0:current]
-        table[0] = value
-        decoded.append(value & 0xFF)
-        first_char = buffer[pos]
-        pos += 1
-
-    if len(decoded) < 1024:
-        return b""
-
-    counts = list(struct.unpack_from("<256I", decoded, 0))
+    counts = decoded[:1024].view("<u4").tolist()
     out_len = sum(counts)
-    if out_len <= 0:
+    payload = decoded[1024:]
+    if out_len <= 0 or out_len > len(payload):
         return b""
 
-    payload = decoded[1024:]
-    symbols = list(range(256))
+    # The bytes that occur, the most frequent first. Each has a stretch of the payload,
+    # which starts with its place in the order.
     frequency = sorted(
-        (idx for idx, count in enumerate(counts) if count),
-        key=lambda idx: counts[idx],
+        (value for value, count in enumerate(counts) if count),
+        key=lambda value: counts[value],
         reverse=True,
     )
-    non_zero_count = len(frequency)
-    starts = [0] * 256
-    ends = [0] * 256
+    symbols = [0] * len(frequency)
+    moves: dict[int, Iterator[tuple[int, int]]] = {}
+    last = [0] * 256
     cursor = 0
-
-    for rank, freq in enumerate(frequency):
-        if cursor >= len(payload):
+    for value in frequency:
+        place = int(payload[cursor])
+        if place >= len(symbols):
             return b""
-        symbols[payload[cursor]] = freq
-        starts[freq] = cursor + 1
-        cursor += counts[freq]
-        ends[freq] = cursor
+        symbols[place] = value
+        # The rest of the stretch says how far back the byte goes in the order after each
+        # use. 0 = it stays first and comes again, so only the others are steps.
+        stretch = payload[cursor + 1 : cursor + counts[value]]
+        steps = np.flatnonzero(stretch)
+        again = np.diff(steps, prepend=-1)
+        moves[value] = zip(again.tolist(), stretch[steps].tobytes())
+        # What is left when the steps run out, before the byte leaves the order.
+        last[value] = counts[value] - int(again.sum())
+        cursor += counts[value]
 
-    value = symbols[0] & 0xFF
-    output = bytearray()
-    while len(output) < out_len:
-        output.append(value)
-        if starts[value] >= ends[value]:
-            if non_zero_count > 0:
-                non_zero_count -= 1
-            for i in range(non_zero_count):
-                symbols[i] = symbols[i + 1]
-            value = symbols[0] & 0xFF
-            continue
-
-        idx = payload[starts[value]]
-        starts[value] += 1
-        if idx != 0:
-            old_value = value
-            for i in range(idx):
-                symbols[i] = symbols[i + 1]
-            symbols[idx] = old_value
-            value = symbols[0] & 0xFF
-
-    return bytes(output)
+    order = bytearray()
+    times = array("q")
+    while symbols:
+        value = symbols.pop(0)
+        order.append(value)
+        count, back = next(moves[value], (last[value], None))
+        times.append(count)
+        if back is not None:
+            symbols.insert(back, value)
+    repeated = np.repeat(np.frombuffer(order, np.uint8), np.frombuffer(times, np.int64))
+    return repeated[:out_len].tobytes()
 
 
 class UOPArchive:
@@ -243,6 +198,25 @@ class UOPArchive:
         """Read an entry by generated virtual UOP path."""
         entry = self.entries_by_hash.get(hash_uop_path(path))
         return None if entry is None else self.read_entry(entry)
+
+    def numbered(self, folder: str, extension: str, count: int) -> dict[int, UOPEntry]:
+        """The entries called ``<folder>/<number><extension>``, for numbers of eight digits
+        below *count*. An archive has only hashes of its entries' names, so this tries
+        them all, at once."""
+        digits = np.arange(count, dtype=np.uint64)[:, None] // 10 ** np.arange(
+            7, -1, -1, dtype=np.uint64
+        ) % np.uint64(10) + np.uint64(ord("0"))
+        name = (
+            *f"{folder}/".lower().encode("latin-1"),
+            *digits.T,
+            *extension.lower().encode("latin-1"),
+        )
+        hashes = np.broadcast_to(_hash(name), count).tolist()
+        return {
+            number: self.entries_by_hash[found]
+            for number, found in enumerate(hashes)
+            if found in self.entries_by_hash
+        }
 
     def _read_entries(self) -> list[UOPEntry]:
         size = self.path.stat().st_size

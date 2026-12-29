@@ -1,4 +1,4 @@
-"""Ultima III NES CLI sub-app."""
+"""Ultima III: ``titan u3``, for the DOS version and for making maps of the NES one."""
 
 from __future__ import annotations
 
@@ -7,23 +7,30 @@ __all__ = ["u3_app"]
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 import typer
 
-from titan.u3.u3_nes_map_create import create_u3_nes_sosaria_map
+from titan.u3.u3_nes_map_create import create_u3_nes_map
+from titan._config import DEFAULT_OUTPUT, export_output
 from titan._meta import meta
+from titan._resolution import RESOLUTIONS
 from titan._cli_aliases import alias_group
-from titan.errors import exit_code
+from titan._cli_early import add_early_commands
+from titan._cli_pictures import add_picture_commands
+from titan.errors import TitanError, exit_code
 
 
 u3_app = typer.Typer(
     cls=alias_group({"--output-root": "--output-dir"}),
     name="u3",
-    help="Ultima III NES map conversion commands.",
+    help="Ultima III — maps, tiles, pictures and font (DOS), and maps of the NES version.",
     no_args_is_help=True,
     pretty_exceptions_enable=False,
 )
+
+add_early_commands(u3_app, "u3", graphics=("cga",))
+add_picture_commands(u3_app, "u3")
 
 
 def _is_interactive_terminal() -> bool:
@@ -37,7 +44,7 @@ def _render_created_map(args: SimpleNamespace) -> int:
 
     output = args.render_output or str(
         Path(args.output_root).resolve()
-        / f"u3_sosaria_map{args.map_num:02x}_classic.png"
+        / f"u3_{args.land}_map{args.map_num:02x}_classic.png"
     )
     return cmd_map_render(
         SimpleNamespace(
@@ -63,14 +70,14 @@ def _render_created_map(args: SimpleNamespace) -> int:
             highlight_lift=0,
             highlight_fill_alpha=128,
             highlight_labels=True,
+            resolution=RESOLUTIONS[args.resolution],
         )
     )
 
 
 def cmd_map_create(args: SimpleNamespace) -> int:
-    """Generate U3 Sosaria, materialize native U7 data, then offer a render."""
-    from titan.u7.map_json import U7MapJsonError
-    from titan.u7.native_map_create import U7NativeMapCreateError
+    """Generate a land of U3, materialize native U7 data, then offer a render."""
+    from titan.u7.install import resolve_u7_static_and_palette
 
     if args.render is True and (args.json_only or args.dry_run):
         print(
@@ -81,9 +88,11 @@ def cmd_map_create(args: SimpleNamespace) -> int:
         return 1
 
     try:
-        result = create_u3_nes_sosaria_map(
+        result = create_u3_nes_map(
             args.si_source_json,
             args.output_root,
+            land=args.land,
+            si_static=args.static or resolve_u7_static_and_palette("SI")[0],
             map_number=args.map_num,
             seed=args.seed,
             json_output=args.json_output,
@@ -94,7 +103,7 @@ def cmd_map_create(args: SimpleNamespace) -> int:
             update_chunks=args.update_chunks,
             dry_run=args.dry_run,
         )
-    except (OSError, U7MapJsonError, U7NativeMapCreateError, ValueError) as exc:
+    except (OSError, TitanError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
@@ -102,7 +111,8 @@ def cmd_map_create(args: SimpleNamespace) -> int:
         print(f"Universal JSON: {result.json_path}")
     if result.json_only:
         print(
-            f"Built U3 Sosaria JSON at seed {result.seed}; native map creation skipped."
+            f"Built the JSON of U3's {args.land.title()} at seed {result.seed}; "
+            "native map creation skipped."
         )
         return 0
 
@@ -126,22 +136,24 @@ def cmd_map_create(args: SimpleNamespace) -> int:
 
     render = args.render
     if render is None and _is_interactive_terminal():
-        print(
-            "Full classic render is about 24704x24704 pixels and may use "
-            "significant time and memory."
-        )
+        side = round(24704 * RESOLUTIONS[args.resolution])
+        print(f"The picture would be about {side}x{side} pixels (see --resolution).")
         render = typer.confirm(
             "Would you also like to render it in classic isometric format?",
             default=False,
         )
     if not render:
         return 0
+    args.map_num = result.map_number
     return _render_created_map(args)
 
 
 @u3_app.command("map-create")
 @meta(
-    category="world",
+    subject="maps",
+    action="create",
+    game="u3nes",
+    results=("files", "image"),
     params={
         "palette": "palette",
         "si_source_json": "input-file",
@@ -151,88 +163,122 @@ def cmd_map_create(args: SimpleNamespace) -> int:
         "static": "install-dir",
         "render_output": "output-file",
     },
+    option_groups={
+        "render": ("render_output",),
+        "output_root": ("overwrite_map", "update_chunks"),
+        "json_output": ("json_only", "pretty"),
+    },
+    labels={
+        "si_source_json": "Exported Serpent Isle map",
+        "static": "Serpent Isle's STATIC folder",
+        "map_num": "Map number",
+    },
 )
 def map_create_cmd(
     si_source_json: Annotated[
-        str,
-        typer.Argument(help="Universal JSON export of the original Serpent Isle map"),
-    ],
-    output_root: Annotated[
-        str,
-        typer.Option(
-            "--output-dir",
-            help="Required PATCH-like root where mapNN and shared u7chunks are written",
+        Optional[str],
+        typer.Argument(
+            help="A universal JSON export of Serpent Isle's map to take the terrain from "
+            "(titan u7 map-export-json --game si); default: the game's own files"
         ),
-    ],
+    ] = None,
+    output_root: Annotated[
+        Optional[str],
+        typer.Option(
+            "-o",
+            "--output-dir",
+            help="PATCH-like root where mapNN and shared u7chunks are written"
+            + DEFAULT_OUTPUT
+            + ". There a map of the same number is replaced",
+        ),
+    ] = None,
+    land: Annotated[
+        Literal["sosaria", "ambrosia"],
+        typer.Option("--land", help="Which of the game's two lands to make"),
+    ] = "sosaria",
     map_num: Annotated[
-        int,
+        Optional[int],
         typer.Option(
             "--map-num",
-            help="Secondary U7 map number; 4 becomes map04",
+            help="Number of the new Ultima VII map; 4 becomes map04 "
+            "(default: 4 for Sosaria, 5 for Ambrosia)",
         ),
-    ] = 4,
+    ] = None,
     seed: Annotated[
         int,
-        typer.Option("--seed", help="Deterministic U3 map-generation seed"),
+        typer.Option(
+            "--seed",
+            help="Number the details of the terrain are made from: the same number "
+            "always gives the same map",
+        ),
     ] = 42,
     json_output: Annotated[
         Optional[str],
         typer.Option(
             "--json-output",
-            help="Optionally preserve generated universal U7 JSON",
+            help="Also write the new map as universal JSON to this file",
         ),
     ] = None,
     json_only: Annotated[
         bool,
         typer.Option(
             "--json-only",
-            help="Write --json-output without creating native map files",
+            help="Write only that file, and no Ultima VII map files",
         ),
     ] = False,
     pretty: Annotated[
         bool,
-        typer.Option("--pretty/--compact", help="Pretty or compact optional JSON"),
+        typer.Option(
+            "--pretty/--compact", help="Indent that file's lines, or keep it small"
+        ),
     ] = False,
     gamedat_root: Annotated[
         Optional[str],
         typer.Option(
             "--gamedat-root",
-            help="Optional GAMEDAT-like root for matching empty mapNN namespace",
+            help="GAMEDAT folder that gets an empty mapNN folder for the new map",
         ),
     ] = None,
     overwrite_map: Annotated[
         bool,
         typer.Option(
             "--overwrite-map",
-            help="Explicitly permit replacement of an existing mapNN namespace",
+            help="Replace the map of that number if --output-dir has one already",
         ),
     ] = False,
     update_chunks: Annotated[
         bool,
         typer.Option(
             "--update-chunks",
-            help="Explicitly permit appending definitions to existing u7chunks",
+            help="Add the terrain that the u7chunks file in --output-dir lacks",
         ),
     ] = False,
     dry_run: Annotated[
         bool,
         typer.Option(
             "--dry-run",
-            help="Validate and report native files without writing them",
+            help="Only check everything and say what would be written",
         ),
     ] = False,
     render: Annotated[
         Optional[bool],
         typer.Option(
             "--render/--no-render",
-            help="Render classic world now, skip it, or prompt on an interactive terminal",
+            help="Draw the new map too, or don't (default: ask in a terminal)",
         ),
     ] = None,
+    resolution: Annotated[
+        Literal["full", "75", "50", "25"],
+        typer.Option(
+            "--resolution", help="Size of the picture in percent of full size"
+        ),
+    ] = "25",
     static: Annotated[
         Optional[str],
         typer.Option(
             "--static",
-            help="U7 STATIC graphics for rendering; defaults to configured SI STATIC",
+            help="Serpent Isle's STATIC folder, for the terrain and the picture "
+            "(default: the configured install)",
         ),
     ] = None,
     palette: Annotated[
@@ -240,33 +286,37 @@ def map_create_cmd(
         typer.Option(
             "-p",
             "--palette",
-            help="PALETTES.FLX for rendering; defaults to configured SI palette",
+            help="PALETTES.FLX for the picture (default: Serpent Isle's)",
         ),
     ] = None,
     render_output: Annotated[
         Optional[str],
         typer.Option(
             "--render-output",
-            help="Classic PNG path; defaults beside generated mapNN",
+            help="File for the picture (default: beside mapNN)",
         ),
     ] = None,
 ) -> None:
-    """Create SI-sized native U7 map data from embedded U3 NES Sosaria."""
+    """Make an Ultima VII map of the NES version's Sosaria or Ambrosia, from Serpent Isle's terrain."""
+    own_folder = not output_root
+    output_root = export_output(output_root, "u3", "map-create")
     raise SystemExit(
         cmd_map_create(
             SimpleNamespace(
                 si_source_json=si_source_json,
                 output_root=output_root,
+                land=land,
                 map_num=map_num,
                 seed=seed,
                 json_output=json_output,
                 json_only=json_only,
                 pretty=pretty,
                 gamedat_root=gamedat_root,
-                overwrite_map=overwrite_map,
-                update_chunks=update_chunks,
+                overwrite_map=overwrite_map or own_folder,
+                update_chunks=update_chunks or own_folder,
                 dry_run=dry_run,
                 render=render,
+                resolution=resolution,
                 static=static,
                 palette=palette,
                 render_output=render_output,

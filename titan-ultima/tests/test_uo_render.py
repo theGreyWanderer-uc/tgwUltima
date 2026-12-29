@@ -50,6 +50,21 @@ def test_static_art_runs():
     assert (pixels == 0x001F).all()
 
 
+def test_static_art_too_long_for_its_row_offsets():
+    """Offsets past 65535 wrap around, as in the largest items of UOForever's client."""
+    width, height = 300, 250
+    rows, offsets, at = [], [], 0
+    for y in range(height):
+        row = struct.pack("<HH", 0, width) + struct.pack("<H", y + 1) * width + bytes(4)
+        offsets.append(at & 0xFFFF)
+        at += len(row) // 2
+        rows.append(row)
+    assert at > 0x10000
+    data = struct.pack(f"<Ihh{height}H", 0, width, height, *offsets) + b"".join(rows)
+    pixels = UOArtSource._decode_static(data)
+    assert (pixels == np.arange(1, height + 1)[:, None]).all()
+
+
 def test_hue_uses_entry_minus_one_and_partial_hits_grey_only():
     ramp = tuple(range(0x100, 0x120))
     hues = UOHuesFile(

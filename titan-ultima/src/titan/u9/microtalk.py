@@ -71,6 +71,7 @@ __all__ = ["decode_mono", "MicroTalkDecodeError"]
 import struct
 
 import numpy as np
+
 from titan.errors import InvalidDataError
 
 F32 = np.float32

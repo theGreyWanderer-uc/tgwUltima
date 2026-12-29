@@ -373,7 +373,8 @@ def run_u8_container_browser(
 
 
 @meta(
-    category="world",
+    subject="containers",
+    action="browse",
     results=("files",),
     params={
         "output": "output-dir",

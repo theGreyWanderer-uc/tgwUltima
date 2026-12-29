@@ -34,6 +34,7 @@ from titan._render_glb import (
     CAMERA_OFFSETS,
     SOUTH_HIGH_CAMERA_OFFSET,
     TEXTURE_FILTERS,
+    GlbRenderResult,
     render_glb,
 )
 from titan._render_glb import MAX_RENDER_EDGE as MAX_VTK_RENDER_EDGE
@@ -41,7 +42,6 @@ from titan._render_glb import RESOLUTION_PRESETS as VTK_RESOLUTION_PRESETS
 from titan._render_glb import GlbRenderDiagnostics as U9VtkRenderDiagnostics
 from titan._render_glb import GlbRenderError as U9VtkRenderError
 from titan._render_glb import GlbRendererUnavailableError as U9VtkUnavailableError
-from titan._render_glb import GlbRenderResult
 from titan._render_glb import OrthographicCamera as U9OrthographicCamera
 from titan._render_glb import (
     fit_orthographic_camera as fit_south_high_orthographic_camera,

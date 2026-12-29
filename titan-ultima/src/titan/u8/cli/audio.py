@@ -200,7 +200,8 @@ def cmd_sound_batch(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="audio",
+    subject="music",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )
@@ -221,7 +222,8 @@ def music_export_cmd(
 
 
 @meta(
-    category="audio",
+    subject="sounds",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )
@@ -246,7 +248,8 @@ def sound_export_all_cmd(
 
 
 @meta(
-    category="audio",
+    subject="sounds",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "input-file"},
 )
@@ -262,7 +265,8 @@ def sound_export_cmd(
 
 
 @meta(
-    category="audio",
+    subject="sounds",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "directory": "input-dir"},
 )

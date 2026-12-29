@@ -43,7 +43,13 @@ Example::
 
 from __future__ import annotations
 
-__all__ = ["U6Schedules", "U6ScheduleEntry", "U6ScheduleError", "NUM_ACTORS"]
+__all__ = [
+    "ACTIVITY_NAMES",
+    "NUM_ACTORS",
+    "U6ScheduleEntry",
+    "U6ScheduleError",
+    "U6Schedules",
+]
 
 import os
 import struct
@@ -55,6 +61,34 @@ from titan.errors import InvalidDataError
 NUM_ACTORS = 256
 ENTRY_SIZE = 5
 HEADER_SIZE = NUM_ACTORS * 2 + 2  # offset table + total_count
+
+ACTIVITY_NAMES = {
+    0x87: "stand facing north",
+    0x88: "stand facing east",
+    0x89: "stand facing south",
+    0x8A: "stand facing west",
+    0x8B: "walk north and south",
+    0x8C: "walk east and west",
+    0x8D: "walk south and north",
+    0x8E: "walk west and east",
+    0x8F: "wander",
+    0x90: "work",
+    0x91: "sleep",
+    0x92: "sit",
+    0x93: "eat",
+    0x94: "tend crops",
+    0x95: "play the lute",
+    0x96: "come up to talk",
+    0x97: "come up to steal",
+    0x98: "ring the bell",
+    0x99: "brawl",
+    0x9A: "scurry about",
+    0x9B: "attack the party",
+}
+"""What people do, by :attr:`U6ScheduleEntry.worktype`, as the game's program has it
+(``AI_...`` in the public project ``u6-decompiled``). 0x90 is staying about one place, which
+the conversations take for being at work. 0x97 is for thieves, whom a slip in the program
+makes talk instead; nobody's day has it."""
 
 
 class U6ScheduleError(InvalidDataError):

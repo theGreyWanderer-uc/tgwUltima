@@ -284,7 +284,14 @@ class U7Palette:
             )
 
         raw = data[rec_off : rec_off + rec_len]
-        pal = cls.from_raw_bytes(raw, palette_index=palette_index, encoding=encoding)
+        if len(raw) >= PALETTE_SIZE * 2:
+            # INTROPAL.DAT has two palettes in each record, of which the second is black.
+            pal, _second = cls.from_double_bytes(raw, encoding=encoding)
+            pal.palette_index = palette_index
+        else:
+            pal = cls.from_raw_bytes(
+                raw, palette_index=palette_index, encoding=encoding
+            )
         pal.flex_index = palette_index
         return pal
 

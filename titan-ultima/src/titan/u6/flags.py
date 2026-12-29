@@ -76,14 +76,22 @@ def read_talk_flags(objlist: bytes) -> dict[int, int]:
 
 
 def set_talk_flag(
-    objlist: bytearray, actor_id: int, index: int, value: bool
+    objlist: bytearray,
+    actor_id: int,
+    index: int,
+    value: bool,
+    *,
+    table: int = OFFSET_TALK_FLAGS,
 ) -> bytearray:
-    """Set (``True``) or clear (``False``) one of an actor's 8 talk-flag bits, in place."""
+    """Set (``True``) or clear (``False``) one of an actor's 8 talk-flag bits, in place.
+
+    *table* is where the flags are, for a game that has them elsewhere than Ultima VI
+    (:attr:`titan.u6.actor.U6ActorLayout.talk_flags`)."""
     if not 0 <= actor_id < NUM_ACTORS:
         raise U6FlagsError(f"actor_id must be 0-{NUM_ACTORS - 1}, got {actor_id}")
     if not 0 <= index <= 7:
         raise U6FlagsError(f"talk flag index must be 0-7, got {index}")
-    off = OFFSET_TALK_FLAGS + actor_id
+    off = table + actor_id
     if off >= len(objlist):
         raise U6FlagsError(
             f"objlist data too short to reach actor {actor_id}'s talk_flags"
@@ -104,10 +112,10 @@ def set_quest_flag(objlist: bytearray, value: int) -> bytearray:
 
 
 def set_gargish_flag(objlist: bytearray, value: bool) -> bytearray:
-    """Set whether the player knows Gargish."""
-    if OFFSET_GARGISH_LANG >= len(objlist):
+    """Set whether the player knows Gargish: a word of two bytes."""
+    if OFFSET_GARGISH_LANG + 2 > len(objlist):
         raise U6FlagsError("objlist data too short to reach the Gargish-language flag")
-    objlist[OFFSET_GARGISH_LANG] = 1 if value else 0
+    objlist[OFFSET_GARGISH_LANG : OFFSET_GARGISH_LANG + 2] = bytes([value, 0])
     return objlist
 
 

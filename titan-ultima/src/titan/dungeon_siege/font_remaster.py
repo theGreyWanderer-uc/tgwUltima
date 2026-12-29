@@ -13,7 +13,13 @@ spacing or the available glyphs cannot identify the metrics unambiguously.
 
 from __future__ import annotations
 
-__all__ = ["RemasterResult", "StockFont", "read_stock_font", "remaster_font"]
+__all__ = [
+    "RemasterResult",
+    "StockFont",
+    "cut_stock_font",
+    "read_stock_font",
+    "remaster_font",
+]
 
 import struct
 import unicodedata
@@ -158,11 +164,34 @@ def read_stock_font(
             line_height = gas_height
     if first_char is None:
         first_char = 32
+    return cut_stock_font(
+        stock.read_bytes(),
+        stock.name,
+        first_char=first_char,
+        line_height=line_height,
+        end=end,
+        cap_height=cap_height,
+        baseline=baseline,
+    )
+
+
+def cut_stock_font(
+    texture: bytes,
+    name: str,
+    *,
+    first_char: int = 32,
+    line_height: int | None = None,
+    end: int | None = None,
+    cap_height: int | None = None,
+    baseline: int | None = None,
+) -> StockFont:
+    """:func:`read_stock_font` for a RAW *texture* already read; *name* is for messages, and
+    *end* the first character after the last, as ``fonts.gas`` has it."""
     if not 0 <= first_char <= 255:
         raise InvalidDataError("First character must be a byte from 0 to 255")
-    rgba = np.asarray(decode_raw(stock.read_bytes(), stock.name))[::-1].copy()
+    rgba = np.asarray(decode_raw(texture, name))[::-1].copy()
     marker = np.all(rgba[:, :, :3] == _MARKER, axis=2)
-    height = _scan_height(marker, stock.name, line_height)
+    height = _scan_height(marker, name, line_height)
     rows = np.flatnonzero(marker[::height].any(axis=1)) * height
     notes: list[str] = []
     if len(rows) == 1 and line_height is None:
@@ -180,7 +209,7 @@ def read_stock_font(
     count = int(marker[::height].sum())
     if first_char + count > 256:
         raise InvalidDataError(
-            f"{stock.name}: {count} cells from character {first_char} run past 255"
+            f"{name}: {count} cells from character {first_char} run past 255"
         )
     for y in rows:
         left = 0

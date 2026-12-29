@@ -1,0 +1,113 @@
+{
+  "format": "titan-u7-story-stages",
+  "version": 1,
+  "game": "u7-bg",
+  "description": "How far the story of The Black Gate can be, by its global flags. Each stage has those before it; an optional one isn't in those after it. On: the flags it turns on, in an order the scripts allow. Left off: flags the story has turned on by then, but with which somebody no longer hands over what you need. Missing: what the flags alone don't bring. A stage that isn't playable is for seeing what people say.",
+  "stages": [
+    {
+      "title": "The murder in Trinsic is solved",
+      "about": "You have questioned the people of Trinsic, given Finnigan your report, and know the password for the gate.",
+      "on": [59, 60, 76, 91, 72, 21, 70, 67, 62, 78, 77, 64, 85, 93, 94, 95, 96, 97, 98, 99, 68, 61, 87],
+      "missing": "Gold, experience and things that you would have been given on the way aren't there, and nobody has joined you or gone anywhere."
+    },
+    {
+      "title": "Met Lord British and Batlin",
+      "about": "You have been to Britain and talked with both for the first time.",
+      "on": [152, 155],
+      "left_off": {"221": "Lord British still gives you the Orb of the Moons."}
+    },
+    {
+      "title": "On the trail of Elizabeth and Abraham",
+      "about": "From town to town, members of the Fellowship have told you where the two went next, as far as Buccaneer's Den.",
+      "optional": true,
+      "on": [65, 135, 261, 535, 363, 136, 644, 495, 579, 612, 680]
+    },
+    {
+      "title": "The murders in Minoc, and your fortune",
+      "about": "You have seen the sawmill in Minoc and asked about the two murders, and Margareta has told you your fortune.",
+      "on": [290, 287, 273, 254, 293, 270, 256]
+    },
+    {
+      "title": "A member of the Fellowship",
+      "about": "You have run Batlin's errands to Minoc and Destard, and have joined the Fellowship.",
+      "optional": true,
+      "on": [150, 143, 268, 265, 142, 151, 141, 6, 145],
+      "left_off": {"144": "Batlin still gives you the medallion."}
+    },
+    {
+      "title": "The Emps make you a whistle",
+      "about": "You have made friends with the Emps, Ben has signed Salamon's contract, and Saralek wants Trellek to make you a whistle that calls the wisps.",
+      "on": [327, 312, 316, 340, 25, 310, 306, 317, 304, 319, 298, 334, 299, 305, 344, 341],
+      "left_off": {"342": "Trellek still gives you the whistle."}
+    },
+    {
+      "title": "The wisp's trade",
+      "about": "You have talked with Xorinia, who wants Alagner's notebook for what it knows.",
+      "on": [336, 307]
+    },
+    {
+      "title": "Alagner sends you to Skara Brae",
+      "about": "Alagner lends you his notebook only for an answer about life and death, from the Tortured One in Skara Brae.",
+      "on": [393, 380]
+    },
+    {
+      "title": "Skara Brae is free",
+      "about": "The Liche is beaten, Forsythe has gone into the Well of Souls, and Caine has given you his answer for Alagner.",
+      "on": [451, 456, 450, 444, 448, 447, 464, 455, 457, 421, 463, 424, 453, 426, 429, 428, 430, 422, 409, 452, 410, 458, 411, 459, 412, 460, 415, 414, 413, 416, 417, 418, 419, 406],
+      "off": [408],
+      "left_off": {"427": "Horance still gives you his staff."},
+      "missing": "Skara Brae looks as before: its ghosts are all still there."
+    },
+    {
+      "title": "The wisp has read the notebook",
+      "about": "Xorinia has told you of the Guardian and the Black Gate, and that the Time Lord wants to see you.",
+      "on": [343, 308, 295],
+      "left_off": {"404": "You have yet to come to Alagner's house and find him murdered."}
+    },
+    {
+      "title": "The Time Lord's task",
+      "about": "The Time Lord has sent you to destroy the Sphere, you have seen it, and you know that you need the hourglass.",
+      "on": [468, 467, 1, 466, 320],
+      "left_off": {"529": "Beverlea still sells you the hourglass."}
+    },
+    {
+      "title": "On the way to the Ethereal Ring",
+      "about": "You have talked with Penumbra about the Tetrahedron, and Draxinusom has sold the ring to the Sultan of Spektran.",
+      "on": [504, 479, 480, 581, 571],
+      "left_off": {"481": "Penumbra still enchants the Ethereal Ring."},
+      "missing": "Penumbra still sleeps behind her locked door, and the blackrock that protects her isn't there."
+    },
+    {
+      "title": "The Tetrahedron is destroyed",
+      "about": "The ether is whole again, and the mages of Britannia are in their right minds.",
+      "playable": false,
+      "on": [529, 481, 0, 7, 3],
+      "missing": "The small prisms aren't there: a generator turns into one only as you destroy it, and the Black Gate needs all three. The game can't be finished from here."
+    },
+    {
+      "title": "The Sphere is destroyed",
+      "about": "The Moongates are gone, and the Time Lord has told you what to do next.",
+      "playable": false,
+      "on": [301, 4, 18]
+    },
+    {
+      "title": "The Cube is destroyed",
+      "about": "Zorn has made helmets of your Caddellite, the last generator is gone, and the Time Lord has sent you to Buccaneer's Den.",
+      "playable": false,
+      "on": [2, 8, 503, 502, 513, 711, 274, 262, 5, 19],
+      "missing": "The members of the Fellowship tell the truth only to somebody who carries the small Cube. That is a thing, not a flag, so most of them talk as before."
+    },
+    {
+      "title": "On Hook's trail",
+      "about": "Batlin has vanished, and you have found Hook's hideout on Buccaneer's Den.",
+      "playable": false,
+      "on": [218, 691, 686, 681, 695]
+    },
+    {
+      "title": "At the Black Gate",
+      "about": "You have come to the Black Gate on the Isle of the Avatar.",
+      "playable": false,
+      "on": [9]
+    }
+  ]
+}

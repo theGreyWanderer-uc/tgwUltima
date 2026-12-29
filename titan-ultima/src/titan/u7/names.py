@@ -47,7 +47,7 @@ def format_u7_name(raw: str, quantity: int = 1, *, bare: bool = False) -> str:
 
 def _clean_article_name(raw: str) -> str:
     """Return a bare singular catalogue label, without discarding the singular suffix."""
-    return format_u7_name(raw, bare=True)
+    return format_u7_name(raw.partition("\x00")[0], bare=True)
 
 
 class U7ShapeNames:

@@ -22,8 +22,8 @@ import os
 import struct
 from dataclasses import dataclass
 
-from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 
 ENVIRONMENT_ARCHIVE_SLOT_COUNT = 512
 ENVIRONMENT_RECORD_SIZE = 80

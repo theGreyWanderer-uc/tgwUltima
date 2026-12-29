@@ -7,13 +7,18 @@ thousands of small pieces but only a few dozen textures.
 
 from __future__ import annotations
 
-__all__ = ["GlbExport", "TextureLibrary", "export_scene_glb"]
+__all__ = [
+    "GlbExport",
+    "TextureLibrary",
+    "export_scene_glb",
+    "texture_uses_alpha",
+]
 
 import io
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Iterable, Iterator, Optional
 
 import numpy as np
 from PIL import Image
@@ -29,6 +34,15 @@ from titan.dungeon_siege.world import SiegeMap, TerrainNode, WorldLayout
 from titan.errors import InvalidDataError, UnsupportedError
 
 
+def texture_uses_alpha(description: bytes, name: str) -> bool:
+    """Whether *description*, the GAS file beside texture *name*, turns its alpha on."""
+    return any(
+        item.name.lower() == name
+        and "true" in (item.get("hasalpha").lower(), item.get("alphatest").lower())
+        for item in parse_gas(description).sections(type="tsd")
+    )
+
+
 class TextureLibrary:
     """Textures by name, wherever under ``art`` they are stored."""
 
@@ -39,6 +53,13 @@ class TextureLibrary:
             for path in files:
                 if path.startswith("art/") and path.endswith(suffix):
                     self._paths[path.rsplit("/", 1)[-1][:-4]] = path
+
+    def __contains__(self, name: str) -> bool:
+        return name in self._paths
+
+    def __iter__(self) -> Iterator[str]:
+        """Every texture's name, in lower case."""
+        return iter(self._paths)
 
     def image(self, name: str) -> Optional[Image.Image]:
         """The texture *name* as RGBA, or ``None`` when no tank has it."""
@@ -58,13 +79,7 @@ class TextureLibrary:
         textures don't follow this; trees have real holes and no such setting.
         """
         path = self._paths.get(name, "")[:-4] + ".gas"
-        if path not in self._files:
-            return False
-        return any(
-            item.name.lower() == name
-            and "true" in (item.get("hasalpha").lower(), item.get("alphatest").lower())
-            for item in parse_gas(self._files.read(path)).sections(type="tsd")
-        )
+        return path in self._files and texture_uses_alpha(self._files.read(path), name)
 
 
 @dataclass(frozen=True)

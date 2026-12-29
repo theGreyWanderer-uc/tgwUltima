@@ -1,4 +1,4 @@
-"""Tests for titan.u6.palette's U6PAL reader.
+"""Tests for titan.u6.palette's readers.
 
 No real game files are used here -- fixtures are hand-built 1024-byte
 buffers (768 bytes of 6-bit RGB triplets + 256 trailing bytes), matching
@@ -7,9 +7,11 @@ the layout confirmed against a real U6PAL (1024 bytes exactly, no header).
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from titan.u6.palette import U6Palette, U6PaletteError
+from titan.u6.palette import U6Palette, U6PaletteError, read_palettes
 
 
 def _make_palette_bytes(colors: dict[int, tuple[int, int, int]] | None = None) -> bytes:
@@ -45,6 +47,44 @@ class ParseTests(unittest.TestCase):
         data[768:1024] = bytes(range(256))
         pal = U6Palette.parse(bytes(data))
         self.assertEqual(pal.trailing, bytes(range(256)))
+
+
+class PackedTests(unittest.TestCase):
+    def test_four_components_are_in_three_bytes(self):
+        # 1, 2, 3 and 4, the lowest bits first: 0b000100_000011_000010_000001
+        data = bytes((0x81, 0x30, 0x10)) + bytes(573)
+        pal = U6Palette.parse_packed(data)
+        self.assertEqual(pal.colors[0], (1 * 255 // 63, 2 * 255 // 63, 3 * 255 // 63))
+        self.assertEqual(pal.colors[1], (4 * 255 // 63, 0, 0))
+
+    def test_rejects_short_data(self):
+        with self.assertRaises(U6PaletteError):
+            U6Palette.parse_packed(bytes(575))
+
+
+class PictureTests(unittest.TestCase):
+    def test_a_picture_without_a_whole_palette(self):
+        start = b"FORM\0\0\0\0ILBM"
+        for chunks in (b"", b"BODY\0\0\0\1xx", b"CMAP\0\0\3\0" + bytes(767)):
+            with self.assertRaises(U6PaletteError):
+                U6Palette.parse_picture(start + chunks)
+
+
+class FileTests(unittest.TestCase):
+    def test_a_file_says_what_it_holds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "PALETTES.INT")
+            path.write_bytes(bytes(576) + b"\xff" * 576)
+            self.assertEqual(len(read_palettes(path)), 2)
+            self.assertEqual(U6Palette.from_file(path, 1).colors[9], (255, 255, 255))
+            for missing in (-1, 2):
+                with self.assertRaises(U6PaletteError):
+                    U6Palette.from_file(path, missing)
+            path.write_bytes(bytes(1024))
+            self.assertEqual(len(read_palettes(path)), 1)
+            path.write_bytes(b"")
+            with self.assertRaises(U6PaletteError):
+                read_palettes(path)
 
 
 class RoundTripTests(unittest.TestCase):

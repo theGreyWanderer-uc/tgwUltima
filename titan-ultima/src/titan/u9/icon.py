@@ -21,7 +21,7 @@ uniformly-icon cluster the way 568-641 is.
 ``texture_id`` in ``sappear.flx`` is either a real surface material,
 or a 2D-only UI icon that no material ever references at all.
 :func:`used_texture_ids` computes the "claimed by a mesh" set by
-parsing every model in ``sappear.flx``; :func:`icon_entry_indices`
+reading the materials of every model in ``sappear.flx``; :func:`icon_entry_indices`
 returns a texture archive's used entries with that set subtracted --
 the "unclaimed" 2D icon candidates. The sixteen orphaned indexed-geometry
 records are not accepted by the retail model loader and therefore do not claim
@@ -63,30 +63,17 @@ from __future__ import annotations
 __all__ = ["used_texture_ids", "icon_entry_indices"]
 
 from titan.u9.flx_archive import U9FlxArchive
-from titan.u9.model import U9Model, U9ModelError
-
-
-def _texture_ids_for_model(model: U9Model) -> set[int]:
-    """Every non-invisible material's ``texture_id`` across all of a model's limbs/LODs."""
-    ids: set[int] = set()
-    for limb in model.limbs:
-        for lod in limb.lods:
-            if lod is None:
-                continue
-            ids.update(m.texture_id for m in lod.materials if not m.is_invisible)
-    return ids
+from titan.u9.model import U9ModelError, material_texture_ids
 
 
 def used_texture_ids(sappear: U9FlxArchive) -> set[int]:
     """Every non-invisible ``texture_id`` referenced by a ``sappear.flx`` model."""
     ids: set[int] = set()
     for model_id in sappear.used_entry_indices():
-        blob = sappear.read_entry(model_id)
         try:
-            model = U9Model.parse(blob, model_id=model_id)
+            ids.update(material_texture_ids(sappear.read_entry(model_id)))
         except U9ModelError:
             continue
-        ids.update(_texture_ids_for_model(model))
     return ids
 
 

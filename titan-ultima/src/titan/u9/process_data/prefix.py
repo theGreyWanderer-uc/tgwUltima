@@ -23,8 +23,8 @@ from titan.u9.process_data._base import (
     PATHFINDER_PROCESS_TYPE,
     PLAYER_PROXIMITY_PROCESS_TYPE,
     PORTABLE_LIGHT_PROCESS_TYPE,
-    SCRIPTED_OBJECT_PROCESS_TYPES,
     SCRIPT_TIMER_PROCESS_TYPE,
+    SCRIPTED_OBJECT_PROCESS_TYPES,
     SKELETON_REFORM_PROCESS_TYPE,
     U9ProcessDataError,
     U9ProcessHeaderState,
@@ -62,7 +62,6 @@ from titan.u9.process_data.world import (
     U9NpcActivityProcessState,
     U9ScriptedObjectProcessState,
 )
-
 
 WORLD_PROCESS_TYPES = frozenset(
     {

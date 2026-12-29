@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import struct
+from abc import ABC, abstractmethod
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Iterable
+from typing import ClassVar, Iterable, Union
 
 from PIL import Image
 
@@ -36,6 +37,7 @@ from titan.uw2.render_common import (
 from titan.uw2.strings import GameStrings
 from titan.uw2.terrain import TRArchive, make_contact_sheet
 from titan.errors import InvalidDataError
+from titan.protocols import Palette
 
 ARK_BLOCK_COUNT = 320
 """LEV.ARK stores 80 slots across four block ranges."""
@@ -55,7 +57,7 @@ MARKER_OFFSET = COUNTERS_OFFSET + 6
 
 @dataclass(frozen=True)
 class MapRenderAssets:
-    """Decoded, in-memory assets needed by UU2 cutaway rendering."""
+    """Decoded, in-memory assets needed to draw the maps of either game."""
 
     terrain: dict[int, Image.Image]
     doors: dict[int, Image.Image]
@@ -66,8 +68,39 @@ class MapRenderAssets:
     common_objects: UW2CommonObjectTable
     animations: UW2AnimationTable
     models: UW2ModelArchive | None
-    palette: UW2Palette
+    palette: Palette
     strings: GameStrings | None = None
+
+
+class LevelSource(ABC):
+    """The levels of another game than Ultima Underworld II, for what draws its maps.
+
+    Whatever takes a ``source`` takes the folder of an Ultima Underworld II install, or one
+    of these: :class:`titan.uw1.levels.UW1Levels`.
+    """
+
+    slots: ClassVar[range]
+    """The numbers :meth:`load_levels` takes."""
+
+    @abstractmethod
+    def load_levels(self, slots: Iterable[int]) -> list[dict]:
+        """See :func:`load_levels`."""
+
+    @abstractmethod
+    def load_terrain_images(self) -> dict[int, Image.Image]:
+        """See :func:`load_terrain_images`."""
+
+    @abstractmethod
+    def load_render_assets(self) -> MapRenderAssets:
+        """See :func:`load_render_assets`."""
+
+
+Source = Union[str, Path, LevelSource]
+
+
+def level_slots(source: Source) -> range:
+    """The slots :func:`load_levels` may be asked for, used or not."""
+    return source.slots if isinstance(source, LevelSource) else range(MAP_SLOT_COUNT)
 
 
 def data_directory(source: str | Path) -> Path:
@@ -76,8 +109,10 @@ def data_directory(source: str | Path) -> Path:
     return source_path if source_path.name.upper() == "DATA" else source_path / "DATA"
 
 
-def load_levels(source: str | Path, slots: Iterable[int]) -> list[dict]:
+def load_levels(source: Source, slots: Iterable[int]) -> list[dict]:
     """Decode selected LEV.ARK slots directly into memory."""
+    if isinstance(source, LevelSource):
+        return source.load_levels(slots)
     data_dir = data_directory(source)
     archive = ArkArchive.from_file(data_dir / "LEV.ARK")
     light_levels = _read_optional(data_dir / "DL.DAT")
@@ -107,8 +142,10 @@ def load_levels(source: str | Path, slots: Iterable[int]) -> list[dict]:
     return levels
 
 
-def load_terrain_images(source: str | Path) -> dict[int, Image.Image]:
+def load_terrain_images(source: Source) -> dict[int, Image.Image]:
     """Decode T64.TR terrain textures into memory, keyed by texture ID."""
+    if isinstance(source, LevelSource):
+        return source.load_terrain_images()
     data_dir = data_directory(source)
     palette = UW2Palette.from_file(data_dir / "PALS.DAT")
     archive = TRArchive.from_file(data_dir / "T64.TR")
@@ -118,13 +155,27 @@ def load_terrain_images(source: str | Path) -> dict[int, Image.Image]:
     }
 
 
-def load_render_assets(source: str | Path) -> MapRenderAssets:
+def load_render_assets(source: Source) -> MapRenderAssets:
     """Decode every archive used by map rendering without writing PNG files."""
+    if isinstance(source, LevelSource):
+        return source.load_render_assets()
     data_dir = data_directory(source)
-    palette = UW2Palette.from_file(data_dir / "PALS.DAT")
-    terrain = load_terrain_images(source)
+    return read_render_assets(
+        data_dir,
+        data_dir.parent / "UW2.EXE",
+        UW2Palette.from_file(data_dir / "PALS.DAT"),
+        load_terrain_images(source),
+    )
+
+
+def read_render_assets(
+    data_dir: Path,
+    executable: Path,
+    palette: Palette,
+    terrain: dict[int, Image.Image],
+) -> MapRenderAssets:
+    """What the ``DATA`` folder and the program of either game have to draw maps with."""
     allpals = data_dir / "ALLPALS.DAT"
-    executable = data_dir.parent / "UW2.EXE"
 
     def load_gr(name: str) -> dict[int, Image.Image]:
         path = data_dir / name
@@ -451,13 +502,13 @@ def render_maps(
 
 
 def render_maps_direct(
-    source: str | Path,
+    source: Source,
     output: str | Path,
     *,
     slots: Iterable[int],
     **options: object,
 ) -> list[Path]:
-    """Read original UU2 files in memory and write only final map PNG files."""
+    """Read original game files in memory and write only final map PNG files."""
     requested = list(slots)
     levels = load_levels(source, requested)
     found = {int(level["slot_index"]) for level in levels}
@@ -508,6 +559,7 @@ def _render_options(overrides: dict[str, object]) -> dict[str, object]:
         "floor_texture_transform": "auto",
         "no_doors": False,
         "no_flat_objects": False,
+        "no_bridges": False,
         "no_objects": False,
         "tick": 0,
         "object_scale": 2.0,

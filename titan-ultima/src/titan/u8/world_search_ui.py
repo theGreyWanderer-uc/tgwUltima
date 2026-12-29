@@ -482,7 +482,8 @@ def run_u8_world_search(
 
 def _make_u8_search_command(eggs: bool) -> Callable[..., None]:
     @meta(
-        category="world",
+        subject="eggs" if eggs else "objects",
+        action="search",
         results=("files", "json", "table", "text"),
         params={
             "output_format": "format",

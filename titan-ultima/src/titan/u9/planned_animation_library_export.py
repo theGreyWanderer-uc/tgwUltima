@@ -25,12 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from titan.u9.animation import U9Animation
-from titan.u9.animation_library_plan import (
-    ANIMATION_LIBRARY_PLAN_SCHEMA,
-    ANIMATION_LIBRARY_PLAN_SCHEMA_VERSION,
-)
-from titan.u9.animation_model_report import model_skeleton_fingerprint
+from titan.errors import TitanError
 from titan.u9.animated_model_bundle import (
     DEFAULT_ANIMATED_MODEL_SCALE,
     U9AnimatedModelBundleError,
@@ -38,11 +33,16 @@ from titan.u9.animated_model_bundle import (
     build_hashed_input_record,
     export_animated_model_library,
 )
+from titan.u9.animation import U9Animation
+from titan.u9.animation_library_plan import (
+    ANIMATION_LIBRARY_PLAN_SCHEMA,
+    ANIMATION_LIBRARY_PLAN_SCHEMA_VERSION,
+)
+from titan.u9.animation_model_report import model_skeleton_fingerprint
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.mesh_export import TextureResolver
 from titan.u9.model import U9Model, U9ModelError
 from titan.u9.node_registry import U9NodeRegistry
-from titan.errors import TitanError
 
 ANIMATION_LIBRARY_CATALOGUE_SCHEMA = "titan.u9.animation-library-catalogue"
 ANIMATION_LIBRARY_CATALOGUE_SCHEMA_VERSION = 1

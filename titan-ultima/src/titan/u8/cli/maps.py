@@ -759,7 +759,8 @@ def cmd_map_render_all(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={"nonfixed": "save", "output": "output-file", "palette": "palette"},
     option_groups={"grid": ("grid_size",)},
@@ -894,7 +895,8 @@ def map_render_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("files",),
     params={"nonfixed": "save", "output": "output-dir", "palette": "palette"},
     option_groups={"grid": ("grid_size",)},
@@ -1030,7 +1032,8 @@ def map_render_all_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={"nonfixed": "save", "output": "output-file", "palette": "palette"},
 )
@@ -1139,7 +1142,8 @@ def map_sample_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("files",),
     params={"nonfixed": "save", "output": "output-dir", "palette": "palette"},
 )

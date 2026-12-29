@@ -50,7 +50,7 @@ def test_ids_are_unique_and_match_config_sections() -> None:
         if meta.config_section is not None:
             assert meta.id == meta.config_section
         assert _meta.get_game(meta.id) is meta
-    assert _meta.get_game("u4") is None
+    assert _meta.get_game("akalabeth") is None
 
 
 def test_every_cli_group_exists() -> None:
@@ -101,6 +101,19 @@ def test_tagged_names_are_real_parameters() -> None:
             if name != _meta.ANY_PARAM:
                 assert name in names, f"{' '.join(path)}: no parameter {name!r}"
         assert not info.batch_with or info.interactive, path
+
+
+def test_commands_for_one_game_name_one_of_their_group() -> None:
+    named = {
+        path: info.game for path, info in _meta.command_metas().items() if info.game
+    }
+    assert named[("u3", "map-create")] == "u3nes"
+    for path, game_id in named.items():
+        entry = _meta.get_game(game_id)
+        assert entry is not None and entry.cli_group == path[0], path
+    # A game without an install has only the commands that name it.
+    for entry in _meta.GAMES:
+        assert entry.config_section or entry.id in named.values(), entry.id
 
 
 def test_every_visible_command_is_tagged() -> None:
@@ -180,11 +193,7 @@ def test_map_render_lays_out_its_options() -> None:
     assert info.labels["exclude"] == "Render exclusions"
 
 
-def test_every_visible_command_has_a_category() -> None:
-    """Front ends group commands by ``@meta(category=...)``; a new command needs one."""
-    ids = [cid for cid, _label in _meta.COMMAND_CATEGORIES]
-    assert len(ids) == len(set(ids))
-
+def _visible_commands():
     def visible(command, path):
         children = getattr(command, "commands", None)
         if children:
@@ -194,13 +203,51 @@ def test_every_visible_command_has_a_category() -> None:
         else:
             yield path
 
+    return list(visible(typer.main.get_command(app), ()))
+
+
+def test_every_visible_command_has_a_subject_and_an_action() -> None:
+    """Front ends lay out every game alike by ``@meta(subject=..., action=...)``."""
+    subjects = {subject.id for subject in _meta.SUBJECTS}
+    actions = {action_id for action_id, _label in _meta.ACTIONS}
     metas = _meta.command_metas()
     wrong = [
-        f"{' '.join(path)} ({metas[path].category!r})"
-        for path in visible(typer.main.get_command(app), ())
-        if path in metas and metas[path].category not in ids
+        f"{' '.join(path)} ({metas[path].subject!r}, {metas[path].action!r})"
+        for path in _visible_commands()
+        if path in metas
+        and not (metas[path].subject in subjects and metas[path].action in actions)
     ]
-    assert not wrong, "commands without a known category: " + ", ".join(wrong)
+    assert not wrong, "commands without a known subject and action: " + ", ".join(wrong)
+    # A terminal browser is one a front end replaces with its own page.
+    for path in _visible_commands():
+        assert (metas[path].action == "browse") == (
+            path[-1].endswith("-browse") or path == ("dialogue", "launch")
+        ), path
+
+
+def test_the_vocabulary_is_consistent() -> None:
+    sections = [section_id for section_id, _label in _meta.SECTIONS]
+    subjects = [subject.id for subject in _meta.SUBJECTS]
+    assert len(set(sections)) == len(sections) and len(set(subjects)) == len(subjects)
+    order = [sections.index(subject.section) for subject in _meta.SUBJECTS]
+    assert order == sorted(order) and set(order) == set(range(len(sections)))
+    groups = {game.cli_group for game in _meta.GAMES}
+    used = {info.subject for info in _meta.command_metas().values()}
+    for subject in _meta.SUBJECTS:
+        assert set(subject.terms) <= groups, subject.id
+        assert subject.id in used, f"no command is about {subject.id}"
+        assert _meta.get_subject(subject.id) is subject
+    sprites = _meta.get_subject("sprites")
+    assert sprites.label == "Sprites" and sprites.term("u7") == "shapes"
+    assert sprites.term("u6") == "" and _meta.get_subject("nothing") is None
+
+
+def test_one_function_can_be_two_commands() -> None:
+    """U8's object and egg searches share their code, not their subject."""
+    assert _meta.command_meta("u8", "world-query").subject == "objects"
+    assert _meta.command_meta("u8", "egg-query").subject == "eggs"
+    assert _meta.command_meta("u9", "color-cube-csv").advanced
+    assert not _meta.command_meta("u9", "palette-export").advanced
 
 
 def test_interactive_commands_are_tagged() -> None:
@@ -599,7 +646,11 @@ def test_every_game_declares_working_support_modules() -> None:
         if game.path_kinds:
             table = getattr(import_module(game.install), game.path_kinds)
             assert isinstance(table, dict) and table
-        shared = [g.id for g in _meta.GAMES if g.install == game.install]
+        shared = [
+            g.id
+            for g in _meta.GAMES
+            if g.install == game.install or g.cli_group == game.cli_group
+        ]
         assert (len(shared) > 1) == (game.game_option is not None)
 
 

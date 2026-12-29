@@ -125,6 +125,7 @@ __all__ = ["U9Fixed", "U9FixedChunk", "U9FixedError", "U9FixedObject", "U9FixedP
 import os
 import struct
 from dataclasses import dataclass
+
 from titan.errors import InvalidDataError
 
 TABLE_OFFSET = 0x1C

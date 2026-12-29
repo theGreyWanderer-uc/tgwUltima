@@ -19,22 +19,24 @@ __all__ = [
     "export_region_glb",
 ]
 
+import math
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
-import math
 from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
 from PIL import Image
 
+from titan._cutout import fill_hidden_colour
+from titan.errors import TitanError
 from titan.u9.map_render import (
     U9_WATER_TEXTURE_ID,
     U9MapRenderError,
     U9MapTextureSource,
 )
 from titan.u9.mesh_export import U9ModelMeshTriangle, flatten_model_triangles
-from titan.u9.model import U9Material
+from titan.u9.model import U9Material, material_alpha
 from titan.u9.object_placement import (
     U9ModelProvider,
     U9ObjectFootprintFilter,
@@ -44,9 +46,6 @@ from titan.u9.object_placement import (
 from titan.u9.region_scene import TERRAIN_POINT_WORLD_XY, U9RegionScene
 from titan.u9.transform import mat4_trs
 from titan.u9.types_dat import U9TypesDat
-from titan._cutout import fill_hidden_colour
-from titan.u9.model import material_alpha
-from titan.errors import TitanError
 
 DEFAULT_U9_GLB_SCALE = 1.0 / 40.0
 """GLB units per native U9 unit, matching Titan's standalone model exports."""
