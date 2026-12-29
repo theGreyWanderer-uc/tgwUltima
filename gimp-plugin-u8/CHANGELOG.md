@@ -9,7 +9,16 @@ All notable changes to the **Ultima 8 Shape Plugin for GIMP 3** are documented h
 ### Fixed
 
 - Opening a shape with a palette file (`.pal` or `.gpl`) no longer crashes the plugin on Windows.
-  It is now built with the C runtime that GIMP 3 itself uses (UCRT).
+  It is now built with the C runtime that GIMP 3 itself uses (UCRT), and reads palettes in a way
+  that doesn't depend on it.
+- A shape opened with a palette file is saved with that palette's colour numbers. Before, every
+  pixel was matched to the built-in palette, which changed the picture. The palette is kept in
+  `.xcf` files too.
+- Saving keeps the colour number of every pixel you didn't change. Seven colours of the Ultima 8
+  palette are in it twice, and pixels using the second one were given the number of the first.
+- A frame that is too big for the format is refused with a message that names it, and the file on
+  disk stays as it was. Before, a damaged shape was written.
+- A file that isn't a palette is reported. Before, it was ignored and the built-in palette used.
 
 ## [1.0.0] — 2026-03-21
 

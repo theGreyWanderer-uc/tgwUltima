@@ -25,7 +25,6 @@
 #endif
 #define GDK_DISABLE_DEPRECATION_WARNINGS
 #define GLIB_DISABLE_DEPRECATION_WARNINGS
-#include <glib/gstdio.h>
 #include <gtk/gtk.h>
 #include <libgimp/gimp.h>
 #include <libgimp/gimpui.h>
@@ -47,6 +46,11 @@
 #define PLUG_IN_ROLE   "gimp-file-u8shp"
 
 #define U8_TRANSPARENT 0xFF   /* palette index used for transparency  */
+
+/* What an image remembers of the shape it was loaded from. */
+#define HEADER_PARASITE  "u8shp-header4"   /* the file's first 4 bytes      */
+#define PALETTE_PARASITE "u8shp-palette"   /* the palette file, if one was
+                                              used: 256 x RGB, 8 bits each  */
 
 /* ================================================================
  * Little-endian helpers
@@ -147,82 +151,63 @@ static guchar u8_cmap[768] = {
  * Palette loading  (U8 .pal and GIMP .gpl files)
  * ================================================================ */
 
-/* Load GIMP text palette (.gpl) into u8_cmap[]. Returns colour count. */
-static gint load_gpl_palette(const gchar *path) {
-    FILE *fp = g_fopen(path, "r");
-    if (!fp) return 0;
+/* Palettes are read with GIO, like shapes.  A FILE* from g_fopen() belongs to
+ * GLib's C runtime and must not be passed to this plugin's fgets()/fclose(). */
 
-    char line[512];
-    /* Must start with "GIMP Palette" */
-    if (!fgets(line, sizeof(line), fp) || !strstr(line, "GIMP Palette")) {
-        fclose(fp);
-        return 0;
-    }
+/* GIMP text palette (.gpl).  Returns the number of colours read. */
+static gint parse_gpl_palette(const gchar *text, guchar *cmap) {
+    gchar **lines = g_strsplit(text, "\n", -1);
+    gint    count = 0;
 
-    unsigned idx = 0;
-    while (fgets(line, sizeof(line), fp) && idx < 256) {
-        if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
-        if (strncmp(line, "Name:", 5) == 0 || strncmp(line, "Columns:", 8) == 0) continue;
+    for (gint i = 1; lines[0] && lines[i] && count < 256; i++) {
         int r, g, b;
-        if (sscanf(line, "%d %d %d", &r, &g, &b) == 3) {
-            u8_cmap[idx * 3 + 0] = (guchar)r;
-            u8_cmap[idx * 3 + 1] = (guchar)g;
-            u8_cmap[idx * 3 + 2] = (guchar)b;
-            idx++;
-        }
+        /* Everything else ("Name:", "Columns:", comments) isn't three numbers. */
+        if (sscanf(lines[i], "%d %d %d", &r, &g, &b) != 3) continue;
+        cmap[count * 3 + 0] = (guchar)CLAMP(r, 0, 255);
+        cmap[count * 3 + 1] = (guchar)CLAMP(g, 0, 255);
+        cmap[count * 3 + 2] = (guchar)CLAMP(b, 0, 255);
+        count++;
     }
-    fclose(fp);
-    return (gint)idx;
+    g_strfreev(lines);
+    return count;
 }
 
-/* Load Ultima 8 binary palette (.pal): 4-byte header + 768 bytes of
- * 6-bit VGA values (0-63).  Scaled to 8-bit via (v * 255) / 63.     */
-static gint load_u8pal(const gchar *path) {
-    FILE *fp = g_fopen(path, "rb");
-    if (!fp) return 0;
-    fseek(fp, 0, SEEK_END);
-    long sz = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    if (sz < 772) { fclose(fp); return 0; }
-
-    guchar hdr[4];
-    if (fread(hdr, 1, 4, fp) != 4) { fclose(fp); return 0; }
-
-    guchar raw[768];
-    if (fread(raw, 1, 768, fp) != 768) { fclose(fp); return 0; }
-    fclose(fp);
-
-    for (unsigned i = 0; i < 256; i++) {
-        u8_cmap[i * 3 + 0] = (guchar)((raw[i * 3 + 0] * 255) / 63);
-        u8_cmap[i * 3 + 1] = (guchar)((raw[i * 3 + 1] * 255) / 63);
-        u8_cmap[i * 3 + 2] = (guchar)((raw[i * 3 + 2] * 255) / 63);
-    }
-    return 256;
+/* Ultima 8 binary palette (.pal): 4-byte header + 768 bytes of 6-bit VGA
+ * values (0-63), scaled to 8 bits via (v * 255) / 63. */
+static gboolean parse_u8pal(const guchar *data, gsize len, guchar *cmap) {
+    if (len < 4 + 768) return FALSE;
+    for (gint i = 0; i < 768; i++)
+        if (data[4 + i] > 63) return FALSE;
+    for (gint i = 0; i < 768; i++)
+        cmap[i] = (guchar)((data[4 + i] * 255) / 63);
+    return TRUE;
 }
 
-/* Try to load palette from a file (auto-detect format). */
-static gint load_palette_file(GFile *file) {
-    if (!file) return 0;
-    const gchar *path = gimp_file_get_utf8_name(file);
-    if (!path) return 0;
+/* Load a palette file of either format into u8_cmap[].  A .gpl with fewer
+ * than 256 colours replaces only the first ones. */
+static gboolean load_palette_file(GFile *file, GError **error) {
+    gchar   *contents = NULL;
+    gsize    length   = 0;
+    gboolean ok;
 
-    /* Try .gpl by extension first */
-    if (g_str_has_suffix(path, ".gpl"))
-        return load_gpl_palette(path);
+    if (!g_file_load_contents(file, NULL, &contents, &length, NULL, error))
+        return FALSE;
 
-    /* Sniff content for "GIMP Palette" header */
-    FILE *fp = g_fopen(path, "r");
-    if (fp) {
-        char buf[64];
-        if (fgets(buf, sizeof(buf), fp) && strstr(buf, "GIMP Palette")) {
-            fclose(fp);
-            return load_gpl_palette(path);
-        }
-        fclose(fp);
-    }
+    /* g_file_load_contents() ends the text with a NUL. */
+    const gchar *title = strstr(contents, "GIMP Palette");
+    const gchar *eol   = strchr(contents, '\n');
+    if (title && (!eol || title < eol))
+        ok = parse_gpl_palette(contents, u8_cmap) > 0;
+    else
+        ok = parse_u8pal((const guchar *)contents, length, u8_cmap);
+    g_free(contents);
 
-    /* Default: try as U8 binary .pal */
-    return load_u8pal(path);
+    if (!ok)
+        g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED,
+                    "U8SHP: '%s' is neither an Ultima 8 palette (.pal) "
+                    "nor a GIMP palette (.gpl)",
+                    gimp_file_get_utf8_name(file));
+    return ok;
 }
 
 /* ================================================================
@@ -462,12 +447,13 @@ static void free_frames(U8Frame *frames, int n) {
 /* ================================================================
  * Shape file writer  (export path)
  *
- * Produces a complete U8-format shape binary blob.
+ * Produces a complete U8-format shape binary blob, or NULL and an error
+ * for a frame that the format's 16-bit fields can't describe.
  * ================================================================ */
 
 static guchar *write_shape(U8Frame *frames, int nframes,
                            const guchar *orig_header4,
-                           gsize *out_len)
+                           gsize *out_len, GError **error)
 {
     GByteArray *buf = g_byte_array_new();
 
@@ -541,6 +527,20 @@ static guchar *write_shape(U8Frame *frames, int nframes,
 
         /* ------ patch frame table entry ------ */
         guint32 frame_data_size = (guint32)buf->len - frame_offset;
+        /* The size, and the line offsets above that it bounds, have 16 bits. */
+        if (frame_data_size > G_MAXUINT16 || frame_offset > 0xFFFFFF) {
+            if (frame_data_size > G_MAXUINT16)
+                g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED,
+                            "U8SHP: frame %d takes %u bytes, and a frame of a shape "
+                            "can have %u at most. Make it smaller or simpler.",
+                            f, frame_data_size, (guint)G_MAXUINT16);
+            else
+                g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED,
+                            "U8SHP: a shape can have 16 MB at most, and the frames "
+                            "before frame %d fill that", f);
+            g_byte_array_free(buf, TRUE);
+            return NULL;
+        }
         gsize entry_pos = table_base + (gsize)f * 6;
         write_u24(buf->data + entry_pos, frame_offset);
         buf->data[entry_pos + 3] = 0;  /* unknown */
@@ -560,15 +560,15 @@ static GimpImage *load_image(GFile *file, GFile *palette_file,
 {
     (void)run_mode;
 
+    /* Load optional palette */
+    if (palette_file && !load_palette_file(palette_file, error))
+        return NULL;
+
     /* Read entire file */
     gchar  *contents = NULL;
     gsize   length   = 0;
     if (!g_file_load_contents(file, NULL, &contents, &length, NULL, error))
         return NULL;
-
-    /* Load optional palette */
-    if (palette_file)
-        load_palette_file(palette_file);
 
     /* Parse shape */
     int      nframes = 0;
@@ -660,11 +660,21 @@ static GimpImage *load_image(GFile *file, GFile *palette_file,
     free_frames(frames, nframes);
 
     /* Attach header as parasite for round-trip fidelity */
-    GimpParasite *parasite = gimp_parasite_new("u8shp-header4",
+    GimpParasite *parasite = gimp_parasite_new(HEADER_PARASITE,
                                                GIMP_PARASITE_PERSISTENT,
                                                4, header4);
     gimp_image_attach_parasite(image, parasite);
     gimp_parasite_free(parasite);
+
+    /* The export runs in another process, which knows only the built-in
+     * palette: leave it the one these pixels are numbered in. */
+    if (palette_file) {
+        parasite = gimp_parasite_new(PALETTE_PARASITE,
+                                     GIMP_PARASITE_PERSISTENT,
+                                     sizeof(u8_cmap), u8_cmap);
+        gimp_image_attach_parasite(image, parasite);
+        gimp_parasite_free(parasite);
+    }
 
     return image;
 }
@@ -687,6 +697,16 @@ static guchar nearest_u8_index(guchar r, guchar g, guchar b)
         if (d < best_dist) { best_dist = d; best_idx = (guchar)i; }
     }
     return best_idx;
+}
+
+/* The index for a pixel of an indexed image: its own while that still has the
+ * pixel's colour.  Several indices share a colour, so a search by colour alone
+ * would renumber pixels nobody touched. */
+static guchar keep_u8_index(guchar idx, const guchar *rgb)
+{
+    if (idx != U8_TRANSPARENT && !memcmp(&u8_cmap[idx * 3], rgb, 3))
+        return idx;
+    return nearest_u8_index(rgb[0], rgb[1], rgb[2]);
 }
 
 /* ================================================================
@@ -733,9 +753,19 @@ static gboolean export_image(GFile *file, GimpImage *image,
         return FALSE;
     }
 
-    /* Always read every layer as R'G'B'A u8 and re-quantise to the
-     * U8 palette.  This is correct for both Indexed and RGB images
-     * and avoids subtle format-detection edge cases.                    */
+    /* The palette the shape was loaded with, if not the built-in one */
+    GimpParasite *pal = gimp_image_get_parasite(image, PALETTE_PARASITE);
+    if (pal) {
+        guint32       size = 0;
+        gconstpointer data = gimp_parasite_get_data(pal, &size);
+        if (size == sizeof(u8_cmap))
+            memcpy(u8_cmap, data, size);
+        gimp_parasite_free(pal);
+    }
+
+    /* Read every layer as R'G'B'A u8, which is right for Indexed and RGB
+     * images alike, and find the U8 index of each colour.  An indexed
+     * layer's own indices are read too, to keep those that still fit.   */
     const Babl *rgba_fmt = babl_format("R'G'B'A u8");
     U8Frame *frames = g_new0(U8Frame, nlayers);
     int fi = 0;
@@ -749,6 +779,17 @@ static gboolean export_image(GFile *file, GimpImage *image,
         gint w = gegl_buffer_get_width(gegl);
         gint h = gegl_buffer_get_height(gegl);
 
+        if (w > G_MAXINT16 || h > G_MAXINT16) {
+            g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED,
+                        "U8SHP: frame %d is %d x %d pixels, and a frame of a "
+                        "shape can be %d x %d at most",
+                        fi, w, h, G_MAXINT16, G_MAXINT16);
+            g_object_unref(gegl);
+            g_list_free(layers);
+            free_frames(frames, nlayers);
+            return FALSE;
+        }
+
         frames[fi].width      = (gint16)w;
         frames[fi].height     = (gint16)h;
         frames[fi].xoff       = (gint16)(hotx - offX);
@@ -760,6 +801,16 @@ static gboolean export_image(GFile *file, GimpImage *image,
         GeglRectangle rect = { 0, 0, w, h };
         gegl_buffer_get(gegl, &rect, 1.0, rgba_fmt, rgba,
                         GEGL_AUTO_ROWSTRIDE, GEGL_ABYSS_NONE);
+
+        guchar *own = NULL;   /* (index) or (index, alpha) per pixel */
+        gint    bpp = 0;
+        if (gimp_drawable_is_indexed(drawable)) {
+            const Babl *own_fmt = gegl_buffer_get_format(gegl);
+            bpp = babl_format_get_bytes_per_pixel(own_fmt);
+            own = g_malloc(npix * bpp);
+            gegl_buffer_get(gegl, &rect, 1.0, own_fmt, own,
+                            GEGL_AUTO_ROWSTRIDE, GEGL_ABYSS_NONE);
+        }
         g_object_unref(gegl);
 
         frames[fi].pixels = g_malloc(npix);
@@ -767,32 +818,32 @@ static gboolean export_image(GFile *file, GimpImage *image,
             guchar a = rgba[p * 4 + 3];
             if (a < 128) {
                 frames[fi].pixels[p] = U8_TRANSPARENT;
+            } else if (own) {
+                frames[fi].pixels[p] = keep_u8_index(own[p * bpp], &rgba[p * 4]);
             } else {
                 frames[fi].pixels[p] = nearest_u8_index(
                     rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]);
             }
         }
         g_free(rgba);
+        g_free(own);
     }
     g_list_free(layers);
 
     /* Retrieve original header if present (for byte-perfect round-trip) */
     const guchar *orig_header4 = NULL;
-    GimpParasite *p = gimp_image_get_parasite(image, "u8shp-header4");
+    GimpParasite *p = gimp_image_get_parasite(image, HEADER_PARASITE);
     if (p)
         orig_header4 = gimp_parasite_get_data(p, NULL);
 
     /* Encode to binary */
     gsize  blob_len = 0;
-    guchar *blob = write_shape(frames, nlayers, orig_header4, &blob_len);
+    guchar *blob = write_shape(frames, nlayers, orig_header4, &blob_len, error);
     free_frames(frames, nlayers);
     if (p) gimp_parasite_free(p);
 
-    if (!blob) {
-        g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_FAILED,
-                    "U8SHP: failed to encode shape");
+    if (!blob)
         return FALSE;
-    }
 
     /* Write to disk — pure GIO, no CRT mismatch on any platform */
     if (!g_file_replace_contents(file,

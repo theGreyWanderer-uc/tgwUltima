@@ -59,13 +59,14 @@ Two procedures are registered:
 ```
 u8shp_load()  →  load_image()
   1. g_file_load_contents()     — read entire .shp into memory
-  2. load_palette_file()        — optionally load U8PAL.PAL or .gpl
+  2. load_palette_file()        — optionally load U8PAL.PAL or .gpl (done first)
   3. read_shape()               — parse header + frame table
   4. decode_frame() per frame   — RLE decompress to flat pixel buffer
   5. Create GIMP INDEXED image  — set colormap from u8_cmap[768]
   6. One layer per frame        — indexed+alpha, positioned by offset
   7. Guides for hot-spot        — horizontal + vertical
   8. Parasite "u8shp-header4"   — preserves original 4-byte header
+  9. Parasite "u8shp-palette"   — the palette file's colours, if one was used
 ```
 
 **Key detail:** The first 4 bytes of the shape file (unknown flags) are
@@ -78,11 +79,13 @@ saving — the export path retrieves these bytes and writes them back.
 u8shp_export()  →  export_image()
   1. Find hot-spot from guides
   2. Collect layers (reversed for correct frame order)
-  3. Read every layer as R'G'B'A u8 via GEGL/Babl
-  4. Quantize each pixel → nearest_u8_index() or U8_TRANSPARENT
-  5. RLE-compress each scan line via encode_line()
-  6. write_shape() → binary blob with header + frame table + RLE data
-  7. g_file_replace_contents() → atomic write to disk
+  3. Take the palette from the "u8shp-palette" parasite, else the built-in one
+  4. Read every layer as R'G'B'A u8 via GEGL/Babl, and an indexed layer's indices
+  5. Each pixel → keep_u8_index(), nearest_u8_index() or U8_TRANSPARENT
+  6. RLE-compress each scan line via encode_line()
+  7. write_shape() → binary blob with header + frame table + RLE data
+                     (an error for a frame over 65535 bytes, the format's limit)
+  8. g_file_replace_contents() → atomic write to disk
 ```
 
 **Always-RGBA strategy:** Regardless of whether the image is indexed or RGB,
@@ -90,6 +93,11 @@ the export always reads pixel data as `R'G'B'A u8` and re-quantizes to the
 U8 palette.  This eliminates an entire class of bugs where GIMP's internal
 indexed palette doesn't match the U8 palette (e.g. after mode conversions,
 palette edits, or importing from RGB sources).
+
+**Untouched pixels keep their index:** seven colours are in the U8 palette
+twice, so a colour alone doesn't say which index a pixel had.  In an indexed
+image a pixel keeps its own index as long as that index still has the pixel's
+colour (`keep_u8_index()`); only the others are quantized.
 
 ### Nearest-Colour Quantizer
 
@@ -127,9 +135,8 @@ external palette loading supports both formats:
 Debug logging showed data was `fwrite`'d successfully, but `fclose()` never
 executed.
 
-**Root cause:** `g_fopen()` uses GLib's C runtime (MSVCRT from MinGW's GLib
-build), while `fclose()` uses the plugin's CRT (potentially a different
-MSVCRT instance).  On Windows, `FILE*` handles are **not portable across CRT
+**Root cause:** `g_fopen()` uses the C runtime of GIMP's GLib (UCRT), while
+`fclose()` uses the plugin's (MSVCRT, when built with MinGW64).  On Windows, `FILE*` handles are **not portable across CRT
 boundaries**.
 
 **Fix:** Replace all `g_fopen`/`fwrite`/`fclose` with pure GIO:
@@ -141,7 +148,8 @@ g_file_replace_contents(file, blob, blob_len,
 ```
 
 This uses the `GFile` object directly — no path extraction, no CRT, fully
-cross-platform.
+cross-platform.  Palettes are read the same way, with
+`g_file_load_contents()`.  Don't bring `g_fopen()` back.
 
 ### 2. RGB Export Produced Wrong Colours
 
