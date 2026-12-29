@@ -7,7 +7,7 @@ guides mark the hot-spot origin.
 ## Quick Start
 
 ```bash
-# Build (MSYS2 MinGW64 shell)
+# Build (MSYS2 UCRT64 shell)
 cd gimp-plugin-u8
 gimptool-3.0 --build u8shp.c
 
@@ -28,7 +28,7 @@ gimptool-3.0 --install u8shp.c
 | GEGL      | 0.4.x   | Bundled with GIMP |
 | Babl      | 0.1.x   | Bundled with GIMP |
 | GTK       | 3.x     | For the optional palette dialog |
-| gcc       | MinGW64 | On Windows, must match GIMP's toolchain |
+| gcc       | UCRT64  | On Windows, must use the same C runtime as GIMP (UCRT) |
 
 `gimptool-3.0 --build` passes all required `-I` and `-l` flags automatically.
 

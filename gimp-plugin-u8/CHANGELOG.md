@@ -4,6 +4,13 @@ All notable changes to the **Ultima 8 Shape Plugin for GIMP 3** are documented h
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- Opening a shape with a palette file (`.pal` or `.gpl`) no longer crashes the plugin on Windows.
+  It is now built with the C runtime that GIMP 3 itself uses (UCRT).
+
 ## [1.0.0] — 2026-03-21
 
 First public release.

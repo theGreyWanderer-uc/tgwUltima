@@ -67,10 +67,12 @@ jobs:
             exit 1
           fi
 
-  # ── GIMP 3 plugin (Windows / MSYS2 MinGW64) ────────────────────────
-  # GIMP 3, GEGL, and Babl are not yet in the MSYS2 remote repos, so we
-  # bundle a minimal SDK (headers + import libs) in gimp3-sdk.tar.gz and
-  # overlay it onto the MSYS2 prefix at build time.
+  # ── GIMP 3 plugin (Windows / MSYS2 UCRT64) ─────────────────────────
+  # UCRT64 has the C runtime GIMP 3 itself uses. (MSYS2 is retiring MINGW64.)
+  # The plugin is built against GIMP 3.0, so that it runs in 3.0 and later.
+  # MSYS2 has only the newest GIMP, so we bundle a minimal 3.0 SDK (headers +
+  # import libs) in gimp3-sdk.tar.gz and overlay it onto the MSYS2 prefix at
+  # build time.
   build-gimp-plugin:
     name: Build GIMP 3 Plugin (Windows)
     if: >-
@@ -86,32 +88,34 @@ jobs:
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-pkg-config
-            mingw-w64-x86_64-gtk3
-            mingw-w64-x86_64-glib2
-            mingw-w64-x86_64-json-glib
-            mingw-w64-x86_64-cairo
-            mingw-w64-x86_64-pango
-            mingw-w64-x86_64-gdk-pixbuf2
-            mingw-w64-x86_64-harfbuzz
-            mingw-w64-x86_64-atk
-            mingw-w64-x86_64-lcms2
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk3
+            mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-json-glib
+            mingw-w64-ucrt-x86_64-cairo
+            mingw-w64-ucrt-x86_64-pango
+            mingw-w64-ucrt-x86_64-gdk-pixbuf2
+            mingw-w64-ucrt-x86_64-harfbuzz
+            mingw-w64-ucrt-x86_64-atk
+            mingw-w64-ucrt-x86_64-lcms2
 
       - name: Install bundled GIMP 3 SDK
         working-directory: gimp-plugin-u8
         run: |
           echo "=== Extracting GIMP 3 SDK ==="
           tar xzf gimp3-sdk.tar.gz
-          cp -r gimp3-sdk/include/* /mingw64/include/
-          cp gimp3-sdk/lib/*.dll.a /mingw64/lib/
+          cp -r gimp3-sdk/include/* "${MINGW_PREFIX}/include/"
+          cp gimp3-sdk/lib/*.dll.a "${MINGW_PREFIX}/lib/"
+          # The bundled .pc files name the environment they were made in.
+          sed -i "s|^prefix=.*|prefix=${MINGW_PREFIX}|" gimp3-sdk/lib/pkgconfig/*.pc
           # Strip Requires.private from bundled .pc files to avoid
           # chasing transitive deps only needed for static linking
           sed -i '/^Requires\.private:/d' gimp3-sdk/lib/pkgconfig/*.pc
-          cp gimp3-sdk/lib/pkgconfig/*.pc /mingw64/lib/pkgconfig/
+          cp gimp3-sdk/lib/pkgconfig/*.pc "${MINGW_PREFIX}/lib/pkgconfig/"
           rm -rf gimp3-sdk
           echo "=== Verify SDK installed ==="
           pkg-config --modversion gimp-3.0 gegl-0.4 babl-0.1
