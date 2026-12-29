@@ -93,3 +93,8 @@ src/titan_desktop/
   qml/             Main.qml + TitanDesktop module (Theme, picker, workspace, pages)
 tests/
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). `titan-ultima` and PySide6 are installed separately and have their
+own licenses.
