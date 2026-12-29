@@ -1921,8 +1921,13 @@ def test_archives_show_what_they_hold(archives_page, tmp_path):
         named("entryTitle").property("text") == "Entry 2"
         and not named("entryLabel").isVisible()
     )
-    assert body.property("text").startswith(
-        "000000  00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  ...."
+    ui.window.setWidth(
+        ui.window.width() + 200
+    )  # room for 16 bytes in any system's font
+    assert _wait(
+        lambda: body.property("text").startswith(
+            "000000  00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  ...."
+        )
     )
     assert body.property("cursorPosition") == 0
     ui.window.setWidth(ui.window.minimumWidth())  # no room for 16 bytes a line: 8

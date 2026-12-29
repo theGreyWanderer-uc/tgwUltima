@@ -21,7 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 titan = ["titan-ultima>=0.8.0"]
-test = ["pytest>=8.0"]
+test = ["pytest>=8.0", "pytest-xdist>=3.5"]
 lint = ["ruff>=0.15"]
 
 [project.gui-scripts]
@@ -33,8 +33,15 @@ path = "src/titan_desktop/_version.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/titan_desktop"]
 
+[tool.hatch.build.targets.sdist]
+# Named one by one, so that local notes and settings never end up in a release.
+include = ["/src", "/tests", "/CHANGELOG.md", "/LICENSE", "/README.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# In parallel (pytest-xdist, in the `test` extra), but not on every core: the UI tests wait for
+# real work and would time out on a crowded machine. `-n 0` runs them in one process.
+addopts = "-n auto --maxprocesses 6 --dist worksteal"
 
 [tool.ruff]
 target-version = "py310"

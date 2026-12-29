@@ -1,0 +1,4 @@
+# What CI installs for the desktop on top of titan's pins
+# (../titan-ultima/constraints/ci.txt, which also covers pytest, ruff and the build tools).
+# Keep the range the same as in pyproject.toml. Input for ci.txt; see the command at its top.
+PySide6-Essentials>=6.8,<6.11

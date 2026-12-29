@@ -6,7 +6,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 envs=("${@:-titanDev}")
 for env in ${envs[@]}; do
     echo "== $env"
-    conda run -n "$env" python -m pip install "PySide6-Essentials>=6.8,<6.11" pytest
+    conda run -n "$env" python -m pip install "PySide6-Essentials>=6.8,<6.11" pytest pytest-xdist
     conda run -n "$env" python -m pip install --no-deps -e "$repo"
     conda run -n "$env" python -c "import titan_desktop, titan; print('titan', titan.__version__, titan.__file__)"
 done

@@ -722,12 +722,14 @@ def test_choice_options_list_their_values():
 
 def _two_configs(tmp_path, monkeypatch):
     """A main (user) config and an older copy in the folder the desktop starts from."""
+    from titan._config import user_config_path
+
     home, appdata = tmp_path / "home", tmp_path / "appdata"
     home.mkdir()
     monkeypatch.chdir(home)
     monkeypatch.setattr(Path, "home", lambda: home)
     monkeypatch.setenv("APPDATA", str(appdata))
-    main = appdata / "titan" / "config.toml"
+    main = user_config_path()  # in one or the other, by platform
     main.parent.mkdir(parents=True)
     main.write_text('[u8.game]\nbase = "main"\n', encoding="utf-8")
     for name in (

@@ -1,5 +1,6 @@
 """Suite-wide test setup."""
 
+import gc
 import os
 import time
 from pathlib import Path
@@ -15,10 +16,8 @@ os.environ["TITAN_NO_UPDATE_CHECK"] = "1"
 class Machine:
     """What titan finds on the computer by itself. Nothing, until a test adds something."""
 
-    def __init__(self, root: Path) -> None:
-        self.user_config = (
-            root / "roaming" / "titan" / "config.toml"
-        )  # titan's own (Windows)
+    def __init__(self, user_config: Path) -> None:
+        self.user_config = user_config  # titan's own
         self.steam: dict[
             str, list[Path]
         ] = {}  # titan id -> folders Steam records for it
@@ -101,6 +100,16 @@ class SilentEngine:
 
 
 @pytest.fixture(autouse=True)
+def tidy_up():
+    """The window a test leaves behind goes now, on the thread that made it. Python may collect
+    it later on whatever thread is busy, such as the one titan reads a set on, and Qt crashes
+    when an object with a running timer is deleted from another thread. (The app deletes a
+    closed game's objects itself: ``AppController._close_workspace``.)"""
+    yield
+    gc.collect()
+
+
+@pytest.fixture(autouse=True)
 def silence(monkeypatch) -> list[SilentEngine]:
     """No test plays a sound: the engines used in it, instead of the system's."""
     monkeypatch.setattr(SilentEngine, "made", [])
@@ -112,7 +121,7 @@ def silence(monkeypatch) -> list[SilentEngine]:
 def machine(tmp_path_factory, monkeypatch) -> Machine:
     """Keeps every test away from this computer: its games, titan's real config (a test that
     saves one must never write there) and the desktop's own settings."""
-    from titan import _meta, _stores
+    from titan import _config, _meta, _stores
     from titan.u7 import flavors as u7_flavors
     from titan.u7 import install as u7_install
 
@@ -120,7 +129,13 @@ def machine(tmp_path_factory, monkeypatch) -> Machine:
     monkeypatch.setenv("APPDATA", str(root / "roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(root / "local"))
     monkeypatch.setenv("TITAN_DESKTOP_HOME", str(root / "desktop"))
-    here = Machine(root)
+    # Linux and macOS keep the same things under the home folder.
+    (root / "home").mkdir()
+    monkeypatch.setenv("HOME", str(root / "home"))
+    for name in ("CONFIG", "DATA", "CACHE", "STATE"):
+        monkeypatch.delenv(f"XDG_{name}_HOME", raising=False)
+    here = Machine(_config.user_config_path())
+    assert root in here.user_config.parents
 
     def records(game_id, config=None):
         return [

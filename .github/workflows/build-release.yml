@@ -5,11 +5,13 @@ on:
     tags:
       - 'gimp/v*'
       - 'titan/v*'
+      - 'desktop/v*'
   pull_request:
     branches: [main]
     paths:
       - 'gimp-plugin-u8/**'
       - 'titan-ultima/**'
+      - 'titan-desktop/**'
       - '.github/workflows/build-release.yml'
   workflow_dispatch:
 
@@ -43,6 +45,25 @@ jobs:
 
           if [ "${TAG_VERSION}" != "${PKG_VERSION}" ]; then
             echo "ERROR: Tag titan/v${TAG_VERSION} does not match package version ${PKG_VERSION}."
+            exit 1
+          fi
+
+      - name: Validate desktop tag/version alignment
+        if: startsWith(github.ref, 'refs/tags/desktop/v')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#desktop/v}"
+          PKG_VERSION=$(sed -n 's/^__version__ = "\([^"]\+\)"$/\1/p' titan-desktop/src/titan_desktop/_version.py)
+
+          if [ -z "${PKG_VERSION}" ]; then
+            echo "ERROR: Unable to find __version__ in titan-desktop/src/titan_desktop/_version.py"
+            exit 1
+          fi
+
+          echo "Tag version: ${TAG_VERSION}"
+          echo "Package version: ${PKG_VERSION}"
+
+          if [ "${TAG_VERSION}" != "${PKG_VERSION}" ]; then
+            echo "ERROR: Tag desktop/v${TAG_VERSION} does not match package version ${PKG_VERSION}."
             exit 1
           fi
 
@@ -227,6 +248,108 @@ jobs:
           name: titan-ultima-dist
           path: titan-ultima/dist/*
 
+  # ── Titan-Desktop (PySide6 + Qt Quick) ─────────────────────────────
+  # Tested with the titan-ultima of the same commit, so a titan change that
+  # breaks the desktop shows up in its own pull request.
+  test-desktop:
+    name: Test Titan-Desktop (Python ${{ matrix.python-version }})
+    needs: [pre-release-checks]
+    if: >-
+      !startsWith(github.ref, 'refs/tags/')
+      || startsWith(github.ref, 'refs/tags/desktop/v')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.13']
+    env:
+      # titan's pins, and the desktop's own for Qt. pip takes both files.
+      PIP_CONSTRAINT: ${{ github.workspace }}/titan-ultima/constraints/ci.txt ${{ github.workspace }}/titan-desktop/constraints/ci.txt
+      PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/titan-ultima/constraints/ci.txt
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install the system libraries Qt needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-dejavu-core libdbus-1-3 libegl1 libfontconfig1 libgl1 \
+            libglib2.0-0 libgssapi-krb5-2 libxkbcommon0
+
+      - name: Install Titan and the desktop (editable) for tests
+        run: pip install -e ./titan-ultima -e "./titan-desktop[test]"
+
+      - name: Run desktop tests
+        working-directory: titan-desktop
+        run: python -m pytest -q
+
+  build-desktop:
+    name: Build Titan-Desktop Python Package
+    needs: [pre-release-checks]
+    if: >-
+      !startsWith(github.ref, 'refs/tags/')
+      || startsWith(github.ref, 'refs/tags/desktop/v')
+    runs-on: ubuntu-latest
+    env:
+      PIP_CONSTRAINT: ${{ github.workspace }}/titan-ultima/constraints/ci.txt ${{ github.workspace }}/titan-desktop/constraints/ci.txt
+      PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/titan-ultima/constraints/ci.txt
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install lint and build tools
+        run: pip install ruff build
+
+      - name: Lint desktop
+        working-directory: titan-desktop
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
+
+      - name: Build sdist and wheel
+        working-directory: titan-desktop
+        run: python -m build
+
+      - name: Verify desktop package artifacts
+        working-directory: titan-desktop
+        run: python scripts/verify_package.py
+
+      # A release is no use before the titan it needs is on PyPI: install the
+      # wheel the way a user would, and ask it.
+      - name: Check that pip installs a titan new enough
+        if: startsWith(github.ref, 'refs/tags/desktop/v')
+        run: |
+          python -m venv "${RUNNER_TEMP}/user"
+          "${RUNNER_TEMP}/user/bin/pip" install titan-desktop/dist/*.whl
+          cd "${RUNNER_TEMP}"
+          user/bin/python - <<'PY'
+          from titan_desktop.adapter.titan_bridge import CONTRACT, titan_contract
+
+          have = titan_contract()
+          if have < CONTRACT:
+            raise SystemExit(
+              f"ERROR: the desktop needs titan's front-end contract {CONTRACT}, but the "
+              f"titan that pip installs with it has {have or 'none, or is missing'}. "
+              "Release titan first, and require that version in titan-desktop/pyproject.toml."
+            )
+          print(f"OK: titan has contract {have}, the desktop needs {CONTRACT}")
+          PY
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: titan-desktop-dist
+          path: titan-desktop/dist/*
+
   # ── Release: GIMP plugin ───────────────────────────────────────────
   release-gimp:
     name: Release GIMP Plugin
@@ -324,6 +447,64 @@ jobs:
         with:
           name: "Titan-Ultima ${{ github.ref_name }}"
           body_path: titan-ultima/.release-notes.md
+          files: release-assets/*
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          verbose: true
+          packages-dir: release-assets/
+          skip-existing: true
+
+  # ── Release: Titan-Desktop ─────────────────────────────────────────
+  release-desktop:
+    name: Release Titan-Desktop
+    needs: [build-desktop, test-desktop]
+    if: startsWith(github.ref, 'refs/tags/desktop/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write          # required for PyPI Trusted Publishers
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Download artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: titan-desktop-dist
+          path: release-assets
+
+      - name: Build release notes from matching changelog section
+        env:
+          TAG_VERSION: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          tag = os.environ["TAG_VERSION"]
+          version = tag.removeprefix("desktop/v")
+          changelog_path = Path("titan-desktop/CHANGELOG.md")
+          output_path = Path("titan-desktop/.release-notes.md")
+          text = changelog_path.read_text(encoding="utf-8")
+
+          header_pattern = re.compile(rf"^##\s+\[{re.escape(version)}\](?:\s+—\s+.*)?\s*$", re.M)
+          match = header_pattern.search(text)
+          if not match:
+            raise SystemExit(f"Unable to find changelog section for version {version} in {changelog_path}")
+
+          next_match = re.search(r"^##\s+\[", text[match.end():], re.M)
+          end = match.end() + next_match.start() if next_match else len(text)
+          section = text[match.start():end].strip() + "\n"
+          output_path.write_text(section, encoding="utf-8")
+          PY
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Titan-Desktop ${{ github.ref_name }}"
+          body_path: titan-desktop/.release-notes.md
           files: release-assets/*
 
       - name: Publish to PyPI

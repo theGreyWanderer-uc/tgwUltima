@@ -48,11 +48,13 @@ SplitView {
         title: "Export " + page.written(many) + " animations?"
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: page.run(everything)
-        Label {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "That takes titan a long time and writes as many files. You can cancel it on the way.\n\n"
-                  + "To export fewer, select some " + page.nouns + " and moves, and use Export."
+        contentItem: ColumnLayout {  // a bare wrapped Label and the title keep changing the height
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "That takes titan a long time and writes as many files. You can cancel it on the way.\n\n"
+                      + "To export fewer, select some " + page.nouns + " and moves, and use Export."
+            }
         }
     }
 

@@ -33,7 +33,21 @@ The desktop never detects installs and never stores game paths. It reads `titan.
 titan's own search order and path expansion. When titan doesn't know an install, the desktop
 offers to run titan's own `titan setup` in a terminal, then picks up the new config by itself.
 
-## Run
+## Install
+
+> Not on PyPI yet. Until the first release, run it from source as described below.
+
+```bash
+pip install titan-desktop
+titan-desktop
+```
+
+Needs Python 3.10 or newer. On Linux, Qt also needs the `libxcb-cursor0` package
+(`sudo apt install libxcb-cursor0` on Debian and Ubuntu).
+
+You need your own copies of the games. The desktop comes with no game files.
+
+## Run from source
 
 Use the `titanDev` conda env, which holds titan's editable dev build
 (`../titan-ultima`). The desktop needs titan's front-end contract
