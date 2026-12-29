@@ -469,7 +469,8 @@ def test_setup_moves_paths_inside_a_moved_folder(workspace, monkeypatch) -> None
     old = _u7(workspace / "ultima7bg")
     _files(old, ["mods/keyring/data/initgame.dat"])
     config = _meta.install_config(_meta.inspect_install("u7bg", old))
-    kept = {"root": "D:/profile/keyring", "saves": (old / "nope").as_posix()}
+    elsewhere = workspace / "profile" / "keyring"
+    kept = {"root": elsewhere.as_posix(), "saves": (old / "nope").as_posix()}
     archive = (old / "mods" / "keyring" / "data" / "initgame.dat").as_posix()
     mods = {"keyring": {"paths": {**kept, "archive": archive}}}
     path = _configure({"u7bg": {**config["u7bg"], "mods": mods}})
