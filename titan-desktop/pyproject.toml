@@ -11,16 +11,16 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "theGreyWanderer", email = "196163911+theGreyWanderer-uc@users.noreply.github.com" }]
 classifiers = ["License :: OSI Approved :: MIT License"]
-# titan-ultima is deliberately NOT a hard dependency: the desktop runs on the titan
-# the conda env already holds (titanDev = editable dev build), and pip must never
-# replace an editable titan with a wheel. The front-end contract it needs
-# (titan._meta.CONTRACT) is checked at runtime: titan_bridge.CONTRACT.
+# titan-ultima: the first release with the front-end contract the desktop needs
+# (titan._meta.CONTRACT), which is also checked at runtime: titan_bridge.CONTRACT.
+# In a dev env, install the desktop with --no-deps, so that pip never replaces an
+# editable titan with a wheel.
 dependencies = [
     "PySide6-Essentials>=6.8,<6.11",
+    "titan-ultima>=0.8.1",
 ]
 
 [project.optional-dependencies]
-titan = ["titan-ultima>=0.8.0"]
 test = ["pytest>=8.0", "pytest-xdist>=3.5"]
 lint = ["ruff>=0.15"]
 
