@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Qt / QML tooling
+*.qmlc
+*.jsc
+.qmlls.ini
+*.qtds
+
+# Local titan config, outputs, and screenshots
+titan.toml
+titan-out/
+scratch/
+screenshots/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Claude Code: personal settings stay local, shared settings are committed
+.claude/settings.local.json
