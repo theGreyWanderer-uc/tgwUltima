@@ -74,7 +74,9 @@ def cmd_texture_usage(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="tiles", action="view", results=("files",), params={"output": "output-dir"}
+)
 def texture_catalog_cmd(
     output: Annotated[
         str,
@@ -86,7 +88,9 @@ def texture_catalog_cmd(
     raise SystemExit(cmd_texture_catalog(SimpleNamespace(**locals())))
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="tiles", action="view", results=("files",), params={"output": "output-dir"}
+)
 def texture_usage_cmd(
     output: Annotated[
         str, typer.Option("-o", "--output-dir", help="Usage JSON directory")

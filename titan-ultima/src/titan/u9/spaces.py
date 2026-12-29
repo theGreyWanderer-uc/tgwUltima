@@ -29,8 +29,8 @@ import os
 import struct
 from dataclasses import dataclass
 
-from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 
 SPACE_HEADER_SIZE = 56
 BOUNDARY_PLANE_SIZE = 40

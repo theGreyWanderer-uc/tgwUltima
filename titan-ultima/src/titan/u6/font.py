@@ -35,11 +35,32 @@ Example::
     fonts.english.to_pil_image(ord("A")).save("letter_A.png")
     fonts.runic.to_pil_image(ord("A")).save("rune_A.png")  # the gargoyle/runic glyph for 'A'
     fonts.runic.render_text("HELLO").save("gargish_hello.png")
+
+The story at the start and the end is written in another font, ``U6.SET``, whose characters
+have their own widths and which Martian Dreams uses as well (item 0 of ``FONTS.LZC``).
+:class:`U6StoryFont` reads what both hold once unpacked. The layout was found by drawing it,
+and agrees with what Nuvie does with the file::
+
+    0x000  height of all characters
+    0x001  0
+    0x002  the pixel value of the letters
+    0x003  the pixel value of the ground
+    0x004  256 widths
+    0x104  low bytes of where each character's pixels start
+    0x204  high bytes of the same
+    ...    the pixels, a byte each: width x height for a character
 """
 
 from __future__ import annotations
 
-__all__ = ["U6Font", "U6Fonts", "U6FontError", "GLYPHS_PER_FONT", "GLYPH_DIM"]
+__all__ = [
+    "U6Font",
+    "U6Fonts",
+    "U6FontError",
+    "U6StoryFont",
+    "GLYPHS_PER_FONT",
+    "GLYPH_DIM",
+]
 
 import os
 
@@ -56,6 +77,38 @@ FILE_SIZE = FONT_BYTES * 2  # 2048
 
 class U6FontError(InvalidDataError):
     """Raised when font data is too short."""
+
+
+class U6StoryFont:
+    """The font with characters of different widths (``U6.SET``, unpacked)."""
+
+    _PIXELS = 0x304
+
+    def __init__(self, data: bytes) -> None:
+        if len(data) < self._PIXELS:
+            raise U6FontError(
+                f"font data too short: {len(data)} bytes, need {self._PIXELS}"
+            )
+        self.height = data[0]
+        self._ink = data[2]
+        self.widths = data[4:0x104]
+        self._starts = [
+            low | high << 8 for low, high in zip(data[0x104:0x204], data[0x204:0x304])
+        ]
+        self._data = data
+        if not self.height or not any(self.widths):
+            raise U6FontError("font data has no characters")
+
+    def glyph_array(self, char_code: int) -> np.ndarray:
+        """One character, 1 where its ink is."""
+        if not 0 <= char_code <= 0xFF:
+            raise U6FontError(f"char_code {char_code} out of range (0..255)")
+        width, start = self.widths[char_code], self._starts[char_code]
+        size = width * self.height
+        if start + size > len(self._data):
+            raise U6FontError(f"character {char_code} lies outside the font data")
+        pixels = np.frombuffer(self._data, np.uint8, count=size, offset=start)
+        return (pixels.reshape(self.height, width) == self._ink).astype(np.uint8)
 
 
 class U6Font:

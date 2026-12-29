@@ -13,7 +13,7 @@ import pytest
 from titan import _config, _meta, cli
 from titan._config_health import config_report
 from titan._setup_config import section_lines
-from titan.u5 import install as u5_install
+from titan.u5laz import install as u5_install
 from titan.u7.flex import U7FlexArchive
 from titan.uo import installs as uo_installs
 
@@ -116,6 +116,12 @@ def _uo(root: Path) -> Path:
     return _files(root, ["tiledata.mul", "hues.mul"])
 
 
+def _early(game_id: str):
+    from tests.early_fixtures import early_install
+
+    return lambda root: early_install(game_id, root)
+
+
 def _u5laz(root: Path) -> Path:
     from tests.test_u5_lazarus import make_game, make_lazarus
 
@@ -124,6 +130,7 @@ def _u5laz(root: Path) -> Path:
 
 
 BUILDERS = {
+    **{game_id: _early(game_id) for game_id in ("u1", "u2", "u3", "u4", "u5")},
     "u5laz": _u5laz,
     "u6": _u6,
     "md": _md,
@@ -401,6 +408,11 @@ def test_files_outside_a_gone_folder_are_still_reported(workspace: Path) -> None
 
 
 STANDARD = {
+    "u1": "GOG Games/Ultima 1",
+    "u2": "GOG Games/Ultima 2",
+    "u3": "GOG Games/Ultima 3",
+    "u4": "GOG Games/Ultima 4 - Quest of the Avatar",
+    "u5": "GOG Games/Ultima 5",
     "u5laz": "GOG Games/Dungeon Siege",
     "u6": "GOG Games/Ultima 6",
     "md": "GOG Games/Martian Dreams/MARTIAN",

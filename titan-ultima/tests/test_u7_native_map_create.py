@@ -182,7 +182,7 @@ def test_json_map_writes_native_chunks_layout_and_ifix(tmp_path: Path) -> None:
         (7, 7, 5, 180, 0)
     ]
     manifest = json.loads((map_directory / "titan-map-create.json").read_text())
-    assert manifest["source_json"] == "map.json"
+    assert manifest["source_json"] == "map.json" and "generation" not in manifest
 
 
 def test_document_map_uses_shared_native_writer_and_source_label(
@@ -190,6 +190,7 @@ def test_document_map_uses_shared_native_writer_and_source_label(
 ) -> None:
     output_root = tmp_path / "document-map-root"
     document = _map_document([15], fixed_objects=[])
+    document["generation"] = {"land": "ambrosia"}
 
     result = create_u7_native_map(
         output_root,
@@ -203,6 +204,7 @@ def test_document_map_uses_shared_native_writer_and_source_label(
     manifest = json.loads((output_root / "map04" / "titan-map-create.json").read_text())
     assert manifest["source"] == "titan.u3.map-create"
     assert "source_json" not in manifest
+    assert manifest["generation"] == {"land": "ambrosia"}
 
 
 def test_native_writer_rejects_two_source_forms(tmp_path: Path) -> None:

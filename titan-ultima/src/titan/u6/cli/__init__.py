@@ -41,6 +41,12 @@ __all__ = [
 
 import typer
 
+from titan._cli_archives import add_archive_commands
+from titan._cli_pictures import add_picture_commands
+from titan._cli_placed import add_placed_commands
+from titan._cli_sounds import add_sound_commands
+from titan._cli_texts import add_text_commands
+from titan._cli_animations import add_animation_commands
 from titan._cli_aliases import alias_group
 from titan.u6.cli import archives, graphics, maps, text, world
 from titan.u6.cli.archives import (
@@ -99,3 +105,10 @@ u6_app.command("font-export")(graphics.font_export_cmd)
 u6_app.command("look-dump")(text.look_dump_cmd)
 u6_app.command("book-dump")(text.book_dump_cmd)
 u6_app.command("schedule-dump")(world.schedule_dump_cmd)
+
+add_archive_commands(u6_app, "u6")
+add_picture_commands(u6_app, "u6")
+add_sound_commands(u6_app, "u6")
+add_placed_commands(u6_app, "u6")
+add_text_commands(u6_app, "u6")
+add_animation_commands(u6_app, "u6")

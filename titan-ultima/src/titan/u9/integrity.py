@@ -16,9 +16,9 @@ import hashlib
 import json
 import math
 import re
-from typing import cast
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import cast
 
 from titan.u9.fan_patch import COMPANION_MAP, installed_state, save_state
 from titan.u9.fixed import U9Fixed, U9FixedError
@@ -45,10 +45,10 @@ from titan.u9.process_data import (
     U9ProcessDataError,
     U9ProcessDataPrefix,
     U9ScriptedObjectProcessState,
-    U9SimpleProcessState,
-    U9SkeletonReformProcessState,
     U9ScriptedProcessState,
     U9ScriptTimerProcessState,
+    U9SimpleProcessState,
+    U9SkeletonReformProcessState,
 )
 from titan.u9.process_sections import U9ProcessSections
 from titan.u9.savegame import (

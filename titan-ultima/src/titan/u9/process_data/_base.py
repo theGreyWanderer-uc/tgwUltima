@@ -12,8 +12,8 @@ __all__ = [
 import math
 import struct
 from dataclasses import dataclass
-from titan.errors import InvalidDataError
 
+from titan.errors import InvalidDataError
 
 CAMERA_VERSION = 2
 MIN_PROCESS_TYPE = 1

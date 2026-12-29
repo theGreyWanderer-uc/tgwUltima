@@ -26,6 +26,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from titan._cutout import clear_magenta_fringe
+from titan.errors import TitanError
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.object_placement import (
     U9ModelBoundsProvider,
@@ -42,7 +43,6 @@ from titan.u9.sdinfo import U9SdInfo, U9SdInfoError
 from titan.u9.terrain import CHUNK_POINTS
 from titan.u9.texture import U9TextureError, decode_frame
 from titan.u9.types_dat import U9TypesDat
-from titan.errors import TitanError
 
 _TEXTURE_KEY_COUNT = 1024 * 32 * 4
 MAX_MAP_PIXELS_PER_CELL = 32

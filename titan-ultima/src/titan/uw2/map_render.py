@@ -15,9 +15,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
 from titan.uw2.exe_models import MODEL_ICON_ITEM_IDS, UW2ModelArchive
-from titan.uw2.instances import sub_tile_fraction
+from titan.uw2.instances import SUB_TILE_STEPS, sub_tile_fraction
 from titan.uw2.object_data import UW2AnimationTable, UW2CommonObjectTable
-from titan.uw2.palette import UW2Palette
+from titan.protocols import Palette
 
 from titan.uw2.render_common import (
     load_gr_textures,
@@ -26,13 +26,16 @@ from titan.uw2.render_common import (
     render_output_filename,
 )
 from titan.uw2.instances import (
-    REMOVABLE_WALL_ITEM,
-    THIN_WALL_ITEM,
+    BRIDGE_ITEM,
+    FORCE_FIELD_ITEM,
+    WALL_PICTURE_ITEMS,
     is_wall_mounted,
     object_material_for,
+    terrain_texture_id,
 )
 from titan.uw2.topology import (
     SIDES,
+    ceiling_bridges,
     clip_diagonal_floor_image,
     diagonal_hypotenuse_endpoints,
     find_door_object,
@@ -103,9 +106,147 @@ class ModelTrianglePrimitive:
     points: tuple[tuple[float, float], tuple[float, float], tuple[float, float]]
     fill: tuple[int, int, int, int]
     sort_key: tuple[float, float, int]
+    x: float = 0.0
+    y: float = 0.0
+    lift: int = 0
+    """Where the object stands that this is a part of, as for a sprite."""
+
+
+@dataclass
+class BridgePrimitive:
+    """A deck over one tile, level with the floors that have the same lift."""
+
+    texture_id: int
+    texture_kind: str
+    type_name: str
+    heading: int
+    x: int
+    y: int
+    sort_key: tuple[float, float, int]
+
+
+Primitive = (
+    FloorPrimitive
+    | SolidFillPrimitive
+    | WallPrimitive
+    | SpritePrimitive
+    | ModelTrianglePrimitive
+    | BridgePrimitive
+)
 
 
 log = logging.getLogger(__name__)
+
+
+class _Painter:
+    """Draws the parts of a map on a picture, whose top left corner is at the origin given."""
+
+    def __init__(self, args, textures: dict[str, dict[int, Image.Image]]) -> None:
+        self.args = args
+        self._textures = textures
+
+    def paint(
+        self, canvas: Image.Image, primitive: Primitive, left: float, top: float
+    ) -> None:
+        if isinstance(primitive, WallPrimitive):
+            texture = self._wall(primitive)
+            if texture is not None:
+                a, b, c, d = ((x - left, y - top) for x, y in primitive.quad)
+                draw_textured_parallelogram(canvas, texture, (a, b, c, d))
+        elif isinstance(primitive, ModelTrianglePrimitive):
+            points = [(round(x - left), round(y - top)) for x, y in primitive.points]
+            ImageDraw.Draw(canvas).polygon(points, fill=primitive.fill)
+        elif isinstance(primitive, SpritePrimitive):
+            image = primitive.image
+            x = round(primitive.x - image.width / 2 - left)
+            _overlay(canvas, image, x, round(primitive.y - image.height - top))
+        else:
+            tile = self._tile(primitive)
+            if tile is not None:
+                _overlay(
+                    canvas, tile, round(primitive.x - left), round(primitive.y - top)
+                )
+
+    def _tile(
+        self, primitive: FloorPrimitive | SolidFillPrimitive | BridgePrimitive
+    ) -> Image.Image | None:
+        kind = (
+            primitive.texture_kind
+            if isinstance(primitive, BridgePrimitive)
+            else "terrain"
+        )
+        texture = self._textures[kind].get(primitive.texture_id)
+        if texture is None:
+            return None
+        args = self.args
+        size = (args.tile_size, args.tile_size)
+        if isinstance(primitive, SolidFillPrimitive):
+            image = texture.resize(size, Image.Resampling.NEAREST)
+            image = ImageEnhance.Brightness(image).enhance(
+                max(0.05, args.solid_fill_brightness)
+            )
+            image.putalpha(Image.new("L", size, 210))
+            return image
+        if isinstance(primitive, BridgePrimitive):
+            texture = _turned(texture, primitive.heading, args.orientation)
+        else:
+            texture = transform_floor_texture(
+                texture, args.orientation, args.floor_texture_transform
+            )
+        image = texture.resize(size, Image.Resampling.NEAREST)
+        return clip_diagonal_floor_image(image, primitive.type_name, args.orientation)
+
+    def _wall(self, wall: WallPrimitive) -> Image.Image | None:
+        texture = self._textures[wall.texture_kind].get(wall.texture_id)
+        if texture is None:
+            if wall.texture_kind != "door":
+                return None
+            texture = make_door_fallback_texture()
+        elif wall.texture_kind in ("door", "tmflat", "tmobj"):
+            texture = texture.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        else:
+            return ImageEnhance.Brightness(texture).enhance(
+                SIDE_SHADE.get(wall.side, SIDE_SHADE["diagonal"])
+            )
+        return ImageEnhance.Brightness(texture).enhance(
+            1.08 if wall.texture_kind == "door" else 1.12
+        )
+
+
+def _turned(texture: Image.Image, heading: int, orientation: str) -> Image.Image:
+    """A bridge's texture as its heading turns it: its top is north for 0, east for 2."""
+    turn = {
+        2: Image.Transpose.ROTATE_270,
+        4: Image.Transpose.ROTATE_180,
+        6: Image.Transpose.ROTATE_90,
+    }.get(heading)
+    if turn is not None:
+        texture = texture.transpose(turn)
+    if orientation == "raw":  # south is up
+        texture = texture.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    return texture
+
+
+def _overlay(canvas: Image.Image, image: Image.Image, x: int, y: int) -> None:
+    """Lay *image* on *canvas*, or the part of it that is within."""
+    left, top = max(0, -x), max(0, -y)
+    if (
+        left < image.width
+        and top < image.height
+        and x < canvas.width
+        and y < canvas.height
+    ):
+        canvas.alpha_composite(image, (x + left, y + top), (left, top))
+
+
+def _sort_key(primitive: Primitive) -> tuple[float, float, int]:
+    return primitive.sort_key
+
+
+def _from_low_to_high(floor: FloorPrimitive) -> tuple[int, float, float]:
+    """Of two floors at the same place of the picture, the higher one is in front."""
+    down, across, lift = floor.sort_key
+    return lift, down, across
 
 
 def main() -> int:
@@ -214,6 +355,7 @@ def main() -> int:
     parser.add_argument(
         "--no-flat-objects", action="store_true", help="Do not draw flat object decals"
     )
+    parser.add_argument("--no-bridges", action="store_true", help="Do not draw bridges")
     parser.add_argument(
         "--solid-fill",
         choices=("none", "between", "adjacent", "interior", "bbox"),
@@ -340,7 +482,7 @@ def render_level(
     common_objects: UW2CommonObjectTable | None = None,
     animations: UW2AnimationTable | None = None,
     models: UW2ModelArchive | None = None,
-    palette: UW2Palette | None = None,
+    palette: Palette | None = None,
 ) -> Image.Image:
     tiles = level["tiles"]
     tile_map = {(tile["x"], tile["y"]): tile for tile in tiles}
@@ -354,6 +496,9 @@ def render_level(
     panels: list[WallPrimitive] = []
     sprites: list[SpritePrimitive] = []
     model_triangles: list[ModelTrianglePrimitive] = []
+    bridges: list[BridgePrimitive] = []
+    no_bridges = getattr(args, "no_bridges", False)
+    ceilings = set() if no_bridges else ceiling_bridges(level)
     solid_fill_coords = solid_cells_to_fill(tiles, tile_map, args.solid_fill)
     for tile in tiles:
         if (tile["x"], tile["y"]) not in solid_fill_coords:
@@ -401,6 +546,15 @@ def render_level(
             panels.extend(
                 make_flat_object_panels(tile, object_map, min_floor, y_size, args)
             )
+            panels.extend(
+                make_wall_pictures(
+                    tile, level, object_map, tile_map, min_floor, y_size, args
+                )
+            )
+        if not no_bridges:
+            bridges.extend(
+                make_bridges(tile, level, object_map, ceilings, min_floor, y_size, args)
+            )
         if not getattr(args, "no_objects", False):
             sprites.extend(
                 make_sprite_primitives(
@@ -434,105 +588,38 @@ def render_level(
             )
 
     min_x, min_y, max_x, max_y = primitive_bounds(
-        floors, solid_fills, panels, sprites, model_triangles, args.tile_size
+        [*floors, *solid_fills, *panels, *sprites, *model_triangles, *bridges],
+        args.tile_size,
     )
     width = int(np.ceil(max_x - min_x + args.margin * 2))
     height = int(np.ceil(max_y - min_y + args.margin * 2))
     origin_x = min_x - args.margin
     origin_y = min_y - args.margin
 
-    scene = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    scene_draw = ImageDraw.Draw(scene)
-    for floor in sorted(floors, key=lambda item: item.sort_key):
-        texture = textures.get(floor.texture_id)
-        if texture is None:
-            continue
-        texture = transform_floor_texture(
-            texture, args.orientation, args.floor_texture_transform
-        )
-        tile_image = texture.resize(
-            (args.tile_size, args.tile_size), Image.Resampling.NEAREST
-        )
-        tile_image = clip_diagonal_floor_image(
-            tile_image, floor.type_name, args.orientation
-        )
-        scene.alpha_composite(
-            tile_image, (round(floor.x - origin_x), round(floor.y - origin_y))
-        )
-
-    for solid in sorted(solid_fills, key=lambda item: item.sort_key):
-        texture = textures.get(solid.texture_id)
-        if texture is None:
-            continue
-        fill_image = texture.resize(
-            (args.tile_size, args.tile_size), Image.Resampling.NEAREST
-        )
-        fill_image = ImageEnhance.Brightness(fill_image).enhance(
-            max(0.05, args.solid_fill_brightness)
-        )
-        alpha = Image.new("L", fill_image.size, 210)
-        fill_image.putalpha(alpha)
-        scene.alpha_composite(
-            fill_image, (round(solid.x - origin_x), round(solid.y - origin_y))
-        )
-
-    for sprite in sorted(
-        (sprite for sprite in sprites if sprite.background),
-        key=lambda item: item.sort_key,
-    ):
-        sprite_x = round(sprite.x - sprite.image.width / 2 - origin_x)
-        sprite_y = round(sprite.y - sprite.image.height - origin_y)
-        scene.alpha_composite(sprite.image, (sprite_x, sprite_y))
-
-    depth_primitives: list[WallPrimitive | SpritePrimitive | ModelTrianglePrimitive] = [
-        *panels,
-        *(sprite for sprite in sprites if not sprite.background),
-        *model_triangles,
-    ]
-    depth_primitives.sort(key=lambda item: item.sort_key)
-    for primitive in depth_primitives:
-        if isinstance(primitive, SpritePrimitive):
-            sprite_x = round(primitive.x - primitive.image.width / 2 - origin_x)
-            sprite_y = round(primitive.y - primitive.image.height - origin_y)
-            scene.alpha_composite(primitive.image, (sprite_x, sprite_y))
-            continue
-        if isinstance(primitive, ModelTrianglePrimitive):
-            points = [
-                (round(x - origin_x), round(y - origin_y)) for x, y in primitive.points
-            ]
-            scene_draw.polygon(points, fill=primitive.fill)
-            continue
-        wall = primitive
-        source = {
+    painter = _Painter(
+        args,
+        {
+            "terrain": textures,
             "door": door_textures,
             "tmflat": tmflat_textures,
             "tmobj": tmobj_textures,
-        }.get(wall.texture_kind, textures)
-        texture = source.get(wall.texture_id)
-        if texture is None:
-            if wall.texture_kind == "door":
-                texture = make_door_fallback_texture()
-            elif wall.texture_kind in ("tmflat", "tmobj"):
-                continue
-            else:
-                continue
-        elif wall.texture_kind in ("door", "tmflat", "tmobj"):
-            texture = texture.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-        else:
-            texture = ImageEnhance.Brightness(texture).enhance(
-                SIDE_SHADE.get(wall.side, SIDE_SHADE["diagonal"])
-            )
-        if wall.texture_kind == "door":
-            texture = ImageEnhance.Brightness(texture).enhance(1.08)
-        elif wall.texture_kind in ("tmflat", "tmobj"):
-            texture = ImageEnhance.Brightness(texture).enhance(1.12)
-        shifted_quad = (
-            (wall.quad[0][0] - origin_x, wall.quad[0][1] - origin_y),
-            (wall.quad[1][0] - origin_x, wall.quad[1][1] - origin_y),
-            (wall.quad[2][0] - origin_x, wall.quad[2][1] - origin_y),
-            (wall.quad[3][0] - origin_x, wall.quad[3][1] - origin_y),
-        )
-        draw_textured_parallelogram(scene, texture, shifted_quad)
+        },
+    )
+    scene = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    upright: list[Primitive] = [
+        *panels,
+        *(s for s in sprites if not s.background),
+        *model_triangles,
+    ]
+    in_order: list[Primitive] = [
+        *sorted(floors, key=_from_low_to_high),
+        *sorted(solid_fills, key=_sort_key),
+        *sorted((s for s in sprites if s.background), key=_sort_key),
+        *sorted(upright, key=_sort_key),
+    ]
+    for primitive in in_order:
+        painter.paint(scene, primitive, origin_x, origin_y)
+    lay_bridges(scene, bridges, in_order, painter, origin_x, origin_y)
 
     scene = apply_level_lighting(scene, level, args)
 
@@ -632,7 +719,7 @@ def make_model_primitives(
     y_size: int,
     args,
     models: UW2ModelArchive,
-    palette: UW2Palette,
+    palette: Palette,
 ) -> list[ModelTrianglePrimitive]:
     """Project executable model triangles into cutaway screen space."""
     primitives: list[ModelTrianglePrimitive] = []
@@ -649,6 +736,12 @@ def make_model_primitives(
         object_lift = round(
             (float(obj.get("zpos", tile["floor_height"])) - float(min_floor))
             / max(float(args.floor_height_per_lift), 0.001)
+        )
+        stands_x, stands_y = project_point(
+            *transform_boundary_point(center_x, center_y, y_size, args.orientation),
+            object_lift,
+            args.tile_size,
+            args.lift_pixels,
         )
         for triangle in model.triangles:
             points: list[tuple[float, float]] = []
@@ -690,15 +783,139 @@ def make_model_primitives(
                     points=(points[0], points[1], points[2]),
                     fill=fill,
                     sort_key=(average_y, average_x, round(average_z * 1000)),
+                    x=stands_x,
+                    y=stands_y,
+                    lift=object_lift,
                 )
             )
     return primitives
 
 
+def make_bridges(
+    tile: dict,
+    level: dict,
+    object_map: dict[int, dict],
+    ceilings: set[int],
+    min_floor: int,
+    y_size: int,
+    args,
+) -> list[BridgePrimitive]:
+    """The bridges over a tile, but for the *ceilings* (:func:`ceiling_bridges`)."""
+    game = str(level.get("game", "uw2"))
+    bridges: list[BridgePrimitive] = []
+    for obj in iter_tile_objects(tile, object_map):
+        item_id, zpos = int(obj.get("item_id", 0)), int(obj.get("zpos", 0))
+        if item_id != BRIDGE_ITEM or obj.get("hidden") or obj["slot"] in ceilings:
+            continue
+        reference = object_material_for(obj, tile, game)
+        if reference is None:
+            continue
+        texture = (
+            terrain_texture_id(reference, level)
+            if reference.is_terrain
+            else reference.index
+        )
+        if texture is None:
+            continue
+        lift = round(
+            (zpos - float(min_floor)) / max(float(args.floor_height_per_lift), 0.001)
+        )
+        x, y = project_point(
+            *tile_origin(tile, y_size, args.orientation),
+            lift,
+            args.tile_size,
+            args.lift_pixels,
+        )
+        bridges.append(
+            BridgePrimitive(
+                texture_id=texture,
+                texture_kind="terrain" if reference.is_terrain else "tmobj",
+                type_name=tile["type_name"],
+                heading=int(obj.get("heading", 0)),
+                x=round(x),
+                y=round(y),
+                sort_key=(y, x, lift),
+            )
+        )
+    return bridges
+
+
+def lay_bridges(
+    scene: Image.Image,
+    bridges: list[BridgePrimitive],
+    drawn: list[Primitive],
+    painter: _Painter,
+    origin_x: float,
+    origin_y: float,
+) -> None:
+    """Draw the bridges over a finished picture, from the lowest to the highest.
+
+    A bridge covers what is drawn at its place, then what is in front of it is drawn
+    again: only there, and in the same order as before.
+    """
+    if not bridges:
+        return
+    size = painter.args.tile_size
+    boxes = np.array([_box(primitive, size) for primitive in drawn])
+    for bridge in sorted(bridges, key=lambda item: item.sort_key[2]):
+        left, top, right, bottom = _box(bridge, size)
+        # An even step, so that halves are rounded here as they were in the whole picture.
+        at_x = math.floor((left - origin_x) / 2) * 2
+        at_y = math.floor((top - origin_y) / 2) * 2
+        blank = Image.new("RGBA", (size + 2, size + 2), (0, 0, 0, 0))
+        painter.paint(blank, bridge, origin_x + at_x, origin_y + at_y)
+        mask = blank.getchannel("A")
+        near = (
+            (boxes[:, 0] < right)
+            & (boxes[:, 1] < bottom)
+            & (boxes[:, 2] > left)
+            & (boxes[:, 3] > top)
+        )
+        for index in np.flatnonzero(near):
+            if is_in_front(drawn[index], bridge, painter.args):
+                painter.paint(blank, drawn[index], origin_x + at_x, origin_y + at_y)
+        scene.paste(blank, (at_x, at_y), mask)
+
+
+def is_in_front(primitive: Primitive, bridge: BridgePrimitive, args) -> bool:
+    """Whether something hides a bridge where the two overlap in the picture.
+
+    One looks down here from the front right, so of two things at the same place of the
+    picture the higher one is in front. A floor is that if it is higher, and a thing if it
+    stands as high as the bridge or in front of its tile. A wall is as high as the bridge
+    just where the bridge's height meets it: one along the back or the left of the tile is
+    covered up to there, and one along the front or the right covers the bridge.
+    """
+    step, size = float(args.lift_pixels), float(args.tile_size)
+    lift = bridge.sort_key[2]
+    left, back = bridge.x + lift * step, bridge.y + lift * step
+    if isinstance(primitive, (FloorPrimitive, SolidFillPrimitive, BridgePrimitive)):
+        return primitive.sort_key[2] > lift
+    if isinstance(primitive, WallPrimitive):
+        raised = primitive.sort_key[2] * step
+        (ax, ay), (bx, by) = primitive.quad[2:]
+        across, down = (ax + bx) / 2 + raised - left, (ay + by) / 2 + raised - back
+        if abs(ay - by) < 1:
+            return down >= size / 2
+        if abs(ax - bx) < 1:
+            return across >= size / 2
+        return across + down > size
+    height = (
+        primitive.sort_key[2]
+        if isinstance(primitive, SpritePrimitive)
+        else primitive.lift
+    )
+    return (
+        height >= lift
+        or primitive.x + height * step >= left + size
+        or primitive.y + height * step >= back + size
+    )
+
+
 def _model_face_color(
     palette_index: int,
     vertices: list[tuple[float, float, float]],
-    palette: UW2Palette,
+    palette: Palette,
 ) -> tuple[int, int, int, int]:
     first, second, third = vertices
     edge_a = tuple(second[index] - first[index] for index in range(3))
@@ -1244,15 +1461,94 @@ def flat_object_texture(obj: dict) -> tuple[str | None, int]:
     borrow a level architectural texture and are handled as map geometry.
     """
     item_id = int(obj.get("item_id", 0))
-    if not is_wall_mounted(item_id) or item_id in (
-        THIN_WALL_ITEM,
-        REMOVABLE_WALL_ITEM,
-    ):
+    if not is_wall_mounted(item_id) or item_id in WALL_PICTURE_ITEMS:
         return None, 0
     reference = object_material_for(obj)
     if reference is None or reference.is_terrain:
         return None, 0
     return reference.source, reference.index
+
+
+def make_wall_pictures(
+    tile: dict,
+    level: dict,
+    object_map: dict[int, dict],
+    tile_map: dict[tuple[int, int], dict],
+    min_floor: int,
+    y_size: int,
+    args,
+) -> list[WallPrimitive]:
+    """The stairs, windows and banners of a tile, each over the wall it hangs on.
+
+    They are squares one tile wide with a wall texture of the level, so each is drawn
+    as a wall: as high as the walls of its tile are here, and just in front of them.
+    Force fields are left out, since what they show is nothing.
+    """
+    game = str(level.get("game", "uw2"))
+    pictures: list[WallPrimitive] = []
+    for obj in iter_tile_objects(tile, object_map):
+        item_id = int(obj.get("item_id", 0))
+        if item_id not in WALL_PICTURE_ITEMS or item_id == FORCE_FIELD_ITEM:
+            continue
+        if obj.get("hidden"):
+            continue
+        reference = object_material_for(obj, tile, game)
+        texture = None if reference is None else terrain_texture_id(reference, level)
+        if texture is None:
+            continue
+        height = wall_screen_height(tile, args)
+        if not args.no_obstruction_clip:
+            limit = obstruction_limited_wall_height(
+                tile, tile_map, min_floor, y_size, args
+            )
+            height = height if limit is None else min(height, limit)
+        side, a, b = wall_picture_line(tile, obj)
+        top_a, base_a = wall_corner_points(
+            tile, a, min_floor, y_size, args, height_override=height
+        )
+        top_b, base_b = wall_corner_points(
+            tile, b, min_floor, y_size, args, height_override=height
+        )
+        pictures.append(
+            WallPrimitive(
+                texture_id=texture,
+                texture_kind="terrain",
+                side=visual_side(side, args.orientation),
+                quad=(top_a, top_b, base_a, base_b),
+                sort_key=(
+                    max(base_a[1], base_b[1]) + 0.25,
+                    max(base_a[0], base_b[0]) + 0.25,
+                    floor_lift_units(tile, min_floor, args.floor_height_per_lift),
+                ),
+            )
+        )
+    return pictures
+
+
+def wall_picture_line(
+    tile: dict, obj: dict
+) -> tuple[str, tuple[float, float], tuple[float, float]]:
+    """Side and ends of the line a picture stands on, in tiles.
+
+    Its heading says which wall it hangs on, its place in the tile how far off: the first
+    and the last of the eight steps are the tile's edges.
+    """
+    x, y = int(tile["x"]), int(tile["y"])
+    heading = int(obj.get("heading", 0))
+    if heading % 2:
+        ends = diagonal_hypotenuse_endpoints(tile["type_name"], x, y)
+        if ends is not None:
+            return "diagonal", ends[0][0], ends[1][0]
+    if heading in (2, 6):
+        at = x + step_across(obj.get("in_tile_x", 4))
+        return ("right" if heading == 2 else "left"), (at, y), (at, y + 1)
+    at = y + step_across(obj.get("in_tile_y", 4))
+    return ("back" if heading == 4 else "front"), (x, at), (x + 1, at)
+
+
+def step_across(step: object) -> float:
+    """How far across its tile a step of 0 to 7 is, with the last one at the edge."""
+    return 1.0 if step == SUB_TILE_STEPS - 1 else sub_tile_fraction(step)
 
 
 def make_decal_panel(
@@ -1456,37 +1752,27 @@ def edge_points(
 
 
 def primitive_bounds(
-    floors: list[FloorPrimitive],
-    solid_fills: list[SolidFillPrimitive],
-    walls: list[WallPrimitive],
-    sprites: list[SpritePrimitive],
-    model_triangles: list[ModelTrianglePrimitive],
-    tile_size: int,
+    primitives: list[Primitive], tile_size: int
 ) -> tuple[float, float, float, float]:
-    xs: list[float] = []
-    ys: list[float] = []
-    for floor in floors:
-        xs.extend([floor.x, floor.x + tile_size])
-        ys.extend([floor.y, floor.y + tile_size])
-    for solid in solid_fills:
-        xs.extend([solid.x, solid.x + tile_size])
-        ys.extend([solid.y, solid.y + tile_size])
-    for wall in walls:
-        for x, y in wall.quad:
-            xs.append(x)
-            ys.append(y)
-    for sprite in sprites:
-        xs.extend(
-            [
-                sprite.x - sprite.image.width / 2,
-                sprite.x + sprite.image.width / 2,
-            ]
+    boxes = [_box(primitive, tile_size) for primitive in primitives]
+    lefts, tops, rights, bottoms = zip(*boxes)
+    return min(lefts), min(tops), max(rights), max(bottoms)
+
+
+def _box(primitive: Primitive, tile_size: int) -> tuple[float, float, float, float]:
+    """The rectangle of the picture a part of the map is in."""
+    if isinstance(primitive, SpritePrimitive):
+        half, height = primitive.image.width / 2, primitive.image.height
+        x, y = primitive.x, primitive.y
+        return x - half, y - height, x + half, y
+    if isinstance(primitive, (WallPrimitive, ModelTrianglePrimitive)):
+        points = (
+            primitive.quad if isinstance(primitive, WallPrimitive) else primitive.points
         )
-        ys.extend([sprite.y - sprite.image.height, sprite.y])
-    for triangle in model_triangles:
-        xs.extend(point[0] for point in triangle.points)
-        ys.extend(point[1] for point in triangle.points)
-    return min(xs), min(ys), max(xs), max(ys)
+        xs, ys = zip(*points)
+        return min(xs), min(ys), max(xs), max(ys)
+    x, y = primitive.x, primitive.y
+    return x, y, x + tile_size, y + tile_size
 
 
 def draw_textured_parallelogram(
@@ -1514,35 +1800,24 @@ def draw_textured_parallelogram(
         return
 
     inv = np.array([[e2[1], -e2[0]], [-e1[1], e1[0]]], dtype=np.float64) / det
-    dest = np.array(canvas, dtype=np.uint8)
-    src = np.array(texture.convert("RGBA"), dtype=np.uint8)
+    src = np.asarray(texture.convert("RGBA"))
     src_h, src_w = src.shape[:2]
-    origin = np.array(top_a, dtype=np.float64)
 
-    for py in range(min_y, max_y + 1):
-        for px in range(min_x, max_x + 1):
-            uv = inv @ (np.array([px + 0.5, py + 0.5], dtype=np.float64) - origin)
-            u, v = float(uv[0]), float(uv[1])
-            if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
-                continue
-            sx = min(src_w - 1, max(0, int(u * src_w)))
-            sy = min(src_h - 1, max(0, int(v * src_h)))
-            pixel = src[sy, sx]
-            alpha = int(pixel[3])
-            if alpha == 0:
-                continue
-            if alpha == 255:
-                dest[py, px] = pixel
-            else:
-                inv_alpha = 255 - alpha
-                dest[py, px, :3] = (
-                    pixel[:3] * alpha + dest[py, px, :3] * inv_alpha
-                ) // 255
-                dest[py, px, 3] = min(
-                    255, alpha + int(dest[py, px, 3]) * inv_alpha // 255
-                )
-
-    canvas.paste(Image.fromarray(dest, "RGBA"))
+    # Only the panel's own rectangle is read and written: a level has thousands of them.
+    box = (min_x, min_y, max_x + 1, max_y + 1)
+    across = np.arange(min_x, max_x + 1) + 0.5 - top_a[0]
+    down = (np.arange(min_y, max_y + 1) + 0.5 - top_a[1])[:, None]
+    u = inv[0, 0] * across + inv[0, 1] * down
+    v = inv[1, 0] * across + inv[1, 1] * down
+    inside = (u >= 0.0) & (u <= 1.0) & (v >= 0.0) & (v <= 1.0)
+    sx = np.clip((u * src_w).astype(int), 0, src_w - 1)
+    sy = np.clip((v * src_h).astype(int), 0, src_h - 1)
+    pixels = src[sy, sx].astype(int)
+    alpha = np.where(inside, pixels[..., 3], 0)[..., None]
+    pixels[..., 3] = 255
+    under = np.asarray(canvas.crop(box)).astype(int)
+    drawn = (pixels * alpha + under * (255 - alpha)) // 255
+    canvas.paste(Image.fromarray(drawn.astype(np.uint8), "RGBA"), box[:2])
 
 
 if __name__ == "__main__":

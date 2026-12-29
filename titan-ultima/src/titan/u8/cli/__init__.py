@@ -25,6 +25,12 @@ from titan.u8.palette_browser_ui import register_u8_palette_browser
 from titan.u8.world_search_ui import register_u8_world_search
 
 from titan.u8.cli import palettes, shapes, audio, gamedata, saves, maps
+from titan._cli_archives import add_archive_commands
+from titan._cli_pictures import add_picture_commands
+from titan._cli_placed import add_placed_commands
+from titan._cli_sounds import add_sound_commands
+from titan._cli_texts import add_text_commands
+from titan._cli_animations import add_animation_commands
 from titan._cli_aliases import alias_group
 
 u8_app = typer.Typer(
@@ -72,3 +78,10 @@ u8_app.command("map-render")(maps.map_render_cmd)
 u8_app.command("map-render-all")(maps.map_render_all_cmd)
 u8_app.command("map-sample")(maps.map_sample_cmd)
 u8_app.command("map-sample-all")(maps.map_sample_all_cmd)
+
+add_archive_commands(u8_app, "u8")
+add_picture_commands(u8_app, "u8")
+add_sound_commands(u8_app, "u8")
+add_placed_commands(u8_app, "u8")
+add_text_commands(u8_app, "u8")
+add_animation_commands(u8_app, "u8")

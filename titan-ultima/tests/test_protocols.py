@@ -68,12 +68,14 @@ def _u9_flx(entries: list[bytes | None]) -> bytes:
 
 
 def _archives():
+    import struct
     from pathlib import Path
 
     from titan.flex import FlexArchive
     from titan.u6.lib import U6Library
     from titan.u7.flex import U7FlexArchive
     from titan.u9.flx_archive import U9FlxArchive
+    from titan.uw1.ark import UW1ArkArchive
     from titan.uw2.ark import ArkArchive, ArkBlock
 
     flex, u7 = FlexArchive(), U7FlexArchive()
@@ -88,6 +90,7 @@ def _archives():
         [ArkBlock(0, 6, 0, 3, 3), ArkBlock(1, 0, 0, 0, 0), ArkBlock(2, 9, 0, 5, 5)],
         (3).to_bytes(2, "little") + bytes(4),
     )
+    first_ark = UW1ArkArchive(struct.pack("<H3I", 3, 14, 0, 17) + b"one" + b"three")
     return {
         "flex": (flex, [b"one", None, b"three"]),
         "u7flex": (u7, [b"one", None, b"three"]),
@@ -96,11 +99,14 @@ def _archives():
             [b"one", None, b"three"],
         ),
         "u6lib": (lib, [None, b"one", None]),
+        "uw1ark": (first_ark, [b"one", None, b"three"]),
         "uw2ark": (ark, [b"one", None, b"three"]),
     }
 
 
-@pytest.mark.parametrize("kind", ["flex", "u7flex", "u9flx", "u6lib", "uw2ark"])
+@pytest.mark.parametrize(
+    "kind", ["flex", "u7flex", "u9flx", "u6lib", "uw1ark", "uw2ark"]
+)
 def test_every_indexed_archive_meets_the_protocol(kind: str) -> None:
     from titan.protocols import IndexedArchive
 

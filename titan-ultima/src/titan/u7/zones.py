@@ -11,6 +11,7 @@ __all__ = [
     "U7ZoneProfileError",
     "available_zone_profiles",
     "build_zone_highlight_rects",
+    "zones",
 ]
 
 
@@ -49,6 +50,12 @@ def _parse_hex_rgba(color: str) -> tuple[int, int, int, int]:
     except ValueError as exc:
         raise U7ZoneProfileError(f"Invalid color '{color}' in zone profile.") from exc
     return (r, g, b, a)
+
+
+def zones(profile: str) -> list[dict]:
+    """The zones of *profile*, each with its ``id``, ``name`` and ``rects``, whose corners
+    (``tx0``, ``ty0``, ``tx1``, ``ty1``) are both in it."""
+    return _load_profile(profile)["zones"]
 
 
 def _load_profile(profile: str) -> dict:

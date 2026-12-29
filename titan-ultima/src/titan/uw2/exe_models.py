@@ -1,7 +1,9 @@
-"""Ultima Underworld built-in 3D models stored inside ``UW2.EXE``.
+"""Ultima Underworld built-in 3D models stored inside ``UW2.EXE`` and ``UW.EXE``.
 
 Decoder follows published model-node format. It intentionally reads model
 palette entries from executable instead of embedding tables from other tools.
+Both games store their models the same way; the table of their colours has five
+bytes a model in the second game and four in the first (:meth:`UW2ModelArchive.textures`).
 """
 
 from __future__ import annotations
@@ -86,6 +88,16 @@ UW2_BUILDS = (
     (0x550E0, 0x59AA64D4, 0x5517A, 0x6947A),
 )
 
+UW1_SIGNATURE = 0x40064AB6
+"""What the first game's table of models starts with, in all of its builds."""
+
+UW1_BASE = 0x8E
+"""The first game's models are counted from here on, past the start of the table."""
+
+UW1_INFO_ROWS = bytes.fromhex("01e40000 02b6b000 02646c00 02646c00 02646c00")
+"""The colours of the first game's models 3 to 7 (the bench to the boulders): where they
+are in the file differs between its builds, and nothing points there."""
+
 ITEM_MODEL_INDEX = {
     0x0150: 0x03,  # bench
     0x0151: 0x08,  # arrow
@@ -124,7 +136,7 @@ def shaded_palette_index(colors, palette_index: int, shade: int) -> int:
     darken it - "the same calculations and palette indexing rules apply here"
     as for the Gouraud table, per ``uw-formats.txt``. The palette is laid out in
     short darkening ramps, so the step is simply the next entries along: grey
-    ``0xCA`` runs 96 to 24 over five steps, the chair's brown ``0x8F`` 132 to
+    ``0xCA`` runs 97 to 24 over five steps, the chair's brown ``0x8F`` 133 to
     44. Faces of one model use different steps, which is the shading the game
     shows on a chest or a bed and we drew flat.
 
@@ -238,12 +250,16 @@ class UW2ModelArchive:
         table_offset: int,
         base_offset: int,
         info_offset: int,
+        info_size: int = 5,
+        color_base: int = 0x2680,
     ) -> None:
         self.data = data
         self.source = source
         self.table_offset = table_offset
         self.base_offset = base_offset
         self.info_offset = info_offset
+        self.info_size = info_size
+        self.color_base = color_base
         self.offsets = struct.unpack_from(f"<{MODEL_COUNT}H", data, table_offset)
         self._cache: dict[int, UW2Model] = {}
 
@@ -259,7 +275,7 @@ class UW2ModelArchive:
                 continue
             if struct.unpack_from("<I", data, table_offset)[0] == signature:
                 if info_offset + MODEL_COUNT * 5 > len(data):
-                    raise UW2ModelError(f"UW2 model information table exceeds {source}")
+                    raise UW2ModelError(f"model information table exceeds {source}")
                 return cls(
                     data,
                     source=source,
@@ -267,6 +283,18 @@ class UW2ModelArchive:
                     base_offset=base_offset,
                     info_offset=info_offset,
                 )
+        table_offset = data.find(struct.pack("<I", UW1_SIGNATURE))
+        colors = data.find(UW1_INFO_ROWS)
+        if table_offset >= 0 and colors >= 0:
+            return cls(
+                data,
+                source=source,
+                table_offset=table_offset,
+                base_offset=table_offset + UW1_BASE,
+                info_offset=colors - 3 * 4,
+                info_size=4,
+                color_base=0x2920,
+            )
         raise UW2ModelError(f"no supported UW2 model table found in {source}")
 
     def model_for_item(self, item_id: int) -> UW2Model | None:
@@ -275,13 +303,13 @@ class UW2ModelArchive:
 
     def model(self, index: int) -> UW2Model:
         if index < 0 or index >= MODEL_COUNT:
-            raise UW2ModelError(f"UW2 model index must be in 0..31: {index}")
+            raise UW2ModelError(f"model index must be in 0..31: {index}")
         cached = self._cache.get(index)
         if cached is not None:
             return cached
         source_offset = self.base_offset + self.offsets[index]
         if source_offset + 10 > len(self.data):
-            raise UW2ModelError(f"UW2 model {index:#04x} starts outside {self.source}")
+            raise UW2ModelError(f"model {index:#04x} starts outside {self.source}")
         extents = tuple(
             _fixed(struct.unpack_from("<h", self.data, source_offset + 4 + axis * 2)[0])
             for axis in range(3)
@@ -291,6 +319,7 @@ class UW2ModelArchive:
             self.data,
             model_index=index,
             palette=self._model_palette(index),
+            color_base=self.color_base,
             state=state,
             source=self.source,
         )
@@ -322,16 +351,34 @@ class UW2ModelArchive:
 
         One model carries :data:`INFO_INDIRECT_FIRST_COLOR`; see there.
         """
-        offset = self.info_offset + index * 5
+        offset = self.info_offset + index * self.info_size
         header = self.data[offset]
         count = header & 0x0F
         if count == 0:
             return (0,)
-        count = min(count, MODEL_PALETTE_MAX)
+        count = min(count, self.info_size - 1)
         colors = list(self.data[offset + 1 : offset + 1 + count])
         if header & INFO_INDIRECT_FIRST_COLOR and colors:
             colors[0] = MOONGATE_FIRST_COLOR
         return tuple(colors)
+
+    def textures(self, index: int) -> range:
+        """The images of ``TMOBJ.GR`` the textured faces of a model can show: an object
+        picks one of them. Empty for a model whose textures come from the level.
+
+        The second game's entry ends with the first image and how many there are. The first
+        game's has one byte for both: the image in the low five bits, and above them the
+        highest number that is added to it.
+        """
+        offset = self.info_offset + index * self.info_size
+        if self.data[offset] & 7 > 2:
+            return range(0)  # the model has a third colour there
+        if self.info_size == 5:
+            first, count = self.data[offset + 3 : offset + 5]
+        else:
+            both = self.data[offset + 3]
+            first, count = both & 0x1F, (both >> 5) + 1 if both else 0
+        return range(first, first + count)
 
 
 class _ModelParser:
@@ -341,12 +388,14 @@ class _ModelParser:
         *,
         model_index: int,
         palette: tuple[int, ...],
+        color_base: int,
         state: _ModelState,
         source: str,
     ) -> None:
         self.data = data
         self.model_index = model_index
         self.palette = palette
+        self.color_base = color_base
         self.state = state
         self.source = source
         self.active_streams: set[int] = set()
@@ -364,10 +413,10 @@ class _ModelParser:
         gouraud: bool = False,
     ) -> None:
         if depth > 128:
-            raise UW2ModelError(f"UW2 model {self.model_index:#04x} node tree too deep")
+            raise UW2ModelError(f"model {self.model_index:#04x} node tree too deep")
         if position in self.active_streams:
             raise UW2ModelError(
-                f"UW2 model {self.model_index:#04x} cyclic node stream at {position:#x}"
+                f"model {self.model_index:#04x} cyclic node stream at {position:#x}"
             )
         self.active_streams.add(position)
         reader = _Reader(self.data, position, self.source)
@@ -574,7 +623,7 @@ class _ModelParser:
                     reader.u16()
                 else:
                     raise UW2ModelError(
-                        f"UW2 model {self.model_index:#04x} unknown node "
+                        f"model {self.model_index:#04x} unknown node "
                         f"{command:#06x} at {command_offset:#x} in {self.source}"
                     )
         finally:
@@ -597,7 +646,7 @@ class _ModelParser:
     def _vertex(self, index: int) -> ModelVertex:
         if index >= len(self.state.vertices):
             raise UW2ModelError(
-                f"UW2 model {self.model_index:#04x} references undefined vertex {index}"
+                f"model {self.model_index:#04x} references undefined vertex {index}"
             )
         return self.state.vertices[index]
 
@@ -606,7 +655,7 @@ class _ModelParser:
             # See CHEST_COLOR_SLOT: its faces ask for the grey, the game shows
             # the brown, and no instance field can be choosing between them.
             return self.palette[min(CHEST_COLOR_SLOT, len(self.palette) - 1)]
-        index = (color_offset - 0x2680) // 2
+        index = (color_offset - self.color_base) // 2
         if not 0 <= index < len(self.palette):
             # Reaching past the model's own table means the engine, not the
             # model, chooses this colour. Only the gem does it in a way that
@@ -810,7 +859,7 @@ class _Reader:
     def _require(self, count: int) -> None:
         if self.position + count > len(self.data):
             raise UW2ModelError(
-                f"UW2 model read exceeds {self.source} at {self.position:#x}"
+                f"model read exceeds {self.source} at {self.position:#x}"
             )
 
     def skip(self, count: int) -> None:

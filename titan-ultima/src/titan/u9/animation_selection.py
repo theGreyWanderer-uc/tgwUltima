@@ -21,8 +21,8 @@ __all__ = [
 import re
 from dataclasses import dataclass
 
-from titan.u9.animation_labels import U9AnimationLabels
 from titan.errors import TitanError
+from titan.u9.animation_labels import U9AnimationLabels
 
 
 class U9AnimationSelectionError(TitanError):

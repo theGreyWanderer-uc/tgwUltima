@@ -65,6 +65,7 @@ __all__ = [
     "U9AnimationPart",
     "U9AnimationSuffix",
     "U9Animations",
+    "read_clip_head",
 ]
 
 import math
@@ -72,8 +73,8 @@ import os
 import struct
 from dataclasses import dataclass
 
-from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 
 ENTRY_HEADER_STRUCT = "<7i"
 ENTRY_HEADER_SIZE = struct.calcsize(ENTRY_HEADER_STRUCT)
@@ -510,6 +511,22 @@ class U9Animations:
             if animation is not None:
                 result.append(animation)
         return result
+
+
+def read_clip_head(data: bytes, animation_id: int = 0) -> tuple[str, tuple[int, ...]]:
+    """The source name of the clip in *data* and the IDs of the parts it moves, without
+    reading its transforms: enough to list all of ``anim.flx`` at once."""
+    if len(data) < ENTRY_HEADER_SIZE:
+        raise U9AnimationError(f"animation {animation_id}: too small for its header")
+    length = struct.unpack_from(ENTRY_HEADER_STRUCT, data)[-1]
+    name, pos = _read_bytes(
+        data, ENTRY_HEADER_SIZE, length, animation_id, "source name"
+    )
+    size, pos = _read_count(data, pos, animation_id, "part-registry size")
+    raw, pos = _read_bytes(data, pos, size * 4, animation_id, "part-registry block")
+    count, pos = _read_count(data, pos, animation_id, "part count")
+    ids = struct.unpack(f"<{size}i", raw)[:count]
+    return name.decode("ascii", errors="replace"), ids
 
 
 def _read_i32(

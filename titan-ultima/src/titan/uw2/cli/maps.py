@@ -6,30 +6,26 @@ import json
 import struct
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated, Literal, Optional
-
-from titan._resolution import Resolution
+from typing import Annotated, Optional
 
 import typer
 
+from titan import _cli_uw_maps as uw
 from titan._cli_aliases import TextOrJson
-from titan._config import DEFAULT_OUTPUT, export_output
+from titan._config import export_output
 from titan._meta import meta
 from titan.uw2.cli._common import (
     CeilingSourceOption,
     GameDirOption,
+    NameFilesOption,
     SlotsOption,
-    ZScaleOption,
     _require_file,
     _require_uw2_game_directory,
     _uw2_data_file,
 )
-from titan.uw2.grid_render import COORDINATE_MODES, render_grids_direct
+from titan.uw2.grid_render import render_grids_direct
 from titan.uw2.map3d import (
-    BACKENDS,
     DEFAULT_ZOOM,
-    DOWNSAMPLE_FILTERS,
-    TEXTURE_FILTERS,
     export_map_scene,
     render_map_scene,
     render_stacked_worlds,
@@ -42,7 +38,6 @@ from titan.uw2.map_pipeline import (
     verify_maps,
 )
 from titan.uw2.scene3d import (
-    CEILING_SOURCES,
     DEFAULT_Z_SCALE,
     UW2SceneError,
     parse_tile_region,
@@ -126,11 +121,7 @@ def cmd_map_grid(args: SimpleNamespace) -> int:
     if not _require_file(lev_path, "map archive"):
         return 1
     slots = args.slots if args.slots else [0]
-    options = {
-        key: value
-        for key, value in vars(args).items()
-        if key not in {"gamedir", "output", "slots"}
-    }
+    options = uw.options_of(vars(args), "gamedir", "output", "slots")
     try:
         written = render_grids_direct(
             game_directory, args.output, slots=slots, **options
@@ -259,20 +250,16 @@ def cmd_map_render(args: SimpleNamespace) -> int:
     workdir = Path(args.workdir or output / "_map_data")
     reuse_workdir = bool(getattr(args, "reuse_workdir", False))
     keep_intermediates = bool(getattr(args, "keep_intermediates", False))
-    render_options = {
-        key: value
-        for key, value in vars(args).items()
-        if key
-        not in {
-            "gamedir",
-            "output",
-            "workdir",
-            "slots",
-            "reuse_workdir",
-            "keep_intermediates",
-            "resolution",
-        }
-    }
+    render_options = uw.options_of(
+        vars(args),
+        "gamedir",
+        "output",
+        "workdir",
+        "slots",
+        "reuse_workdir",
+        "keep_intermediates",
+        "resolution",
+    )
     try:
         if reuse_workdir:
             written = render_maps(
@@ -303,39 +290,13 @@ def cmd_map_render(args: SimpleNamespace) -> int:
     except (OSError, KeyError, ValueError) as error:
         typer.echo(f"ERROR: {error}", err=True)
         return exit_code(error)
-    from titan._results import record_output
-    from titan._resolution import resolution_factor, scale_file
-
-    factor = resolution_factor(getattr(args, "resolution", "full"))
-    for path in written:
-        scale_file(path, factor)  # renders at full size, then shrinks
-        typer.echo(f"Rendered UU2 map: {path}")
-        record_output(path)  # the folder may be titan's own: report each PNG
+    uw.report_maps(written, "Rendered UU2 map", getattr(args, "resolution", "full"))
     return 0
 
 
-def _validate_view_options(
-    *,
-    downsample_filter: str | None = None,
-    texture_filter: str | None = None,
-    backend: str | None = None,
-    ceiling_source: str | None = None,
-) -> None:
-    """Reject bad choices as usage errors rather than runtime failures."""
-    checks = (
-        ("--downsample-filter", downsample_filter, tuple(DOWNSAMPLE_FILTERS)),
-        ("--texture-filter", texture_filter, TEXTURE_FILTERS),
-        ("--backend", backend, BACKENDS),
-        ("--ceiling-source", ceiling_source, CEILING_SOURCES),
-    )
-    for hint, value, allowed in checks:
-        if value is not None and value not in allowed:
-            raise typer.BadParameter(
-                f"must be one of {', '.join(allowed)}", param_hint=hint
-            )
-
-
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="export", results=("files",), params={"output": "output-dir"}
+)
 def map_extract_cmd(
     output: Annotated[
         str, typer.Option("-o", "--output-dir", help="Extraction directory")
@@ -352,7 +313,8 @@ def map_extract_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="check",
     results=("json", "text"),
     params={"output_format": "format", "output": "output-file"},
 )
@@ -377,84 +339,44 @@ def map_verify_cmd(
     )
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="render", results=("files",), params={"output": "output-dir"}
+)
 def map_3d_render_cmd(
-    output: Annotated[
-        Optional[str], typer.Option("-o", "--output-dir", help=DEFAULT_OUTPUT.strip())
-    ] = None,
+    output: uw.OutputDirOption = None,
     slot: Annotated[
         Optional[list[int]],
         typer.Option("--slot", help="Zero-based LEV.ARK map slot; repeat as needed"),
     ] = None,
-    region: Annotated[
-        Optional[str],
-        typer.Option("--region", help="Inclusive tile bounds: x1,y1,x2,y2"),
-    ] = None,
-    views: Annotated[
-        Optional[list[str]],
-        typer.Option(
-            "--view",
-            help="iso-ne/nw/se/sw, low-ne, low-nw, south, low-s, top, or plan",
-        ),
-    ] = None,
-    size: Annotated[int, typer.Option("--size", help="Square PNG size")] = 1200,
-    plan_scale: Annotated[
-        int,
-        typer.Option(
-            "--plan-scale",
-            help="Tile size for self-sizing views, in multiples of 64 pixels",
-        ),
-    ] = 1,
-    native: Annotated[
-        bool,
-        typer.Option(
-            "--native",
-            help="Size every view so no floor tile falls below native resolution",
-        ),
-    ] = False,
-    width: Annotated[
-        Optional[int], typer.Option("--width", help="Override --size horizontally")
-    ] = None,
-    height: Annotated[
-        Optional[int], typer.Option("--height", help="Override --size vertically")
-    ] = None,
-    include_ceilings: Annotated[bool, typer.Option("--include-ceilings")] = False,
-    no_sprites: Annotated[bool, typer.Option("--no-sprites")] = False,
-    model_scale: Annotated[float, typer.Option("--model-scale")] = 1.0,
-    sprite_scale: Annotated[float, typer.Option("--sprite-scale")] = 1.0,
-    tick: Annotated[int, typer.Option("--tick", help="ANIMO animation tick")] = 0,
+    region: uw.RegionOption = None,
+    views: uw.ViewsOption = None,
+    size: uw.SizeOption = 1200,
+    plan_scale: uw.PlanScaleOption = 1,
+    native: uw.NativeOption = False,
+    width: uw.WidthOption = None,
+    height: uw.HeightOption = None,
+    include_ceilings: uw.IncludeCeilingsOption = False,
+    no_sprites: uw.NoSpritesOption = False,
+    model_scale: uw.SceneModelScaleOption = 1.0,
+    sprite_scale: uw.SpriteScaleOption = 1.0,
+    tick: uw.TickOption = 0,
     ceiling_source: CeilingSourceOption = "runtime",
-    z_scale: ZScaleOption = DEFAULT_Z_SCALE,
-    zoom: Annotated[
-        float, typer.Option("--zoom", help="Above 1.0 crops closer in")
-    ] = DEFAULT_ZOOM,
-    fit_margin: Annotated[
-        float, typer.Option("--fit-margin", help="Extra framing around the map")
-    ] = 1.0,
-    supersample: Annotated[
-        int, typer.Option("--supersample", help="Render at N x, then downsample")
-    ] = 1,
-    downsample_filter: Annotated[
-        str, typer.Option("--downsample-filter", help="lanczos, nearest, or box")
-    ] = "lanczos",
-    texture_filter: Annotated[
-        str,
-        typer.Option("--texture-filter", help="linear, or nearest for crisp pixels"),
-    ] = "linear",
-    texture_scale: Annotated[
-        int, typer.Option("--texture-scale", help="Nearest pre-scale for textures")
-    ] = 1,
-    backend: Annotated[
-        str, typer.Option("--backend", help="pyvista, software, or auto")
-    ] = "auto",
-    name_files: Annotated[bool, typer.Option("--name-files")] = False,
+    z_scale: uw.ZScaleOption = DEFAULT_Z_SCALE,
+    zoom: uw.ZoomOption = DEFAULT_ZOOM,
+    fit_margin: uw.FitMarginOption = 1.0,
+    supersample: uw.SupersampleOption = 1,
+    downsample_filter: uw.DownsampleFilterOption = "lanczos",
+    texture_filter: uw.TextureFilterOption = "linear",
+    texture_scale: uw.TextureScaleOption = 1,
+    backend: uw.BackendOption = "auto",
+    name_files: NameFilesOption = False,
     gamedir: GameDirOption = None,
 ) -> None:
     """Render textured UU2 tile geometry and individually placed objects."""
     output = export_output(output, "uw2", "map-3d-render")
     views = views or ["iso-ne", "top"]
     slot = slot if slot else [0]
-    _validate_view_options(
+    uw.validate_view_options(
         downsample_filter=downsample_filter,
         texture_filter=texture_filter,
         backend=backend,
@@ -463,11 +385,11 @@ def map_3d_render_cmd(
     raise SystemExit(cmd_map_3d_render(SimpleNamespace(**locals())))
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="render", results=("files",), params={"output": "output-dir"}
+)
 def map_stack_cmd(
-    output: Annotated[
-        Optional[str], typer.Option("-o", "--output-dir", help=DEFAULT_OUTPUT.strip())
-    ] = None,
+    output: uw.OutputDirOption = None,
     worlds: Annotated[
         Optional[list[str]],
         typer.Option("--world", help="World-name slug filter; repeat as needed"),
@@ -476,48 +398,31 @@ def map_stack_cmd(
         Optional[int],
         typer.Option("--max-levels", help="Only the first N levels per world"),
     ] = None,
-    views: Annotated[
-        Optional[list[str]],
-        typer.Option("--view", help="iso-ne/nw/se/sw, low-ne, low-nw, or top"),
-    ] = None,
-    size: Annotated[int, typer.Option("--size", help="Square PNG size")] = 2400,
-    width: Annotated[
-        Optional[int], typer.Option("--width", help="Override --size horizontally")
-    ] = None,
-    height: Annotated[
-        Optional[int], typer.Option("--height", help="Override --size vertically")
-    ] = None,
-    stack_gap: Annotated[
-        float, typer.Option("--stack-gap", help="Vertical distance between levels")
-    ] = 7.0,
-    stagger_x: Annotated[float, typer.Option("--stagger-x")] = 0.0,
-    stagger_y: Annotated[float, typer.Option("--stagger-y")] = 0.0,
-    include_ceilings: Annotated[bool, typer.Option("--include-ceilings")] = False,
-    include_sprites: Annotated[
-        bool, typer.Option("--include-sprites", help="Also place object billboards")
-    ] = False,
-    tick: Annotated[int, typer.Option("--tick", help="ANIMO animation tick")] = 0,
+    views: uw.ViewsOption = None,
+    size: uw.SizeOption = 2400,
+    width: uw.WidthOption = None,
+    height: uw.HeightOption = None,
+    stack_gap: uw.StackGapOption = 7.0,
+    stagger_x: uw.StaggerXOption = 0.0,
+    stagger_y: uw.StaggerYOption = 0.0,
+    include_ceilings: uw.IncludeCeilingsOption = False,
+    include_sprites: uw.IncludeSpritesOption = False,
+    tick: uw.TickOption = 0,
     ceiling_source: CeilingSourceOption = "runtime",
-    z_scale: ZScaleOption = DEFAULT_Z_SCALE,
-    zoom: Annotated[float, typer.Option("--zoom")] = DEFAULT_ZOOM,
-    fit_margin: Annotated[float, typer.Option("--fit-margin")] = 1.15,
-    supersample: Annotated[int, typer.Option("--supersample")] = 1,
-    downsample_filter: Annotated[
-        str, typer.Option("--downsample-filter", help="lanczos, nearest, or box")
-    ] = "lanczos",
-    texture_filter: Annotated[
-        str, typer.Option("--texture-filter", help="linear or nearest")
-    ] = "nearest",
-    texture_scale: Annotated[int, typer.Option("--texture-scale")] = 4,
-    backend: Annotated[
-        str, typer.Option("--backend", help="pyvista, software, or auto")
-    ] = "auto",
+    z_scale: uw.ZScaleOption = DEFAULT_Z_SCALE,
+    zoom: uw.ZoomOption = DEFAULT_ZOOM,
+    fit_margin: uw.FitMarginOption = 1.15,
+    supersample: uw.SupersampleOption = 1,
+    downsample_filter: uw.DownsampleFilterOption = "lanczos",
+    texture_filter: uw.TextureFilterOption = "nearest",
+    texture_scale: uw.TextureScaleOption = 4,
+    backend: uw.BackendOption = "auto",
     gamedir: GameDirOption = None,
 ) -> None:
     """Render each world's levels as one vertically stacked cutaway."""
     output = export_output(output, "uw2", "map-stack")
     views = views or ["iso-ne"]
-    _validate_view_options(
+    uw.validate_view_options(
         downsample_filter=downsample_filter,
         texture_filter=texture_filter,
         backend=backend,
@@ -526,75 +431,46 @@ def map_stack_cmd(
     raise SystemExit(cmd_map_stack(SimpleNamespace(**locals())))
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="export", results=("files",), params={"output": "output-dir"}
+)
 def map_3d_export_cmd(
-    output: Annotated[
-        Optional[str], typer.Option("-o", "--output-dir", help=DEFAULT_OUTPUT.strip())
-    ] = None,
+    output: uw.OutputDirOption = None,
     slot: Annotated[
         int, typer.Option("--slot", help="Zero-based LEV.ARK map slot")
     ] = 0,
-    region: Annotated[
-        Optional[str],
-        typer.Option("--region", help="Inclusive tile bounds: x1,y1,x2,y2"),
-    ] = None,
-    include_ceilings: Annotated[bool, typer.Option("--include-ceilings")] = False,
-    no_sprites: Annotated[bool, typer.Option("--no-sprites")] = False,
-    model_scale: Annotated[float, typer.Option("--model-scale")] = 1.0,
-    sprite_scale: Annotated[float, typer.Option("--sprite-scale")] = 1.0,
-    tick: Annotated[int, typer.Option("--tick", help="ANIMO animation tick")] = 0,
+    region: uw.RegionOption = None,
+    include_ceilings: uw.IncludeCeilingsOption = False,
+    no_sprites: uw.NoSpritesOption = False,
+    model_scale: uw.SceneModelScaleOption = 1.0,
+    sprite_scale: uw.SpriteScaleOption = 1.0,
+    tick: uw.TickOption = 0,
     ceiling_source: CeilingSourceOption = "runtime",
-    z_scale: ZScaleOption = DEFAULT_Z_SCALE,
-    name_files: Annotated[bool, typer.Option("--name-files")] = False,
+    z_scale: uw.ZScaleOption = DEFAULT_Z_SCALE,
+    name_files: NameFilesOption = False,
     gamedir: GameDirOption = None,
 ) -> None:
     """Export textured UU2 map GLB; retain every placed item as named nodes."""
     output = export_output(output, "uw2", "map-3d-export")
-    _validate_view_options(ceiling_source=ceiling_source)
+    uw.validate_view_options(ceiling_source=ceiling_source)
     raise SystemExit(cmd_map_3d_export(SimpleNamespace(**locals())))
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("files",),
     params={"output": "output-dir", "workdir": "working-dir"},
-    # drawn only while the matching "no ..." switch is off
-    option_alternatives={
-        "no_objects": ("tick", "object_scale"),
-        "no_models": ("model_style", "model_icon_scale", "model_scale"),
-        "no_lighting": ("min_brightness",),
-    },
-    option_groups={
-        "debug_grid": ("grid_label_step", "grid_coordinate_mode"),
-        "solid_fill": ("solid_fill_texture", "solid_fill_brightness"),
-    },
+    option_alternatives={**uw.RENDER_ALTERNATIVES, "no_lighting": ("min_brightness",)},
+    option_groups=uw.RENDER_GROUPS,
     option_sets={
-        "Geometry": (
-            "tile_size",
-            "lift_pixels",
-            "floor_height_per_lift",
-            "wall_height_scale",
-            "max_wall_height",
-            "no_obstruction_clip",
-            "margin",
-            "background",
-            "orientation",
-            "floor_texture_transform",
-        ),
+        "Geometry": uw.RENDER_GEOMETRY,
         "Intermediate files": ("workdir", "keep_intermediates", "reuse_workdir"),
     },
 )
 def map_render_cmd(
-    output: Annotated[
-        Optional[str],
-        typer.Option(
-            "-o", "--output-dir", help="Rendered PNG directory" + DEFAULT_OUTPUT
-        ),
-    ] = None,
-    resolution: Annotated[
-        Resolution,
-        typer.Option("--resolution", help="Output size in percent of full resolution"),
-    ] = "25",
+    output: uw.OutputDirOption = None,
+    resolution: uw.ResolutionOption = "25",
     slots: SlotsOption = None,
     workdir: Annotated[
         Optional[str],
@@ -614,88 +490,35 @@ def map_render_cmd(
             help="Use legacy extracted workdir instead of original archives",
         ),
     ] = False,
-    tile_size: Annotated[int, typer.Option("--tile-size")] = 64,
-    lift_pixels: Annotated[float, typer.Option("--lift-pixels")] = 4.0,
-    floor_height_per_lift: Annotated[
-        float, typer.Option("--floor-height-per-lift")
-    ] = 8.0,
-    wall_height_scale: Annotated[float, typer.Option("--wall-height-scale")] = 1.0,
-    max_wall_height: Annotated[float, typer.Option("--max-wall-height")] = 24.0,
-    no_obstruction_clip: Annotated[bool, typer.Option("--no-obstruction-clip")] = False,
-    margin: Annotated[int, typer.Option("--margin")] = 96,
-    background: Annotated[str, typer.Option("--background")] = "#08090b",
-    orientation: Annotated[
-        Literal["display", "raw"], typer.Option("--orientation", help="display or raw")
-    ] = "display",
-    floor_texture_transform: Annotated[
-        Literal["auto", "none", "flip-y", "flip-x", "rotate-180"],
-        typer.Option(
-            "--floor-texture-transform",
-            help="auto, none, flip-y, flip-x, or rotate-180",
-        ),
-    ] = "auto",
-    no_doors: Annotated[bool, typer.Option("--no-doors")] = False,
-    no_flat_objects: Annotated[bool, typer.Option("--no-flat-objects")] = False,
-    no_objects: Annotated[
-        bool,
-        typer.Option("--no-objects", help="Do not draw OBJECTS.GR or ANIMO.GR sprites"),
-    ] = False,
-    tick: Annotated[
-        int,
-        typer.Option("--tick", help="Animation tick used to select ANIMO.GR frames"),
-    ] = 0,
-    object_scale: Annotated[
-        float,
-        typer.Option(
-            "--object-scale",
-            help="Sprite scale at 64-pixel tiles; scales with --tile-size",
-        ),
-    ] = 2.0,
-    no_models: Annotated[
-        bool,
-        typer.Option("--no-models", help="Do not draw model-based common objects"),
-    ] = False,
-    model_style: Annotated[
-        Literal["icons", "geometry"],
-        typer.Option(
-            "--model-style",
-            help="icons (OBJECTS.GR, default) or geometry (UW2.EXE)",
-        ),
-    ] = "icons",
-    model_icon_scale: Annotated[
-        float,
-        typer.Option(
-            "--model-icon-scale",
-            help="Scale for OBJECTS.GR furniture icons at 64-pixel tiles",
-        ),
-    ] = 2.0,
-    model_scale: Annotated[
-        float,
-        typer.Option(
-            "--model-scale",
-            help="Scale for executable model geometry",
-        ),
-    ] = 1.0,
-    solid_fill: Annotated[
-        Literal["none", "between", "adjacent", "interior", "bbox"],
-        typer.Option("--solid-fill", help="none, between, adjacent, interior, or bbox"),
-    ] = "none",
-    solid_fill_texture: Annotated[
-        Literal["wall", "floor"],
-        typer.Option("--solid-fill-texture", help="wall or floor"),
-    ] = "wall",
-    solid_fill_brightness: Annotated[
-        float, typer.Option("--solid-fill-brightness")
-    ] = 0.42,
+    tile_size: uw.TileSizeOption = 64,
+    lift_pixels: uw.LiftPixelsOption = 4.0,
+    floor_height_per_lift: uw.FloorHeightOption = 8.0,
+    wall_height_scale: uw.WallHeightScaleOption = 1.0,
+    max_wall_height: uw.MaxWallHeightOption = 24.0,
+    no_obstruction_clip: uw.NoObstructionClipOption = False,
+    margin: uw.MarginOption = 96,
+    background: uw.BackgroundOption = "#08090b",
+    orientation: uw.OrientationOption = "display",
+    floor_texture_transform: uw.FloorTextureTransformOption = "auto",
+    no_doors: uw.NoDoorsOption = False,
+    no_flat_objects: uw.NoFlatObjectsOption = False,
+    no_bridges: uw.NoBridgesOption = False,
+    no_objects: uw.NoObjectsOption = False,
+    tick: uw.TickOption = 0,
+    object_scale: uw.ObjectScaleOption = 2.0,
+    no_models: uw.NoModelsOption = False,
+    model_style: uw.ModelStyleOption = "icons",
+    model_icon_scale: uw.ModelIconScaleOption = 2.0,
+    model_scale: uw.ModelScaleOption = 1.0,
+    solid_fill: uw.SolidFillOption = "none",
+    solid_fill_texture: uw.SolidFillTextureOption = "wall",
+    solid_fill_brightness: uw.SolidFillBrightnessOption = 0.42,
     no_lighting: Annotated[bool, typer.Option("--no-lighting")] = False,
     min_brightness: Annotated[float, typer.Option("--min-brightness")] = 0.35,
-    debug_grid: Annotated[bool, typer.Option("--debug-grid")] = False,
-    grid_label_step: Annotated[int, typer.Option("--grid-label-step")] = 1,
-    grid_coordinate_mode: Annotated[
-        Literal["display", "raw", "both"],
-        typer.Option("--grid-coordinate-mode", help="display, raw, or both"),
-    ] = "display",
-    name_files: Annotated[bool, typer.Option("--name-files")] = False,
+    debug_grid: uw.DebugGridOption = False,
+    grid_label_step: uw.GridLabelStepOption = 1,
+    grid_coordinate_mode: uw.GridCoordinateModeOption = "display",
+    name_files: NameFilesOption = False,
     gamedir: GameDirOption = None,
 ) -> None:
     """Render UU2 levels from original files using the U7-style cutaway pipeline."""
@@ -707,64 +530,25 @@ def map_render_cmd(
         )
     if tick < 0:
         raise typer.BadParameter("must be non-negative", param_hint="--tick")
-    if object_scale <= 0:
-        raise typer.BadParameter("must be positive", param_hint="--object-scale")
-    if model_scale <= 0:
-        raise typer.BadParameter("must be positive", param_hint="--model-scale")
-    if model_icon_scale <= 0:
-        raise typer.BadParameter("must be positive", param_hint="--model-icon-scale")
-    if model_style not in {"icons", "geometry"}:
-        raise typer.BadParameter(
-            "must be icons or geometry", param_hint="--model-style"
-        )
-    if orientation not in {"display", "raw"}:
-        raise typer.BadParameter("must be display or raw", param_hint="--orientation")
-    if floor_texture_transform not in {
-        "auto",
-        "none",
-        "flip-y",
-        "flip-x",
-        "rotate-180",
-    }:
-        raise typer.BadParameter(
-            "invalid transform", param_hint="--floor-texture-transform"
-        )
-    if solid_fill not in {"none", "between", "adjacent", "interior", "bbox"}:
-        raise typer.BadParameter("invalid mode", param_hint="--solid-fill")
-    if solid_fill_texture not in {"wall", "floor"}:
-        raise typer.BadParameter(
-            "must be wall or floor", param_hint="--solid-fill-texture"
-        )
-    if grid_coordinate_mode not in {"display", "raw", "both"}:
-        raise typer.BadParameter(
-            "must be display, raw, or both", param_hint="--grid-coordinate-mode"
-        )
     raise SystemExit(cmd_map_render(SimpleNamespace(**locals())))
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="render", results=("files",), params={"output": "output-dir"}
+)
 def map_grid_cmd(
     output: Annotated[
         str, typer.Option("-o", "--output-dir", help="Rendered PNG directory")
     ],
     slots: SlotsOption = None,
-    tile_size: Annotated[int, typer.Option("--tile-size")] = 64,
-    margin: Annotated[int, typer.Option("--margin")] = 56,
-    background: Annotated[str, typer.Option("--background")] = "#08090b",
-    grid_label_step: Annotated[int, typer.Option("--grid-label-step")] = 1,
-    coordinate_mode: Annotated[
-        str, typer.Option("--coordinate-mode", help="display, raw, or both")
-    ] = "display",
-    no_solid_labels: Annotated[
-        bool,
-        typer.Option("--no-solid-labels", help="Label only non-solid tiles"),
-    ] = False,
-    name_files: Annotated[bool, typer.Option("--name-files")] = False,
+    tile_size: uw.TileSizeOption = 64,
+    margin: uw.MarginOption = 56,
+    background: uw.BackgroundOption = "#08090b",
+    grid_label_step: uw.GridLabelStepOption = 1,
+    coordinate_mode: uw.CoordinateModeOption = "display",
+    no_solid_labels: uw.NoSolidLabelsOption = False,
+    name_files: NameFilesOption = False,
     gamedir: GameDirOption = None,
 ) -> None:
     """Render flat top-down diagnostic tile grids with coordinate labels."""
-    if coordinate_mode not in COORDINATE_MODES:
-        raise typer.BadParameter(
-            "must be display, raw, or both", param_hint="--coordinate-mode"
-        )
     raise SystemExit(cmd_map_grid(SimpleNamespace(**locals())))

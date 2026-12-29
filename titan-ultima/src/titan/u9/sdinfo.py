@@ -81,6 +81,7 @@ __all__ = ["U9SdInfo", "U9SdInfoError", "U9SdInfoRecord"]
 import os
 import struct
 from dataclasses import dataclass
+
 from titan.errors import InvalidDataError
 
 RECORD_SIZE = 48

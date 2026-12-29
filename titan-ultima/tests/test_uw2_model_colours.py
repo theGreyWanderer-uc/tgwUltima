@@ -38,6 +38,7 @@ class _Colours(_ModelParser):
     def __init__(self, palette, model_index=0):
         self.palette = palette
         self.model_index = model_index
+        self.color_base = 0x2680
 
 
 def _lookup(palette, offset, model_index=0):

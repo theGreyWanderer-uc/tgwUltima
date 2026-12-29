@@ -459,6 +459,7 @@ def test_map_commands_take_every_map_argument() -> None:
 
     root = typer.main.get_command(app)
     argument_names = {
+        **{game_id: {"map_name"} for game_id in ("u1", "u2", "u3", "u4", "u5")},
         "u7bg": {"map_num", "mod"},
         "u8": {"map_num"},
         "u9": {"terrain", "fixed"},
@@ -472,4 +473,16 @@ def test_map_commands_take_every_map_argument() -> None:
         params = {p.name for p in root.commands[group].commands[name].params}
         assert argument_names.get(game.id, set()) <= params, game.id
         assert set(_meta.map_options(game.id)) <= params, game.id
-    assert _meta.has_maps("u7si") and not _meta.has_maps("u3nes")
+    assert _meta.has_maps("u7si") and not _meta.has_maps("u10")
+
+
+def test_the_map_of_a_game_without_an_install() -> None:
+    """Its command draws it as well, so that a front end has a picture to show."""
+    assert _meta.list_flavors("u3nes", {}) == []
+    maps = _meta.list_maps(_meta.bare_flavor("u3nes"), {})
+    assert [(one.title, dict(one.args)) for one in maps] == [
+        ("Sosaria", {"land": "sosaria", "render": "true"}),
+        ("Ambrosia", {"land": "ambrosia", "render": "true"}),
+    ]
+    assert "snow" in maps[1].notes[0] and "snow" not in maps[0].notes[0]
+    assert _meta.command_metas()[_meta.map_command("u3nes")].game == "u3nes"

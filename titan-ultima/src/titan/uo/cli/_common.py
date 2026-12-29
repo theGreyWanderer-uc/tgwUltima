@@ -5,6 +5,7 @@ from __future__ import annotations
 __all__ = [
     "_animdata_metadata",
     "_client_path",
+    "_default_out",
     "_entry_iter",
     "_land_metadata",
     "_load_animdata",
@@ -27,11 +28,14 @@ __all__ = [
 ]
 
 import csv
+import os
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 
+from titan import _results
 from titan._config import export_dir
 from titan.errors import InstallNotFoundError
 from titan.uo.installs import NOT_CONFIGURED, resolve_install
@@ -59,11 +63,20 @@ def _client_path(client: str | None = None) -> Path:
     return resolve_install(client)[0]
 
 
-def _out(args: SimpleNamespace) -> Path:
-    """Output root: ``-o`` if given, else the install's output, else
-    :func:`titan._config.export_dir` for ``uo``."""
+def _out(args: SimpleNamespace, *parts: str) -> Path:
+    """The folder *parts* of the output root: ``-o`` if given, else the install's
+    output, else :func:`titan._config.export_dir` for ``uo``. What a run writes into
+    a default folder is reported to ``TITAN_RESULTS_FILE`` (``-o`` always is)."""
     if getattr(args, "output", None):
-        return Path(args.output)
+        return Path(args.output).joinpath(*parts)
+    folder = _default_out(args).joinpath(*parts)
+    if os.getenv(_results.RESULTS_ENV):
+        _results.record_output_folder(folder, time.time() - 2)
+    return folder
+
+
+def _default_out(args: SimpleNamespace) -> Path:
+    """The output root without ``-o``: the install's, else titan's export folder."""
     try:
         install = resolve_install(getattr(args, "client", None))[1]
     except FileNotFoundError:

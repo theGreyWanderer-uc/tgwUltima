@@ -79,6 +79,7 @@ import struct
 from collections.abc import Mapping
 from typing import Optional
 
+from titan.errors import TitanError
 from titan.u9.palette import U9Palette
 from titan.u9.texture import (
     BC1_BLOCK_DIM,
@@ -90,14 +91,13 @@ from titan.u9.texture import (
     FRAME_DIR_ENTRY_SIZE,
     FRAME_HEADER_SIZE,
     PALETTE_TRANSPARENCY_INDEX,
+    SELECTOR_ARGB_1555,
     TEXTURE_SET_HEADER_SIZE,
     U9TextureError,
-    SELECTOR_ARGB_1555,
     bc1_size,
     mip_dimensions,
     parse_texture_set,
 )
-from titan.errors import TitanError
 
 ENCODING_BC1 = "bc1"
 ENCODING_ALPHA8 = "alpha8"

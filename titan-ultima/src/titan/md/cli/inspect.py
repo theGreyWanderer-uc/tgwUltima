@@ -74,7 +74,8 @@ def register_martian_inspection_commands(app: typer.Typer) -> None:
 
     @app.command("actor-list")
     @meta(
-        category="characters",
+        subject="npcs",
+        action="view",
         results=("json",),
         params={"output": "output-file", "savegame": "save"},
     )
@@ -130,7 +131,8 @@ def register_martian_inspection_commands(app: typer.Typer) -> None:
 
     @app.command("gamestate-dump")
     @meta(
-        category="saves",
+        subject="saves",
+        action="view",
         results=("json",),
         params={"output": "output-file", "savegame": "save"},
     )
@@ -164,7 +166,12 @@ def register_martian_inspection_commands(app: typer.Typer) -> None:
             _write_text(json.dumps(data, indent=2, ensure_ascii=False), output)
 
     @app.command("converse-dump")
-    @meta(category="text", results=("text",), params={"output": "output-file"})
+    @meta(
+        subject="conversations",
+        action="view",
+        results=("text",),
+        params={"output": "output-file"},
+    )
     def converse_dump_cmd(
         gamedir: Annotated[
             Optional[str],
@@ -197,7 +204,12 @@ def register_martian_inspection_commands(app: typer.Typer) -> None:
             )
 
     @app.command("converse-report")
-    @meta(category="text", results=("json",), params={"output": "output-file"})
+    @meta(
+        subject="conversations",
+        action="check",
+        results=("json",),
+        params={"output": "output-file"},
+    )
     def converse_report_cmd(
         gamedir: Annotated[
             Optional[str],
@@ -220,7 +232,12 @@ def register_martian_inspection_commands(app: typer.Typer) -> None:
             )
 
     @app.command("look-dump")
-    @meta(category="text", results=("json",), params={"output": "output-file"})
+    @meta(
+        subject="text",
+        action="view",
+        results=("json",),
+        params={"output": "output-file"},
+    )
     def look_dump_cmd(
         gamedir: Annotated[
             Optional[str],
@@ -265,7 +282,12 @@ def register_martian_inspection_commands(app: typer.Typer) -> None:
             )
 
     @app.command("book-dump")
-    @meta(category="text", results=("text",), params={"output": "output-file"})
+    @meta(
+        subject="books",
+        action="view",
+        results=("text",),
+        params={"output": "output-file"},
+    )
     def book_dump_cmd(
         gamedir: Annotated[
             Optional[str],

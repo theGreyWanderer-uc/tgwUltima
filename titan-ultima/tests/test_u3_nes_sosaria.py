@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import hashlib
 
+import pytest
+
 from titan.u3.u3_nes_sosaria import (
+    LANDS,
     U3_SOSARIA_OVERWORLD_PACKED_HEX_ROWS,
     U3_SOSARIA_OVERWORLD_PACKED_SHA256,
+    U3_WATER_IDS,
     _COAST_LARGE_BY_DIAGONAL_LAND,
     _COAST_SMALL_BY_CARDINAL_LAND,
     _MOUNTAIN_INTERIOR_BANDS,
@@ -20,6 +24,7 @@ from titan.u3.u3_nes_sosaria import (
     _place_seeded_rare_features,
     _terrain_pattern_matches,
     load_embedded_u3_sosaria_overworld,
+    load_u3_nes_land,
 )
 
 
@@ -63,6 +68,28 @@ def test_embedded_u3_sosaria_overworld_is_complete_and_self_validating() -> None
         0xE,
         0xF,
     ]
+
+
+def test_ambrosia_is_a_land_of_its_own() -> None:
+    blocks = load_u3_nes_land("ambrosia")
+
+    assert [len(row) for row in blocks] == [64] * 64
+    assert blocks != load_u3_nes_land("sosaria")
+    shrines = {(x, y) for y in range(64) for x in range(64) if blocks[y][x] == 0xE}
+    assert shrines == {(6, 6), (55, 27), (4, 36), (45, 52)}
+
+
+@pytest.mark.parametrize("land", LANDS)
+def test_every_block_of_a_land_can_be_made(land: str) -> None:
+    source = load_u3_nes_land(land)
+    places = LANDS[land].places
+    terrain = {0x0, 0x1, 0x2, 0x4, 0x7} | U3_WATER_IDS
+    assert not terrain & set(places)
+    for y, row in enumerate(source):
+        for x, block in enumerate(row):
+            assert block in terrain or block in places, f"${block:X} at {x}, {y}"
+            if block in places:  # terrain goes on there: some is near
+                assert _nearest_location_environment(source, x, y)[1] <= 2
 
 
 def test_mountain_upper_group_uses_si_quadrant_frame_order() -> None:

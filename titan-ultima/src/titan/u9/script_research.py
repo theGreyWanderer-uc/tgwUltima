@@ -16,9 +16,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Iterable, Mapping
 
+from titan._files import sha256_file
 from titan.u9.activity import ACTIVITY_OPCODE_CATALOGUE, U9Activities
 from titan.u9.triggers import TRIGGER_OPCODE_CATALOGUE, U9TriggerRecord, U9Triggers
-from titan._files import sha256_file
 
 
 def _hex8(value: int) -> str:

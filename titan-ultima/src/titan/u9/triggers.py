@@ -103,6 +103,7 @@ import struct
 from collections import Counter
 from dataclasses import dataclass
 
+from titan.errors import InvalidDataError
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.trigger_operands import (
     U9TriggerBranch,
@@ -112,7 +113,6 @@ from titan.u9.trigger_operands import (
     parameters,
     target_selection,
 )
-from titan.errors import InvalidDataError
 
 RECORD_SIZE = 6
 RECORD_STRUCT = "<BBHH"

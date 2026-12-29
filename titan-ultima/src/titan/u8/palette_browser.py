@@ -34,6 +34,10 @@ U8_PALETTE_EFFECTS = (
     "GBR shift",
     "BRG shift",
 )
+U8_PALETTE_EFFECT_KEYS = tuple(
+    name.lower().replace(" ", "-") for name in U8_PALETTE_EFFECTS
+)
+"""``palette-export --effect`` values, in the same order."""
 
 
 def resolve_u8_palette_source(

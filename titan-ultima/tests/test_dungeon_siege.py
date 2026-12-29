@@ -29,7 +29,7 @@ from titan.dungeon_siege.world import (
     spread_groups,
 )
 from titan.errors import InstallNotFoundError, InvalidDataError, UnsupportedError
-from titan.u5 import maps
+from titan.u5laz import maps
 
 
 # -- writers for the formats ----------------------------------------------------
@@ -162,6 +162,7 @@ TEMPLATES = b"""
 [t:template,n:marker] { specializes = box; aspect:textures:0 = b_u6p_objects_purplealpha; }
 [t:template,n:mist] { [aspect] { model = m_i_glb_mist-large-01; } }
 [t:template,n:nothing] { [aspect] { model = <none>; } }
+[t:template,n:chest] { [aspect] { model = m_i_glb_chest-03; } }
 """
 
 
@@ -267,6 +268,15 @@ def test_a_tanks_files_read_back(tmp_path: Path, kind: int, extra: int) -> None:
         }
 
 
+def test_a_tank_opens_again_with_the_index_it_had(tmp_path: Path) -> None:
+    path = make_tank(tmp_path / "a.dsres", {"a.txt": b"one", "b/c.txt": b"two"}, kind=1)
+    with Tank(path) as tank:
+        entries = tank.entries
+    with Tank(path, entries) as again:
+        assert again.entries is entries
+        assert again.read("a.txt") == b"one" and again.read("b/c.txt") == b"two"
+
+
 def test_a_tank_that_isnt_one_or_is_cut_short(tmp_path: Path) -> None:
     for body in (b"", b"not a tank", b"DSigTank" + bytes(30)):
         (tmp_path / "bad.dsres").write_bytes(body)
@@ -355,15 +365,19 @@ def test_objects_inherit_from_templates(tmp_path: Path) -> None:
     files = {
         "world/contentdb/templates/a.gas": TEMPLATES,
         "r/objects/non_interactive.gas": things.encode(),
-        "r/objects/actor.gas": placed("box", "0,0,0,0x10").encode(),
+        # Mostly people and monsters, but Lazarus has its chests there.
+        "r/objects/actor.gas": (
+            placed("box", "0,0,0,0x10") + placed("chest", "4,5,6,0x10")
+        ).encode(),
     }
     with TankSet([make_tank(tmp_path / "a.dsres", files)]) as tanks:
-        first, second = read_objects(tanks, "r", TemplateSet(tanks))
+        first, second, chest = read_objects(tanks, "r", TemplateSet(tanks))
     assert (first.template, first.model, first.node) == ("box", "m_box", 0x10)
     assert first.textures == ((0, "b_other"),)
     # Twice the size, a quarter turn about Y (X goes to -Z), then moved.
     assert np.allclose(first.matrix @ [1, 0, 0, 1], [1, 2, 1, 1], atol=1e-5)
     assert np.allclose(second.matrix, np.eye(4))
+    assert (chest.model, chest.matrix[0, 3]) == ("m_i_glb_chest-03", 4)
 
 
 # -- putting the world together -------------------------------------------------
@@ -669,8 +683,8 @@ def test_a_part_of_the_scene_can_fill_the_picture() -> None:
 
 @pytest.fixture
 def command(install, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("titan.u5.cli._install", lambda game_dir: install)
-    return lambda *args: CliRunner().invoke(cli.app, ["u5", *map(str, args)])
+    monkeypatch.setattr("titan.u5laz.cli._install", lambda game_dir: install)
+    return lambda *args: CliRunner().invoke(cli.app, ["u5laz", *map(str, args)])
 
 
 def test_region_list_json(command) -> None:
@@ -700,7 +714,7 @@ def test_export_says_when_parts_are_only_side_by_side(command, tmp_path: Path) -
 
 
 def test_the_map_list(install, monkeypatch: pytest.MonkeyPatch) -> None:
-    from titan.u5 import map_list
+    from titan.u5laz import map_list
 
     monkeypatch.setattr(map_list, "flavor_config", lambda flavor, config: {})
     monkeypatch.setattr(map_list, "configured_install", lambda game, config: install)
@@ -715,4 +729,4 @@ def test_the_map_list(install, monkeypatch: pytest.MonkeyPatch) -> None:
     assert found[0].args == {"layer": "overworld", "region": ""}
     assert found[2].args == {"region": "doom1", "layer": ""}
     assert _meta.has_maps("u5laz")
-    assert _meta.map_command("u5laz") == ("u5", "map-render")
+    assert _meta.map_command("u5laz") == ("u5laz", "map-render")

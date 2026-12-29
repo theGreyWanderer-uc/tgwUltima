@@ -6,6 +6,7 @@ __all__ = ["U9NodeName", "U9NodeRegistry", "U9NodeRegistryError"]
 
 import os
 from dataclasses import dataclass
+
 from titan.errors import InvalidDataError
 
 

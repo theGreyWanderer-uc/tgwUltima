@@ -42,7 +42,7 @@ def cmd_radar_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "radar"
+    outdir = _common._out(args, "radar")
     outdir.mkdir(parents=True, exist_ok=True)
     radar.to_swatch_image(
         columns=args.columns,
@@ -110,7 +110,9 @@ def cmd_map_export(args: SimpleNamespace) -> int:
         print("ERROR: no staidxN.mul files found", file=sys.stderr)
         return 1
 
-    outdir = _common._out(args) / "maps"
+    # Not _out(): each map's PNG is reported below, not the folder it shares.
+    root = Path(args.output) if args.output else _common._default_out(args)
+    outdir = root / "maps"
     outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
     for facet in facets:
@@ -196,7 +198,7 @@ def cmd_map_render(args: SimpleNamespace) -> int:
         roofs=not args.no_roofs,
         shading=not args.no_shading,
     )
-    outdir = _common._out(args) / "maps" / "render"
+    outdir = _common._out(args, "maps", "render")
     outdir.mkdir(parents=True, exist_ok=True)
     name = args.name or f"map{args.facet}{args.suffix}_{center[0]}_{center[1]}"
     path = outdir / f"{name}.png"
@@ -233,7 +235,7 @@ def cmd_map_inventory(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    root = _common._out(args) if args.output else _common._out(args) / "map-inventory"
+    root = _common._out(args, *([] if args.output else ["map-inventory"]))
     for facet in facets:
         try:
             inventory = build_uo_map_inventory(
@@ -269,7 +271,7 @@ def cmd_map_tiles(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    output = _common._out(args) / "maps" / "tiles" / f"map{args.facet}{args.suffix}"
+    output = _common._out(args, "maps", "tiles", f"map{args.facet}{args.suffix}")
     job = FacetTileJob(
         client=str(client),
         facet=args.facet,
@@ -312,7 +314,7 @@ def cmd_multi_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "multis"
+    outdir = _common._out(args, "multis")
     outdir.mkdir(parents=True, exist_ok=True)
     summary_rows: list[dict[str, object]] = []
     component_rows: list[dict[str, object]] = []
@@ -380,7 +382,9 @@ def cmd_multi_export(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="export", results=("files",), params={"output": "output-dir"}
+)
 def radar_export_cmd(
     client: Annotated[
         Optional[str],
@@ -410,7 +414,8 @@ def radar_export_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("files",),
     params={"output": "output-dir"},
     option_sets={"Source files": ("container", "suffix", "patches")},
@@ -477,7 +482,9 @@ def map_export_cmd(
     raise SystemExit(cmd_map_export(SimpleNamespace(**locals())))
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="render", results=("files",), params={"output": "output-dir"}
+)
 def map_render_cmd(
     center: Annotated[
         str,
@@ -554,7 +561,9 @@ def map_render_cmd(
     raise SystemExit(cmd_map_render(SimpleNamespace(**locals())))
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="render", results=("files",), params={"output": "output-dir"}
+)
 def map_tiles_cmd(
     client: Annotated[
         Optional[str],
@@ -631,7 +640,9 @@ def map_tiles_cmd(
     raise SystemExit(cmd_map_tiles(SimpleNamespace(**locals())))
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="maps", action="view", results=("files",), params={"output": "output-dir"}
+)
 def map_inventory_cmd(
     client: Annotated[
         Optional[str],
@@ -691,7 +702,12 @@ def map_inventory_cmd(
     raise SystemExit(cmd_map_inventory(SimpleNamespace(**locals())))
 
 
-@meta(category="world", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="types",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def multi_export_cmd(
     client: Annotated[
         Optional[str],

@@ -16,7 +16,7 @@ from typing import Iterable
 from PIL import Image, ImageDraw, ImageFont
 
 from titan.uw2.instances import sub_tile_fraction
-from titan.uw2.map_pipeline import load_levels, load_terrain_images
+from titan.uw2.map_pipeline import Source, load_levels, load_terrain_images
 from titan.uw2.render_common import (
     parse_hex_color,
     render_output_filename,
@@ -261,13 +261,13 @@ def edge_screen_points(
 
 
 def render_grids_direct(
-    source: str | Path,
+    source: Source,
     output: str | Path,
     *,
     slots: Iterable[int],
     **options: object,
 ) -> list[Path]:
-    """Read original UU2 files and write flat diagnostic grid PNG files."""
+    """Read original game files and write flat diagnostic grid PNG files."""
     requested = list(slots)
     levels = load_levels(source, requested)
     found = {int(level["slot_index"]) for level in levels}

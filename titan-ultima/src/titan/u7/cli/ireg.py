@@ -30,7 +30,8 @@ from titan.errors import exit_code
 
 
 @meta(
-    category="world",
+    subject="objects",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "file": "input-file", "edits": "input-file"},
 )
@@ -144,7 +145,8 @@ def load_ireg_cli_context(
 
 
 @meta(
-    category="world",
+    subject="objects",
+    action="view",
     results=("json",),
     params={"output": "output-file", "file": "input-file"},
 )
@@ -208,7 +210,8 @@ def ireg_tree_cmd(
 
 
 @meta(
-    category="world",
+    subject="objects",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "file": "input-file"},
 )

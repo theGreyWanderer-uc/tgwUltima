@@ -13,6 +13,7 @@ import shutil
 import tempfile
 import unittest
 
+from titan.u7.flex import U7FlexArchive
 from titan.u7.palette import (
     PaletteRecordEmptyError,
     PaletteRecordInvalidError,
@@ -173,6 +174,19 @@ class DoublePaletteTests(unittest.TestCase):
         primary, secondary = U7Palette.from_double_bytes(raw, encoding="8bit")
         self.assertEqual(primary.colors[0], (raw[0], raw[2], raw[4]))
         self.assertEqual(secondary.colors[0], (raw[1], raw[3], raw[5]))
+
+    def test_records_of_an_archive(self):
+        """``INTROPAL.DAT`` is all double palettes."""
+        first = make_6bit_palette_bytes(seed=3)
+        double = bytes(part for value in first for part in (value, 0))
+        archive = U7FlexArchive()
+        archive.records = [b"", double]
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "INTROPAL.DAT")
+            archive.save(path)
+            palette = U7Palette.from_file(path, palette_index=1)
+        self.assertEqual(palette.colors, U7Palette.from_raw_bytes(first).colors)
+        self.assertEqual((palette.flex_index, palette.palette_index), (1, 1))
 
     def test_too_small_raises(self):
         with self.assertRaises(PaletteRecordInvalidError):

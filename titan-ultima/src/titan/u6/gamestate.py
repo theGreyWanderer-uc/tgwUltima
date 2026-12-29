@@ -32,13 +32,20 @@ Layout (all offsets within the shared ``objlist`` buffer)::
     0x1bfa  wind_dir: u8 (0-7 = N/NE/E/SE/S/SW/W/NW; >7, typically 0xff, = calm)
     0x1c03  timers: u8 x 16 (spell/effect countdowns; not further decoded)
     0x1c17  alcohol: u8
-    0x1c5f  gargish_flag: u8 (nonzero = player has learned Gargish)
+    0x1c4f  gargish_flag: u16 (nonzero = player has learned Gargish)
     0x1c69  party combat_mode: u8 (party-wide; distinct from each actor's
             own per-actor combat_mode in titan.u6.actor)
     0x1c6a  solo_mode: u8 (0xff = full party mode; otherwise the 0-based
             party-roster index of the sole active member)
     0x1c71  gender: u8 (0=male, 1=female; matches Converse.h's
             U6TALK_VAR_SEX comment)
+    0x1c72  portrait: u8 (which of ``PORTRAIT.Z`` is the Avatar's, from 1 on; 0 before
+            there is a character)
+
+The program saves everything from 0x1bf1 on as one block; the order of its variables
+(``D_2C4A.c`` of the public project ``u6-decompiled``) confirms these offsets, and
+``GAME.EXE`` itself the one of gargish_flag. Nuvie's ``Objlist.h`` has that at 0x1c5f,
+where the game counts the steps of somebody's path; Nuvie's own notes have 0x1c4f too.
 
 Deliberately not covered: the moonstone/eclipse/command-bar offsets also
 documented in Nuvie's ``save/Objlist.h`` -- UI layout and a handful of
@@ -91,10 +98,11 @@ OFFSET_KARMA = 0x1BF9
 OFFSET_WIND_DIR = 0x1BFA
 OFFSET_TIMERS = 0x1C03
 OFFSET_ALCOHOL = 0x1C17
-OFFSET_GARGISH_LANG = 0x1C5F
+OFFSET_GARGISH_LANG = 0x1C4F
 OFFSET_PARTY_COMBAT_MODE = 0x1C69
 OFFSET_SOLO_MODE = 0x1C6A
 OFFSET_GENDER = 0x1C71
+OFFSET_PORTRAIT = 0x1C72
 
 REQUIRED_SIZE = OFFSET_GENDER + 1  # smallest buffer this module can fully read
 
@@ -229,7 +237,7 @@ class U6GameState:
             quest_flag=data[OFFSET_QUEST_FLAG],
             karma=data[OFFSET_KARMA],
             alcohol=data[OFFSET_ALCOHOL],
-            knows_gargish=bool(data[OFFSET_GARGISH_LANG]),
+            knows_gargish=any(data[OFFSET_GARGISH_LANG : OFFSET_GARGISH_LANG + 2]),
             solo_mode=solo_mode,
             solo_member_index=solo_raw if solo_mode else None,
             gender=data[OFFSET_GENDER],

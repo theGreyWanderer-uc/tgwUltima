@@ -29,14 +29,14 @@ TITAN organises commands into **game-specific sub-apps** and **shared
 ```
 titan <shared-command>          # Flex archives, XMIDI music, config/setup
 titan dialogue <command>        # U8 dialogue web pipeline + local viewer
-titan u5 <command>              # Ultima V: Lazarus (the Dungeon Siege remake)
+titan u1 … u5 <command>        # Ultima I to V for DOS; u3 also has the NES map conversion
+titan u5laz <command>           # Ultima V: Lazarus (the Dungeon Siege remake)
 titan uw1 <command>             # Ultima Underworld: The Stygian Abyss
 titan uw2 <command>             # Ultima Underworld II: Labyrinth of Worlds
 titan u8 <command>              # Ultima 8: Pagan
 titan u7 <command>              # Ultima 7: The Black Gate / Serpent Isle
 titan u6 <command>              # Ultima 6: The False Prophet
 titan md <command>              # Martian Dreams maps, actors, saved state and text
-titan u3 <command>              # Ultima III NES map conversion
 titan u9 <command>              # Ultima 9: Ascension
 titan uo <command>              # Ultima Online Classic Client
 ```
@@ -127,7 +127,7 @@ Whole-map renderers share `--resolution full|75|50|25`: the output size in perce
 of full resolution. A whole map defaults to `25` (full-size maps run to tens of
 thousands of pixels); a crop (`--region`, a U7 superchunk) defaults to `full`. File
 names say the size (`map_004_iso_classic_25pct.png`). It applies to `u6`, `md`,
-`u7` and `u8 map-render`, `u8 map-render-all`, `uw2 map-render`, `uo map-export`,
+`u7` and `u8 map-render`, `u8 map-render-all`, `uw1` and `uw2 map-render`, `uo map-export`,
 and `u9 map-render`/`map-atlas` (whose presets are pixels per cell). The minimap
 samplers keep their `--scale`, and fixed-size views their `--size`.
 
@@ -163,7 +163,87 @@ See [Configuration (titan.toml)](#configuration-titantoml) below.
 
 ---
 
-## Ultima V: Lazarus commands (`titan u5`)
+## Ultima I to V commands (`titan u1` to `titan u5`)
+
+The DOS versions of the first five games. The commands are the same in each group, and read the
+game's folder from `titan.toml` (`titan setup` finds it) or `-g`:
+
+```toml
+[u4.game]
+base = "C:/Ultima/Ultima4"
+```
+
+`u3` also has [`map-create`](#u3-map-create), which makes an Ultima VII map of the NES version's
+Sosaria or Ambrosia. It needs no Ultima III, but Serpent Isle for the terrain. *Ultima V: Lazarus* is a game of
+its own, [`u5laz`](#ultima-v-lazarus-commands-titan-u5laz).
+
+Besides the commands here, the groups have those of any game for
+[sprites](#sprites-of-any-game), [tiles](#tiles-and-textures-of-any-game),
+[story pictures](#story-pictures-of-any-game), [gumps](#gumps-of-any-game) (`u4`, `u5`) and
+[fonts](#fonts-of-any-game) (`u3`, `u4`, `u5`).
+
+### `map-list`
+
+```
+titan u1|u2|u3|u4|u5 map-list [-g DIR] [--format json]
+```
+
+List the game's maps by the names `map-render` takes.
+
+| Group | Maps |
+|-------|------|
+| `u1` | `world`; `castle:1`, `castle:2` and `town:1` to `town:8`, which the 8 castles and 32 towns share (the list says which is whose). Dungeons are made from random numbers as one enters, so the files have none |
+| `u2` | Named after their files: `x20` is the Earth where the game starts, `x23` a castle there, `g30` Mars. The letter is `x` for the Earth or `g` for a planet, the first digit the time or the planet, the last the kind of place: 0 the surface, 1 a village, 2 a towne, 3 a castle, 4 a tower, 5 a dungeon |
+| `u3` | `sosaria`, `ambrosia`, the towns and castles by the names of their files, `dungeon:mine` and so on, `battlefields` |
+| `u4` | `britannia`, the towns and castles, `dungeon:deceit` to `dungeon:abyss`, `rooms:deceit` and so on, `battlefields` |
+| `u5` | `britannia`, `underworld`, the towns, huts, castles and keeps, `dungeon:deceit` to `dungeon:doom`, `rooms:deceit` and so on (Despise has none), `battlefields`, `scenes` (shrines, the chamber of the Codex and other places with a map of their own) |
+
+### `map-render`
+
+```
+titan u1|u2|u3|u4|u5 map-render [--map NAME] [--part N] [--resolution full|75|50|25]
+                                [--graphics ega|cga] [--no-people] [--hour H]
+                                [--grid] [--grid-size N] [-o DIR] [-g DIR]
+```
+
+Draw maps as PNG with the game's own tiles, one image for each: all floors or levels beside each other.
+
+| Option | Meaning |
+|--------|---------|
+| `--map NAME` | A map of `map-list`, or `all` (default: the world) |
+| `--part N` | Only this floor, level or room of the map, counted from 1 |
+| `--resolution` | Output size in percent of full size (default: `full`; the largest world has 4096x4096 pixels) |
+| `--graphics ega\|cga` | Whose tiles to draw with (default: `ega`). Not in `u2` and `u3`, which have CGA tiles alone |
+| `--no-people` | Leave out people, monsters and things, and show what is under them |
+| `--hour H` | `u5`: put people where their day has them at this hour, 0 to 23 (default: 12) |
+| `--grid`, `--grid-size N` | Draw a line every N tiles with the coordinates (default: 8) |
+| `-o`, `--output-dir DIR` | Output directory (default: `<data folder>/<game>/exports/map-render`) |
+
+These games show their dungeons from inside and have no picture of them from above. Titan draws plans
+with signs of its own, and a legend that says what they mean: ladders, doors and secret doors, chests,
+fountains and what they do, traps, fields, what is written on walls, and the numbers of rooms, which
+are the parts of `rooms:<dungeon>`.
+
+```bash
+titan u5 map-render --map britain --hour 22       # Britain at night
+titan u4 map-render --map dungeon:abyss
+titan u4 map-render --map rooms:abyss --part 7
+titan u2 map-render --map all --resolution 50 -o maps/
+```
+
+### `palette-export`
+
+```
+titan u1|u2|u3|u4|u5 palette-export [--palette NAME] [--swatch-size N] [-o DIR]
+```
+
+Write the colours the game is drawn in as a PNG and a text file each: `ega` (`u1`, `u4`, `u5`), `cga`,
+`cga-bright`, and `title`, what Ultima I makes of the 16 colours for its title picture. They are the
+graphics card's, not the game's, so there is nothing to read them from and `-g` isn't needed.
+
+---
+
+## Ultima V: Lazarus commands (`titan u5laz`)
 
 *Ultima V: Lazarus* is a fan remake that plays on the first Dungeon Siege, so
 an install is two folders. `titan setup` finds and records both:
@@ -180,10 +260,10 @@ Without a `lazarus` setting, titan looks in `<base>/u5ll/Lazarus`,
 `<base>/Lazarus`, then `Lazarus` at the top of each drive, and prefers a
 complete copy. It recognizes Lazarus by its files, not the folder's name.
 
-### `u5 lazarus-check`
+### `u5laz lazarus-check`
 
 ```text
-titan u5 lazarus-check [-g DIR] [--format json]
+titan u5laz lazarus-check [-g DIR] [--format json]
 ```
 
 Check the files Lazarus needs. `-g` takes the Dungeon Siege folder or the
@@ -206,11 +286,11 @@ those releases.
 The report also shows the game's `Documents/Dungeon Siege` folder (settings and
 saves). Dungeon Siege creates it when first started.
 
-### `u5 font-inspect` and `u5 font-compare`
+### `u5laz font-inspect` and `u5laz font-compare`
 
 ```text
-titan u5 font-inspect STOCK.raw --fonts-gas fonts.gas --format json
-titan u5 font-compare STOCK.raw REMASTER.raw --scale 2 --fonts-gas fonts.gas -o checks
+titan u5laz font-inspect STOCK.raw --fonts-gas fonts.gas --format json
+titan u5laz font-compare STOCK.raw REMASTER.raw --scale 2 --fonts-gas fonts.gas -o checks
 ```
 
 Both read the same stock layout as `font-remaster`, including optional
@@ -227,11 +307,11 @@ visible glyph. A mismatch returns invalid-data. For readable inputs,
 simulates point and bilinear filtering at 1×, 1.5× and 2×. It cannot verify
 the game's texture selection, character identity or pixel alignment.
 
-### `u5 font-remaster`
+### `u5laz font-remaster`
 
 ```text
-titan u5 font-remaster STOCK.raw --font family.ttf [--fonts-gas fonts.gas] [--scale 2] -o work
-titan u5 font-remaster STOCK.raw --glyph-dir work/glyphs [--fonts-gas fonts.gas] [--scale 2] -o work
+titan u5laz font-remaster STOCK.raw --font family.ttf [--fonts-gas fonts.gas] [--scale 2] -o work
+titan u5laz font-remaster STOCK.raw --glyph-dir work/glyphs [--fonts-gas fonts.gas] [--scale 2] -o work
 ```
 
 Use a Dungeon Siege `ipaR8888` font RAW with magenta cell markers, such as
@@ -281,20 +361,20 @@ the font's measurements by the scale and enlarge the interface (in U5LL, its
 2× font fix with sharp 2× interface scaling, and line height 26 in
 `fonts.gas`). Titan does not install the files.
 
-### `u5 region-list`
+### `u5laz region-list`
 
 ```text
-titan u5 region-list [-g DIR] [--format json]
+titan u5laz region-list [-g DIR] [--format json]
 ```
 
 List the 94 regions of the Lazarus map with their layer and, where the designers
 gave one, a title: `ow-*` is the overworld, `uw-*` the Underworld, and the rest are
 dungeons, shrines and other separate places.
 
-### `u5 map-render`
+### `u5laz map-render`
 
 ```text
-titan u5 map-render [--layer overworld|underworld] [--region NAME[,NAME...]]
+titan u5laz map-render [--layer overworld|underworld] [--region NAME[,NAME...]]
                     [--view top|south] [--resolution full|75|50|25]
                     [--no-objects] [-o FILE.png] [-g DIR]
 ```
@@ -305,10 +385,10 @@ the terrain and buildings. Without `--region` it draws a whole layer
 (`overworld` by default). `--view south` looks from the south at an angle.
 
 ```bash
-titan u5 map-render                             # the overworld at 25%: 3690x3630
-titan u5 map-render --region ow-20 --view south # Lord British's castle
-titan u5 map-render --layer underworld
-titan u5 map-render --region uw-4,uw-5          # two regions that make one cave
+titan u5laz map-render                             # the overworld at 25%: 3690x3630
+titan u5laz map-render --region ow-20 --view south # Lord British's castle
+titan u5laz map-render --layer underworld
+titan u5laz map-render --region uw-4,uw-5          # two regions that make one cave
 ```
 
 | | Full size | Default |
@@ -330,10 +410,10 @@ a half and needs several GB of memory.
 
 Needs the optional `trimesh`, `pyvista` and `vtk` packages.
 
-### `u5 map-export-glb`
+### `u5laz map-export-glb`
 
 ```text
-titan u5 map-export-glb [--layer overworld|underworld] [--region NAME[,NAME...]]
+titan u5laz map-export-glb [--layer overworld|underworld] [--region NAME[,NAME...]]
                         [--no-objects] [-o FILE.glb] [-g DIR]
 ```
 
@@ -343,10 +423,83 @@ unit is a metre, Y is up and north is -Z. The whole overworld is about 760 MB
 
 ## Ultima Underworld commands (`titan uw1`)
 
-UW1 support currently reads every `.TR` archive in the installation's `DATA`
-directory. `F*.TR` archives contain floor/ceiling textures and `W*.TR`
-archives contain wall textures. Texture IDs remain unchanged across their
-low- and high-resolution variants.
+All commands accept `-g`/`--game-dir`: the install's folder or its `DATA` folder. Without
+it they use `[uw1.game] base` from `titan.toml`.
+
+`F*.TR` archives contain floor and ceiling textures, `W*.TR` archives wall textures. Each
+is there in two sizes, under the same numbers.
+
+The map commands draw the nine levels of `LEV.ARK`, numbered as the game does: 1 to 8 are
+the Stygian Abyss, 9 is the Ethereal Void, where the game ends. They draw as those of
+[Ultima Underworld II](#ultima-underworld-ii-commands-titan-uw2) do and have the same
+options, described there.
+
+### `uw1 map-render`
+
+```text
+titan uw1 map-render [--level N ...] [--resolution full|75|50|25] [-o DIR] [--tick N]
+    [projection and display options] [-g DIR]
+```
+
+Draw levels from above as a cutaway (default: level 1): floors, walls, doors, what hangs on the
+walls (stairs, windows, banners, signs, levers), bridges and what lies about. `--no-objects`,
+`--no-models`, `--no-doors`, `--no-flat-objects` and `--no-bridges` leave parts out.
+
+```powershell
+titan uw1 map-render --level 1 --level 2 --resolution full -o uw1_maps/
+```
+
+### `uw1 map-3d-render`
+
+```text
+titan uw1 map-3d-render [--level N ...] [--region x1,y1,x2,y2] [--view VIEW ...]
+    [--size N | --width N --height N] [--include-ceilings] [--no-sprites]
+    [quality options] [-o DIR] [-g DIR]
+```
+
+Draw levels, or a part of one, in 3D, with the furniture from `UW.EXE`. Views, framing and
+quality options are those of [`uw2 map-3d-render`](#uw2-map-3d-render).
+
+### `uw1 map-stack`
+
+```text
+titan uw1 map-stack [--max-levels N] [--view VIEW ...] [--stack-gap F]
+    [--stagger-x F] [--stagger-y F] [--include-ceilings] [--include-sprites]
+    [quality options] [-o DIR] [-g DIR]
+```
+
+Draw the eight levels of the Abyss in one picture, one below the other.
+
+### `uw1 map-3d-export`
+
+```text
+titan uw1 map-3d-export [--level N] [--region x1,y1,x2,y2] [--include-ceilings]
+    [--no-sprites] [--model-scale SCALE] [--sprite-scale SCALE] [--tick N] [--z-scale F]
+    [-o DIR] [-g DIR]
+```
+
+Write a level as a textured GLB file for Blender and other viewers, with a named node for each
+thing placed on it, and a JSON list of them. Requires `trimesh`.
+
+### `uw1 map-grid`
+
+```text
+titan uw1 map-grid [--level N ...] [--tile-size N] [--margin N] [--background #RRGGBB]
+    [--grid-label-step N] [--coordinate-mode display|raw|both] [--no-solid-labels]
+    [-o DIR] [-g DIR]
+```
+
+Draw levels as a flat grid of tiles with their coordinates.
+
+### `uw1 map-extract`
+
+```text
+titan uw1 map-extract [--level N ...] [-o DIR] [-g DIR]
+```
+
+Write levels (default: all) as `level_001.json` to `level_009.json`: tiles, objects, textures and
+animations. In `texture_floor` and `texture_ceiling_runtime`, a number from 256 on is a floor: 256 is the
+first texture of `F32.TR`. Smaller numbers are walls, of `W64.TR`.
 
 ### `uw1 texture-info`
 
@@ -371,6 +524,16 @@ nearest-neighbour enlargement; `--contact-sheets` adds one sheet per archive.
 ```powershell
 titan uw1 texture-export -g "C:/UW1" -o uw1_textures/ --contact-sheets
 ```
+
+### `uw1 palette-export`
+
+```text
+titan uw1 palette-export [PALS.DAT] [--index N | --all] [--swatch-size N] [-o DIR] [-g DIR]
+```
+
+Export one 256-colour palette from `PALS.DAT` (default: palette 0), or every one
+with `--all`, as a PNG swatch grid plus text. Without a file it reads the
+configured install's.
 
 ## Ultima Underworld II commands (`titan uw2`)
 
@@ -428,7 +591,11 @@ only final U7-style cutaway PNG files. Ordinary object sprites and animated
 effect overlays plus model-based furniture render from map object chains.
 Verified `OBJECTS.GR` icons for tables, chairs, benches, chests, nightstands,
 and other early model-class items render as background sprites, so loose food
-and other objects remain above them. Slot 0 is Castle Britannia;
+and other objects remain above them. Stairs, passages, banners and windows, which are
+squares with one of the level's wall textures, are drawn over the wall they hang on.
+Bridges cover what is below them; `--no-bridges` leaves them out. The game also lowers
+ceilings with bridges, as in the sewers. Those are never drawn here, and in 3D only with
+`--include-ceilings`. Slot 0 is Castle Britannia;
 its fountain combines item 302 from `OBJECTS.GR` with item 457's selected
 `ANIMO.GR` frame.
 
@@ -568,7 +735,7 @@ titan uw2 map-3d-export -g "C:/UW2" --slot 0 --region 17,46,22,52 `
 ```
 
 Specially handled classes are placed alongside ordinary furniture: bridges,
-the `0x16E`/`0x16F` texture-map walls, `0x170`-`0x17F` wall controls, levers,
+the `0x16D`-`0x16F` texture-map walls, `0x170`-`0x17F` wall controls, levers,
 switches, and writing. Each records the texture it selected
 (`texture_source`, `texture_index`, and for level-mapped materials
 `texture_role`), plus `wall_mounted`, `removable_wall`, `trigger_link`, and
@@ -686,10 +853,11 @@ titan uw2 texture-usage -g "C:/UW2" -o uw2_usage/ --slots 0 --slots 24
 ### `uw2 palette-export`
 
 ```text
-titan uw2 palette-export [PALS.DAT] [--index N] [--swatch-size N] [-o DIR] [-g DIR]
+titan uw2 palette-export [PALS.DAT] [--index N | --all] [--swatch-size N] [-o DIR] [-g DIR]
 ```
 
-Exports selected 256-color, 6-bit VGA palette as PNG swatch grid plus text.
+Exports selected 256-color, 6-bit VGA palette as PNG swatch grid plus text;
+`--all` exports every palette in the file.
 
 ### `uw2 shape-info`
 
@@ -765,6 +933,1045 @@ Exports all 512 common-object records. Default output: `uw2_objects.json`.
 ---
 
 ## Shared commands (root level)
+
+### Archives of any game
+
+An archive is one file holding many entries: Flex (Ultima VII, VIII), FLX (IX), the
+libraries of Ultima VI and Martian Dreams, the Underworlds' ARK, Ultima Online's UOP and
+the tanks of Dungeon Siege, which Ultima V: Lazarus runs on. Two commands read them all.
+They are in the `u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9` groups.
+
+---
+
+#### `archive-list`
+
+List a game's archives and what each holds, or the entries of one.
+
+```
+titan <game> archive-list [file] [--archive-format F] [--format text|json]
+titan u7 archive-list [file] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `file` | An archive's path, or its name in the list. Without it, the game's archives are listed |
+| `--archive-format F` | `flex`, `flx`, `library`, `library16`, `ark`, `uop` or `tank`. Titan finds this from the file, except for Ultima VI's plain libraries outside the game's folder |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game whose archives come first |
+| `--format text\|json` | Output format (default: `text`) |
+
+Entries are listed with their number, their size in the file and, where the archive has
+one or titan knows it, their name. Empty slots are left out. `Slots` is `-` when only
+reading the whole file would tell.
+
+**Examples**
+```bash
+titan u6 archive-list                    # BOOK.DAT, CONVERSE.A, ...
+titan u7 archive-list --mod Keyring      # the mod's archives, then the game's
+titan uo archive-list soundLegacyMUL.uop
+```
+
+---
+
+#### `archive-extract`
+
+Extract an archive's entries as they are stored, decompressed.
+
+```
+titan <game> archive-extract <file> [--entries LIST] [--archive-format F] [-o DIR]
+titan u7 archive-extract <file> [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `file` | An archive's path, or its name in `archive-list` |
+| `--entries LIST` | Entry numbers and ranges, e.g. `3,7-9` (default: all) |
+| `--archive-format F`, `--game`, `--mod` | As for `archive-list` |
+| `-o DIR`, `--output-dir DIR` | Output directory (default: a folder named after the archive under titan's exports) |
+
+Files are named after the entry's number, so `flex-create` and `u9 flx-pack` can rebuild
+the archive from them (all entries of a Flex also get the `_manifest.txt` that
+`flex-create` uses), or after their path inside a tank or UOP. A damaged entry is reported
+and the others are still written; the exit status is then 65.
+
+**Examples**
+```bash
+titan uw2 archive-extract LEV.ARK
+titan u9 archive-extract static/text.flx --entries 40-45 -o some_text/
+```
+
+---
+
+### Sprites of any game
+
+Sprites are the pictures of things, with their frames: objects and people, portraits,
+effects, paper dolls. Two commands show and export them in every game's group, however a game stores them. They need the game's
+folder in `titan.toml` (`titan setup`). The
+[ground, walls and textures](#tiles-and-textures-of-any-game) and the
+[windows, buttons and pointers](#gumps-of-any-game) have two commands each that work the same
+way.
+
+| Game | Sets |
+|------|------|
+| `u1` | `creatures`, `vehicles` (and the player), `people`, `ships` and `fighters` (in space) |
+| `u2` | `creatures` (and people), `dungeon-monsters` |
+| `u3` | `creatures` (and people) |
+| `u4` | `creatures` (people and ships too) |
+| `u5` | `creatures` (and people), `dungeon-monsters`, `dungeon-things`; the last two also for CGA |
+| `u5laz` | `items` (things in the inventory) |
+| `u6` | `objects` (put together from the game's tiles), `portraits` |
+| `md` | `objects`, `portraits`, `figures` |
+| `uw1`, `uw2` | `objects`, `portraits`, `creature-portraits`, `player-portraits`, `ghost-portraits` (UW2), `weapons`, `effects`, `figures`, `armour-male`, `armour-female` |
+| `u7` | `objects`, `portraits`, `effects`, `figures` (paper dolls: Serpent Isle, some mods) |
+| `u8` | `objects` |
+| `uo` | `objects` (items) |
+| `u9` | `items` (things in the inventory) |
+
+---
+
+#### `sprite-list`
+
+List a game's sets of sprites, or the sprites of one.
+
+```
+titan <game> sprite-list [SET] [--format text|json]
+titan u7 sprite-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set from the table above. Without it, the game's sets are listed with the file each is in |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game whose sprites lie over the game's |
+| `--format text\|json` | Output format (default: `text`) |
+
+Sprites are listed with the game's own number, how many frames they have and, where titan
+knows it, their name. Empty slots are left out.
+
+---
+
+#### `sprite-export`
+
+Export a set of sprites as PNG images with transparency.
+
+```
+titan <game> sprite-export <SET> [--sprites LIST] [--palette NAME] [--sheet]
+    [--scale N] [-o DIR]
+titan u7 sprite-export <SET> [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set from the table above |
+| `--sprites LIST` | Sprite numbers and ranges, e.g. `150,200-210` (default: all) |
+| `--palette NAME` | Draw with another of the game's palettes, by name or number (default: the game's normal one). Not for `u5laz`, `uo` and `u9`, whose pictures have colours of their own |
+| `--sheet` | All frames of a sprite in one image, lined up where the game places them |
+| `--scale N` | Enlarge every pixel N times, 1-16 (default: 1) |
+| `--game`, `--mod` | As for `sprite-list` |
+| `-o DIR`, `--output-dir DIR` | Output directory (default: a folder named after the set under titan's exports) |
+
+Files are named after the sprite and its frame (`0150_00.png`), or after the sprite with
+`--sheet` (`0150.png`). `pictures.csv` beside them lists every file with its name, size and
+anchor: the pixel the game puts on the thing's place, from the top left. A damaged sprite is
+reported and the others are still written; the exit status is then 65.
+
+**Examples**
+```bash
+titan u7 sprite-list objects --mod Keyring
+titan u7 sprite-export objects --sprites 150,200-210 --palette night
+titan u6 sprite-export portraits --scale 4 -o portraits/
+titan u8 sprite-export objects --sprites 1 --sheet
+```
+
+---
+
+### Tiles and textures of any game
+
+What the ground, walls and 3D models are covered with, in every group but `u8`. Ultima VIII has none of its own: its ground is made of shapes.
+
+| Game | Sets |
+|------|------|
+| `u1` | `all` (the land), `town`, `last-fight` |
+| `u2`, `u3`, `u4` | `all` |
+| `u5` | `all`, `dungeon-walls` |
+| `u5laz` | `ground` (and buildings), `objects`, `people` (and creatures and armour), `effects` (and marks on the ground; floating words are stored mirrored) |
+| `u6`, `md` | `ground` (the 256 tiles a map is made of, moving ones with all their frames), `all` (every tile, also the parts objects are put together from) |
+| `uw1` | `walls`, `floors` (and ceilings), `walls-small`, `floors-small`, `doors`, `furniture`, `switches` |
+| `uw2` | `walls` (floors too), `doors`, `furniture`, `switches` |
+| `u7` | `ground` (8x8 pixels, up to 32 of a kind) |
+| `uo` | `ground` (flat land), `slopes` (the textures sloping land is drawn with), `lights` |
+| `u9` | `ground`, `objects` (the textures of 3D models), `map-N` (the ground of region N as one picture, cut into tiles named by their place) |
+
+The sets of `u1`, `u4` and `u5` are for EGA; those with `-cga` at the end (`all-cga`) have the same for
+CGA. `u2` and `u3` have CGA pictures alone.
+
+Names are the game's own where it has them: Ultima Underworld describes its walls and floors,
+and Ultima IX's textures are named after the things whose models use them. Textures of
+Dungeon Siege and Lazarus have a name and no number, so `u5laz` numbers a set by name.
+
+---
+
+#### `tileset-list`
+
+List a game's sets of tiles and textures, or what is in one.
+
+```
+titan <game> tileset-list [SET] [--format text|json]
+titan u7 tileset-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+`SET` is a set from the table above; the options are those of [`sprite-list`](#sprite-list).
+
+---
+
+#### `tileset-export`
+
+Export a set of tiles or textures as PNG images.
+
+```
+titan <game> tileset-export <SET> [--tiles LIST] [--palette NAME] [--sheet]
+    [--scale N] [-o DIR]
+titan u7 tileset-export <SET> [--game bg|si] [--mod MOD] ...
+```
+
+`--tiles LIST` takes numbers and ranges, e.g. `3,7-9` (default: all). The other options, the
+files' names and `pictures.csv` are those of [`sprite-export`](#sprite-export).
+
+**Examples**
+```bash
+titan uw1 tileset-list walls
+titan u6 tileset-export ground --sheet --scale 4
+titan u9 tileset-export objects --tiles 5625
+```
+
+---
+
+### Gumps of any game
+
+What a game draws on the screen itself: windows and panels, buttons, mouse pointers, the main
+menu. Ultima VII, VIII, IX and Online call these gumps, and titan uses the word for the others
+too, in every group but `u1`, `u2` and `u3`, whose pictures are all
+[of the story](#story-pictures-of-any-game).
+
+| Game | Sets |
+|------|------|
+| `u4` | `windows` (the frame of the screen; also for CGA) |
+| `u5` | `title` (and headings; also for CGA), `logos` |
+| `u5laz` | `windows` (panels and buttons too), `menu`, `pointers` |
+| `u6` | `windows`, `menu` (and title), `pointers` |
+| `md` | `windows`, `menu` (and titles), `pointers` |
+| `uw1`, `uw2` | `windows`, `buttons`, `gauges` (compass, flasks and gems), `icons` (spells), `pointers`, `screens` (map, inventory frame, title and other full screens) |
+| `u7` | `windows` (named after the containers that open them), `pointers`, `menu` |
+| `u8` | `windows` (named after the containers that open them), `pointers` |
+| `uo` | `windows` (and buttons), `clothes-male`, `clothes-female` (what is worn on the paper doll, named after the item) |
+| `u9` | `windows` (buttons and maps too, and the spellbook's pictures by the names of their spells) |
+
+Menus, titles and Underworld's screens are drawn in the colours the game shows each of them in,
+which aren't those of the world; `--palette` picks others. The pictures of a game's story
+(introductions, endings, scenes) have [commands of their own](#story-pictures-of-any-game).
+
+---
+
+#### `gumpset-list`
+
+List a game's sets of gumps, or the gumps of one.
+
+```
+titan <game> gumpset-list [SET] [--format text|json]
+titan u7 gumpset-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+`SET` is a set from the table above; the options are those of [`sprite-list`](#sprite-list).
+
+---
+
+#### `gumpset-export`
+
+Export a set of gumps as PNG images.
+
+```
+titan <game> gumpset-export <SET> [--gumps LIST] [--palette NAME] [--sheet]
+    [--scale N] [-o DIR]
+titan u7 gumpset-export <SET> [--game bg|si] [--mod MOD] ...
+```
+
+`--gumps LIST` takes numbers and ranges, e.g. `3,7-9` (default: all). The other options, the
+files' names and `pictures.csv` are those of [`sprite-export`](#sprite-export).
+
+**Examples**
+```bash
+titan u7 gumpset-list windows
+titan uw2 gumpset-export screens -o uw2_screens/
+titan uo gumpset-export clothes-female --gumps 60400-60500
+```
+
+---
+
+### Story pictures of any game
+
+What a game's introduction, its ending and other scenes are put together from: backgrounds,
+people, titles. In the groups `u1` to `u7`, `u5laz`, `md` and `uw2`; the other games tell their stories
+with films, which [`animset-list`](#animset-list) has, or on full screens, which are among the
+[gumps](#gumps-of-any-game).
+
+| Game | Sets |
+|------|------|
+| `u1` | `title` (also for CGA), `ending` |
+| `u2`, `u3` | `introduction` |
+| `u4` | `introduction`, `ending` (and the visions); also for CGA |
+| `u5` | `introduction`, `creation`, `ending`; also for CGA |
+| `u5laz` | `introduction`, `ending-good`, `ending-evil`, `chapters` (Dungeon Siege's logos and chapter titles). Lazarus cuts its stills into pieces; titan puts them together |
+| `u6` | `introduction`, `creation` (the woods, the gypsy, the portraits to choose from), `rescue` (from the gargoyles), `ending` |
+| `md` | `title`, `introduction`, `creation`, `events` (what happens in the game, with what is said there), `obelisks`, `ending` |
+| `u7` | `introduction`: all of The Black Gate's; of Serpent Isle's the Guardian's face, as the rest is a film |
+| `uw2` | `cutscenes`: the large backgrounds the view moves over, put together as the scripts do |
+
+Every picture is drawn in the colours the game shows it in; `--palette` picks others. Lazarus's have
+colours of their own.
+
+---
+
+#### `sceneset-list`
+
+List a game's sets of story pictures, or the pictures of one.
+
+```
+titan <game> sceneset-list [SET] [--format text|json]
+titan u7 sceneset-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+`SET` is a set from the table above; the options are those of [`sprite-list`](#sprite-list).
+
+---
+
+#### `sceneset-export`
+
+Export a set of story pictures as PNG images.
+
+```
+titan <game> sceneset-export <SET> [--pictures LIST] [--palette NAME] [--sheet]
+    [--scale N] [-o DIR]
+titan u7 sceneset-export <SET> [--game bg|si] [--mod MOD] ...
+```
+
+`--pictures LIST` takes numbers and ranges, e.g. `3,7-9` (default: all). The other options, the
+files' names and `pictures.csv` are those of [`sprite-export`](#sprite-export).
+
+**Examples**
+```bash
+titan md sceneset-list events
+titan u6 sceneset-export ending -o u6_ending/
+titan u5laz sceneset-export introduction -o lazarus_stills/
+```
+
+---
+
+### Fonts of any game
+
+The letters a game writes with. The commands are the same in every group but `u1` and `u2`, whose
+games have no font in a file.
+
+| Group | Fonts |
+|-------|-------|
+| `u3` | `normal` |
+| `u4` | `normal`, `normal-cga` |
+| `u5` | `normal`, `runic`, both also for a Hercules card, and `story` (the introduction and ending) |
+| `u5laz` | Those Dungeon Siege and Lazarus declare in `ui/fonts`, e.g. `copperplate-light-12` |
+| `u6` | `normal`, `runic` (runes and Gargish), `story` (the introduction and endings) |
+| `md` | `story` (conversations and the story), `normal` |
+| `uw1`, `uw2` | `normal`, `italic`, `small`, `big`, `buttons`, `character` |
+| `u7` | `font-0`, `font-1` and so on, the shapes of `FONTS.VGA`; `menu`; Black Gate's `guardian`; Serpent Isle's `font0000` |
+| `u8` | `font-0` to `font-15` |
+| `uo` | `ascii-0` to `ascii-9`, in colour; `unicode-0` and on, one for each `unifont*.mul` |
+| `u9` | Eighteen textures, e.g. `font-544` |
+
+A character has the number of its letter: 65 is A. Where a font has something else in that place, a
+rune or a pointing hand, that is what is shown.
+
+---
+
+#### `fontset-list`
+
+List a game's fonts, or the characters of one with how far each takes the pen.
+
+```
+titan <game> fontset-list [FONT] [--format text|json]
+titan u7 fontset-list [FONT] [--game bg|si] [--mod MOD] ...
+```
+
+`FONT` is a font from the table above, or its title; the options are those of
+[`sprite-list`](#sprite-list).
+
+---
+
+#### `fontset-export`
+
+Export the characters of a font as PNG images, or a text written with it.
+
+```
+titan <game> fontset-export <FONT> [--characters LIST] [--text TEXT] [--palette NAME]
+    [--sheet] [--scale N] [-o DIR]
+titan u7 fontset-export <FONT> [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `FONT` | A font as `fontset-list` calls it |
+| `--characters LIST` | Only these, by number, e.g. `65-90` (default: all) |
+| `--text TEXT` | Write this in the font instead, as `text.png`. `\n` starts a new line; characters the font doesn't have are left blank |
+| `--sheet` | All characters in one image, `font.png`, instead of one each (`0065.png`) |
+| `--palette`, `--scale`, `-o`, `--game`, `--mod` | As for [`sprite-export`](#sprite-export) |
+
+`pictures.csv` lists the characters: the `file` and where in it (`x`, `y`, `width`, `height`), the
+point that lies on the line (`anchor_x`, `anchor_y`), and `advance`, how many pixels on the next
+character starts.
+
+**Examples**
+```bash
+titan u6 fontset-export runic --text "HAIL AVATAR" --scale 4
+titan uw1 fontset-export big --sheet
+titan u7 fontset-export font-0 --game si --characters 65-90 --palette night
+```
+
+---
+
+### Sounds, speech and music of any game
+
+Two commands show and export a game's sounds and speech, two more its music, in the same way in
+every group. They need the game's folder in `titan.toml` (`titan setup`).
+
+| Game | Sounds and speech | Music |
+|------|-------------------|-------|
+| `u5laz` | `effects`, `speech` | `music` |
+| `u6` | none recorded | `music` |
+| `md` | none recorded | `music`, `introduction` (and ending), `introduction-more` |
+| `uw1` | `speech` (with the words) | `music`, `music-adlib` |
+| `uw2` | `speech`, `introduction`, `effects` | `music`, `music-adlib` |
+| `u7` | `speech`, `introduction` (Black Gate), `scenes` (what is said in the films, with the first words), `effects`, `effects-blaster` | `music`, `introduction`, `scenes` (ending, and Serpent Isle's scenes), `music-adlib`, `introduction-adlib` (Black Gate), `recorded` |
+| `u8` | `effects`, `speech-N` (with the words; a set for each shape *N* that speaks) | `music`, `music-adlib`, `transitions` |
+| `uo` | `effects` | `music` |
+| `u9` | `effects`, `speech` (with the words and who says them) | `music` |
+
+Ultima VI, VII, Martian Dreams and the first Underworld have the music device make their
+effects; there is no recording of them in the game. For Ultima VII titan lists the recordings Exult
+plays instead: `effects` as an MT-32 makes them, `effects-blaster` as a Sound Blaster does. These
+and `recorded` come from Exult's data folder (`[exult.paths]` in `titan.toml`). A mod's own
+folders of recordings are sets called `mod-sfx`, `mod-music` and so on.
+
+Songs written for an AdLib card (`music-adlib`, all of `u6`) come out as MIDI files with the same
+notes, not with that card's sound.
+
+---
+
+#### `soundset-list`, `track-list`
+
+List a game's sets of sounds (`soundset-list`) or of music (`track-list`), or what is in one.
+
+```
+titan <game> soundset-list [SET] [--format text|json]
+titan <game> track-list [SET] [--format text|json]
+titan u7 track-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set from the table above. Without it, the game's sets are listed with the file each is in |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game whose sounds lie over the game's |
+| `--format text\|json` | Output format (default: `text`) |
+
+Sounds are listed with the game's own number, their length and, where titan knows it, their
+name. In JSON a set has `mt32` when its music is written for that device.
+
+---
+
+#### `soundset-export`, `track-export`
+
+Export a set of sounds (`soundset-export`) or of music (`track-export`).
+
+```
+titan <game> soundset-export <SET> [--sounds LIST] [-o DIR]
+titan <game> track-export <SET> [--tracks LIST] [--gm] [-o DIR]
+titan u7 track-export <SET> [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set from the table above |
+| `--sounds LIST`, `--tracks LIST` | Numbers and ranges, e.g. `3,7-9` (default: all) |
+| `--gm` | Music for the MT-32 with the instrument numbers of General MIDI. Without it, today's players play it with the wrong instruments; an MT-32, or a program that acts as one, needs it without. Music of other kinds stays as it is |
+| `--game`, `--mod` | As for the lists |
+| `-o DIR`, `--output-dir DIR` | Output directory (default: a folder named after the set under titan's exports) |
+
+Recordings are written as WAV, or as the MP3 and Ogg files the game has, and music as MIDI, MP3
+or Ogg. Files are named after the number and the first words of the name
+(`0007_Good_Morrow_thief.wav`); `sounds.csv` beside them lists every file with its whole name
+and length. A damaged sound is reported and the others are still written; the exit status is then
+65. All of Ultima IX's speech is ten hours, and its compression is slow to undo: expect more than an
+hour, or name the lines you want with `--sounds`.
+
+**Examples**
+```bash
+titan uw1 soundset-list speech
+titan u7 track-export music --gm -o music/
+titan u9 soundset-export speech --sounds 100-120
+titan u8 track-export music --tracks 49
+```
+
+---
+
+### Objects, containers and eggs of any game
+
+What is placed on a game's maps, in three views: the kinds of **objects** and where each one is, the
+**containers** with what is in them, and the **eggs and triggers** with what they do. The commands
+are the same in every group.
+
+| Group | Maps are called | Places are in | Notes |
+|-------|-----------------|---------------|-------|
+| `u5laz` (Lazarus) | `region:doom1` | metres, in the region's own layout | Chests, crates and barrels with what is in them. People, monsters and the designers' unseen helpers are left out |
+| `u6` | `surface`, `dungeon:0` | tiles | The files don't say what is a container, so only those holding something are listed as one. Eggs say when they hatch (by day, by night) and the `alignment` of who comes, if it isn't their usual one |
+| `md` | `surface`, `underground:0` | tiles | As in `u6` |
+| `uw1` | `level:1` | tiles | Creatures with what they carry, triggers and traps. As a new game starts |
+| `uw2` | `slot:0` | tiles | As in `uw1` |
+| `u7` | `0`, `01` | tiles | Not the trees and mountains the ground's own chunks draw |
+| `u8` | `3` | world units | Not the ground, which is stamped from globs |
+| `uo` | `facet:0` | tiles | Objects only: chests and spawners are the server's, and the client has no file of them |
+| `u9` | `region:9` | world units | People too. Any object can have triggers; those without a name are listed as `trigger` |
+
+Without `--save`, a map is shown as a new game starts. What people carry is only listed where a map's
+own files have it (`uw1`, `uw2`, `u9`); [`npcset-list`](#people-schedules-and-monsters-of-any-game)
+has it for the others.
+
+---
+
+#### `objectset-list`, `containerset-list`, `eggset-list`
+
+List a game's maps, what is on one, or all that is known of some of it.
+
+```
+titan <game> objectset-list [MAP] [--objects LIST] [--save SAVE] [--format text|json]
+titan <game> containerset-list [MAP] [--containers LIST] [--save SAVE] [--format text|json]
+titan <game> eggset-list [MAP] [--eggs LIST] [--save SAVE] [--format text|json]
+titan u7 eggset-list [MAP] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `MAP` | A map as the table above calls it, or its title. Without it, the game's maps are listed |
+| `--objects LIST` | Kinds of object by the game's own number, e.g. `377,522`: shows where each one is |
+| `--containers LIST`, `--eggs LIST` | Numbers from the list, e.g. `3,7-9`: shows all that is known of them, and what is in them |
+| `--save SAVE` | A save's slot or path (`u6`, `md`, `u7`, `u8`, `u9`; default: as a new game starts) |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game |
+| `--format text\|json` | Output format (default: `text`) |
+
+---
+
+#### `objectset-export`, `containerset-export`, `eggset-export`
+
+Write what is on a map as a table.
+
+```
+titan <game> objectset-export <MAP> [--objects LIST] [--save SAVE] [--format csv|json] [-o FILE]
+titan <game> containerset-export <MAP> [--containers LIST] ...
+titan <game> eggset-export <MAP> [--eggs LIST] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `MAP` | A map as the lists call it |
+| `--objects`, `--containers`, `--eggs` | As for the lists (default: all) |
+| `--save`, `--game`, `--mod` | As for the lists |
+| `--format csv\|json` | A table for spreadsheets (default: `csv`), or JSON |
+| `-o FILE`, `--output FILE` | Output file (default: one named after the map under titan's exports) |
+
+Every row is one thing. All games have the columns `entry` (the line of the list it belongs to),
+`row`, `in_row` (the row of what it is in), `kind`, `name`, `frame`, `x`, `y`, `z`, `inside`
+(`chest, bag`), `note` and `does` (what a door or lever sets off). After them come the ones a game's
+own formats have, such as `quality`, `amount`, `monster` or `chance_percent`.
+
+**Examples**
+```bash
+titan u7 objectset-list 0 --objects 377
+titan u7 containerset-export 0 --save 3 -o chests.csv
+titan u8 eggset-list 40
+titan uw1 eggset-list level:3 --format json
+```
+
+---
+
+### People, schedules and monsters of any game
+
+Who is in a game with what they carry (**npcs**), what they do all day (**schedules**), and what each
+kind of **monster** is like and may leave behind. The commands are the same in every group that has
+them.
+
+| Group | Sets of people | Schedules | Monsters | Notes |
+|-------|----------------|-----------|----------|-------|
+| `u5laz` (Lazarus) | `people` | `people` | `monsters` | Numbered by template. Places are only told by region. Monsters are the hostile ones Lazarus uses, with how many stand there and how many things bring them |
+| `u6` | `people` | `people` | `monsters` | The people are everyone in a new game, creatures too. The monsters are read from the install's `GAME.EXE`, which has people among them: their strengths, spells, belongings, and which maps they are on. Each one that comes has up to half more or less health and strengths. `open chest` is the mimic |
+| `md` | `people` | `people` | `monsters` | As in `u6`, from `MARTIAN/GAME.EXE`. Creatures bring nothing with them there |
+| `uw1`, `uw2` | `people`, `creatures` | – | `monsters` | People have a name and a conversation; the other creatures are a set of their own. A number is the level times 1,000 and the slot there. The games have no schedules |
+| `u7` | `people` | `people` | `monsters` | A day has eight times, and a step lasts until the next one. A mod's monsters replace the game's |
+| `u8` | `people` | – | `monsters` | Schedules are in the game's scripts. The monsters are read from the install's `U8.EXE` and numbered by shape: how strong each kind is, whom it fights, what hurts it, what it leaves and which maps it is on in a new game. Three are single people, whose health is in `npcset-list`. Scripts bring some monsters too, at times with numbers of their own |
+| `u9` | `people` | `people` | `monsters` | What people do goes by how long things take more than by the time of day, in sequences that call each other. What they carry isn't known. Monsters are the records the game copies |
+
+---
+
+#### `npcset-list`, `scheduleset-list`, `monsterset-list`
+
+List a game's sets, who is in one, or all that is known of some of them.
+
+```
+titan <game> npcset-list [SET] [--npcs LIST] [--save SAVE] [--format text|json]
+titan <game> scheduleset-list [SET] [--npcs LIST] [--save SAVE] [--format text|json]
+titan <game> monsterset-list [SET] [--monsters LIST] [--format text|json]
+titan u7 npcset-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as the table above calls it, or its title. Without it, the game's sets are listed |
+| `--npcs LIST`, `--monsters LIST` | Numbers from the list, e.g. `3,7-9`: shows all that is known of them, with what they carry or do |
+| `--save SAVE` | A save's slot or path (`u6`, `md`, `u7`, `u8`, `u9`; default: as a new game starts). Schedules differ only in `u7`'s saves |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game |
+| `--format text\|json` | Output format (default: `text`) |
+
+People have the numbers the game's own files give them, the same in both lists.
+
+---
+
+#### `npcset-export`, `scheduleset-export`, `monsterset-export`
+
+Write a set as a table.
+
+```
+titan <game> npcset-export <SET> [--npcs LIST] [--save SAVE] [--format csv|json] [-o FILE]
+titan <game> scheduleset-export <SET> [--npcs LIST] ...
+titan <game> monsterset-export <SET> [--monsters LIST] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as the lists call it |
+| `--npcs`, `--monsters` | As for the lists (default: all) |
+| `--save`, `--game`, `--mod` | As for the lists |
+| `--format csv\|json` | A table for spreadsheets (default: `csv`), or JSON |
+| `-o FILE`, `--output FILE` | Output file (default: one named after the set under titan's exports) |
+
+A person or monster is one row, followed by one for each thing they carry or do, with the columns of
+[`objectset-export`](#objectset-export-containerset-export-eggset-export). `inside` names whose it
+is. Steps of a schedule have `when` and a place of their own; what a monster may leave behind has
+`chance_percent`.
+
+**Examples**
+```bash
+titan u7 npcset-list people --npcs 1-3
+titan u6 scheduleset-export people -o u6_days.csv
+titan uw2 monsterset-list monsters
+titan u6 monsterset-list monsters --monsters 14
+titan u8 monsterset-list monsters --monsters 83
+titan u9 npcset-export people --save 1 --format json
+```
+
+---
+
+### Object types and places of any game
+
+What **kinds of things** a game has and what holds for all of a kind, wherever they are, and which
+**places** its maps have. The commands are the same in every group that has them.
+
+| Group | Sets of types | Sets of places | Notes |
+|-------|---------------|----------------|-------|
+| `u5laz` (Lazarus) | `objects`, `dungeon-siege` | `places` | Types are the templates that show a name in the game. Places are those the makers named, and where a new game starts; they are only told by region |
+| `u6`, `md` | `objects`, `tiles`, `spells` (`u6`) | – | From `TILEFLAG`; ten of a light thing, such as gold, weigh as much as it says there. What weapons and armour do is read from the install's `GAME.EXE`: a blow does anything from 1 to its `damage`, less anything from 1 to the `protection` of all the other one wears. `warmth` (`md`) helps against the cold. The spells are in `GAME.EXE` alone: casting one takes its `mana` and at least the level of its `circle`. `range` counts squares, `lasts` the game's minutes. The more someone has of what a spell is `resisted_by`, and the less intelligent the caster, the more often they resist |
+| `uw1`, `uw2` | `objects`, `spells` | – | From `COMOBJ.DAT` and `OBJECTS.DAT`, with the states a thing can be in, from ruined to new. The spells' runes are read from the install's `UW.EXE` or `UW2.EXE`. Casting one from the rune bag takes its `mana` and the level it `needs`, and may fail, less often the higher the Casting skill. Only three spells can last at a time; those that do have the icon the game shows meanwhile, from the gumps `icons`. A creature that resists magic shrugs it off one time in three, two in three or always. In Britannia (`uw2`) only the first three circles work. A few spells have no runes: in `uw1` only creatures and things cast them, in `uw2` nobody does |
+| `u7` | `objects`, `ground`, `spells` | `towns`, `buildings`, `dungeons` (Black Gate), `zones` (Serpent Isle) | A mod's types replace the game's. Of a mod's map no places are known. A spell's words of power are read from `USECODE`, its picture is a page of the spellbook, from the gumps `windows`, and what it throws is in `WEAPONS.DAT`. Casting one takes its `mana`, one of each of its `reagents` and the level it `needs`. `range` counts squares, `lasts` the game's minutes. What a mod has a script of its own for has `changed`: its words of power are the mod's, all else is what the game's own spell does |
+| `u8` | `objects`, `spells` | – | From `TYPEFLAG.DAT`: things that are drawn or have a name. What weapons and armour do is read from the install's `U8.EXE`: a fifth of the Avatar's strength is added to a weapon's `damage`, and each point of `protection` takes 3% off a blow. The names of the spells and their reagents are read from the usecode, in its language. Reagents are used up when a spell is made ready: in a ritual that makes a token for one use (necromancy), on a pentagram that charges a focus with several `uses` (sorcery), or to enchant the spell's book (thaumaturgy); theurgy takes none. The `mana` of sorcery and thaumaturgy is for that too, and using the focus or book then takes no more. `candles` says which of the pentagram's five are red; its places are the Aphelion, the two Mesostel and the two Perivolcan. A tile is what an object's `size` counts in |
+| `uo` | `objects`, `ground`, `spells` | `facet:0` and on, `houses` | From `tiledata.mul`. The regions of a map are its server's: they are listed once `server_profile` is set under `[uo.reference]`. The spells are the 64 of Magery, named by the client's `Cliloc.enu`, with their pictures from the gumps `windows`. What they do is up to the server: here it is as on the official ones, and a server of another kind can have its own rules. Casting one takes its `mana`, one of each of its `reagents` and at least the Magery it `needs`; from a scroll it takes no reagents, and the Magery of two circles lower. The `damage` is about what 100 Evaluating Intelligence does to someone without resistance; intelligence and Inscription add to it. `range` counts tiles |
+| `u9` | `objects`, `spells` | `rooms`, `zones`, `roads` | A zone sets something off, or has monsters that may turn up. `mass_code` and `volume_code` are the numbers the file has. What weapons, shields and armour do is read from the install's `u9.exe`: strength adds 2, 4 or 8 to the `damage` of a blow, not of a shot, and each piece of armour takes off a random number up to its `protection`. `attacks` says what stands out in the plain attack and the three special ones a trainer teaches, `skill` which kind of weapon they are learned for; `reach` and `range` are in world units. The names of the spells and rituals, their words of power and `reagents` are read from `misctext.flx`, their pictures are in the gumps `windows`; the rest is what the program does. The reagents are used up when a spell is put in the spellbook, for which it `needs` its circle's number of cleansed shrines; casting it takes only its `mana`. What `lasts` goes on taking mana, but not from a scroll, which has a time of its own |
+
+---
+
+#### `typeset-list`, `placeset-list`
+
+List a game's sets, what is in one, or all that is known of some of it.
+
+```
+titan <game> typeset-list [SET] [--types LIST] [--format text|json]
+titan <game> placeset-list [SET] [--places LIST] [--format text|json]
+titan u7 placeset-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as the table above calls it, or its title. Without it, the game's sets are listed |
+| `--types LIST` | Kinds of thing by the game's own number, e.g. `377,522`: shows all that is known of them |
+| `--places LIST` | Numbers from the list, e.g. `3,7-9`: shows what they cover and all else that is known |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game |
+| `--format text\|json` | Output format (default: `text`) |
+
+---
+
+#### `typeset-export`, `placeset-export`
+
+Write a set as a table, a row for each type or place.
+
+```
+titan <game> typeset-export <SET> [--types LIST] [--format csv|json] [-o FILE]
+titan <game> placeset-export <SET> [--places LIST] [--format csv|json] [-o FILE]
+```
+
+The columns that all games share are those of
+[`objectset-export`](#objectset-export-containerset-export-eggset-export); after them come the ones
+that a game knows something for, such as `weight`, `protection`, `flags`, `covers` or `people`.
+`-o FILE` is one named after the set under titan's exports, if not given.
+
+**Examples**
+```bash
+titan uw1 typeset-list objects --types 0-15
+titan u7 typeset-export objects --game si -o si_types.csv
+titan u6 typeset-list objects --types 33-50
+titan u6 typeset-list spells --types 32-41
+titan u6 typeset-export spells -o u6_spells.csv
+titan uw1 typeset-list spells --types 0-5
+titan u7 typeset-list spells --game si --types 8-15
+titan u7 typeset-export spells -o u7_spells.csv
+titan u9 typeset-list spells --types 5-8,37-45
+titan u8 typeset-list spells --types 10-21
+titan u8 typeset-export spells -o u8_spells.csv
+titan uo typeset-list spells --types 17-24
+titan uo typeset-export spells -o uo_magery.csv
+titan u7 placeset-list buildings --places 1-20
+titan u9 placeset-export zones --format json
+```
+
+---
+
+### Saves and flags of any game
+
+What is in a game's **saves**, and its story **flags**: what the game remembers of what you have done,
+with what its own scripts do about each one. The commands are the same in every group whose saves
+titan reads. They only show; nothing in a save is changed. [`u7 flags-set`](#u7-flags-set) and
+[`u6 flags-set`](#u6-flags-set) change flags.
+
+| Group | Sets of flags | A flag's number and name | Notes |
+|-------|---------------|--------------------------|-------|
+| `u6` | `talk`, `quest` | Eight for each person: 8 times their number, and the flag. `Iolo: met` is the first of a person's | Which words one has to say, from the conversations. `quest` has the two the game keeps elsewhere. `about` says what the game's program does with the few it looks at itself |
+| `md` | `talk` | As in `u6` | Also those only the game's program uses. `about` says when the program turns a flag on, what it does then, and what switching it doesn't do |
+| `u7` | `global` | From Exult's lists (`exult_bg.flx`, `exult_si.flx`) and a mod's `autonotes.txt`; else after who sets it | With the note Exult's notebook has for it, the scripts of the game or mod, the `person` it is about, its `town`, and what it does in the story (`about`), from titan's own notes. `--save` also takes an original `GAMEnn.U7` |
+| `u8` | `global` | The names in the game's scripts | Some hold a number, not just on or off (`highest`) |
+| `u9` | `global` | After the object whose trigger sets it. The eight shrines have names | What a new game starts with isn't in a file, so only a save's have a value |
+
+---
+
+#### `saveset-list`, `flagset-list`
+
+List a game's saves or sets of flags, what is in one, or all that is known of some of it.
+
+```
+titan <game> saveset-list [SAVE] [--parts LIST] [--format text|json]
+titan <game> flagset-list [SET] [--flags LIST] [--save SAVE] [--format text|json]
+titan u7 flagset-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SAVE` | A save's slot, path, file name or title. Without it, the game's saves are listed |
+| `SET` | A set as the table above calls it, or its title. Without it, the game's sets are listed |
+| `--parts LIST` | Numbers from the list of what is in the save, e.g. `1`: shows all that is known of a person in the party, or the notebook |
+| `--flags LIST` | The flags' own numbers, e.g. `3,7-9`: shows who sets and checks each one, and in `u7` what people say with it off and on |
+| `--save SAVE` | A save's slot or path (default: as a new game starts) |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game |
+| `--format text\|json` | Output format (default: `text`) |
+
+Line 0 of a save is the game itself: its date and time, map and place, and what else the save says. After
+it come the Avatar and the party, then Ultima VII's notebook and key ring or Ultima IX's diary.
+
+What people say with a flag of Ultima VII is read from the game's conversations, which takes some seconds.
+Each entry has the person, what the player has to ask about for it, and what follows while the flag is off
+and once it is on: what is said first, what happens, and what one can ask about from then on. Where other
+things matter too, `if` names the fewest that make the flag count, such as `Left Trinsic is off`; "something
+else is so" stands for what only the script knows. In JSON they are each flag's `reactions`.
+
+---
+
+#### `saveset-export`, `flagset-export`
+
+Write what is in a save, or a set of flags, as a table.
+
+```
+titan <game> saveset-export <SAVE> [--parts LIST] [--format csv|json] [-o FILE]
+titan <game> flagset-export <SET> [--flags LIST] [--save SAVE] [--format csv|json] [-o FILE]
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SAVE`, `SET` | As the lists call it |
+| `--parts`, `--flags` | As for the lists (default: all) |
+| `--save`, `--game`, `--mod` | As for the lists |
+| `--format csv\|json` | A table for spreadsheets (default: `csv`), or JSON |
+| `-o FILE`, `--output FILE` | Output file (default: one named after the save or set under titan's exports) |
+
+A flag is one row with its `value` (empty if titan can't tell), followed by one for each script that uses
+it, with the columns of [`objectset-export`](#objectset-export-containerset-export-eggset-export):
+`does` says what the script sets it to and `note` what it checks. `when_told` is what one has to say
+for it, `says` what is answered.
+
+**Examples**
+```bash
+titan u7 saveset-list
+titan u7 flagset-list global --save 3 --flags 5
+titan u6 flagset-export talk -o u6_flags.csv
+titan u8 flagset-list global --format json
+```
+
+---
+
+### Books, names, conversations and scripts of any game
+
+What is written and said in a game: its **books** and signs, its **names** and messages, what its
+people **say**, and its **scripts**, the game's own code. The commands are the same in every group;
+a game without one of the four has no commands for it.
+
+| Group | Books & signs | Names & game text | Conversations | Scripts |
+|-------|---------------|-------------------|---------------|---------|
+| `u5laz` | `books` | `objects` | `people` | `skrit`: the source files as they are |
+| `u6` | `books` | `objects` | `people` | |
+| `md` | `books` | `objects`, `scenes` | `people` | |
+| `uw1`, `uw2` | `books`, `signs` | `objects`, `textures`, `messages`, `menus`, `conditions`, `spells`, `talk`, `events`, `debug`, `scenes` | `people` | `people`: the conversations' programs |
+| `u7` | `books`, `scrolls`, `signs`, `plaques`, `graves` (`bg`) | `objects`, `variants`, `messages` | `people` | `usecode` |
+| `u8` | `books`, `scrolls`, `plaques`, `graves` | `objects`, `credits`, `quotes` | `people` | `usecode` |
+| `uo` | | `messages` (also `messages-deu`, ...), `objects`, `ground`, `skills`, `words`, `interface` | | |
+| `u9` | `books` (also `books-de`, ...) | `objects`, `messages` | `people` | `triggers` |
+
+Ultima VII's and VIII's books and conversations are in their scripts, so titan follows the scripts
+to find them. Ultima Online's are the server's. What leads to what in Ultima IX's conversations is
+in the program itself: titan shows a person's lines in the order the game stores them, with who says
+each one where `text.dat` tells.
+
+How a conversation reads:
+
+| Line | Meaning |
+|------|---------|
+| `> name, job` | What one says or picks; what follows from it is indented below |
+| `Iolo: Well met.` | What is said, after who says it where the game tells |
+| `someone: ...`, `[a companion]: ...` | `u7`: who says it is only settled in the game; the second is one of the party |
+| `[answers: name, job, bye]` | The answers one can pick from here on |
+| `[if ...]`, `[otherwise]` | When the indented lines below are said |
+| `[turns on flag 5 (met Iolo)]` | What the game does |
+| `[goes on at “...”]` | The talk goes on where that is said |
+
+---
+
+#### `bookset-list`, `textset-list`, `talkset-list`, `scriptset-list`
+
+List a game's sets, what is in one, or some of its texts as a whole; or look for words.
+
+```
+titan <game> bookset-list [SET] [--books LIST] [--find WORDS] [--format text|json]
+titan <game> textset-list [SET] [--texts LIST] [--find WORDS] ...
+titan <game> talkset-list [SET] [--talks LIST] [--find WORDS] ...
+titan <game> scriptset-list [SET] [--scripts LIST] [--find WORDS] ...
+titan u7 bookset-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as the table above calls it, or its title. Without it, the game's sets are listed |
+| `--books`, `--texts`, `--talks`, `--scripts LIST` | Numbers from the list, e.g. `3,7-9`: shows those texts as a whole |
+| `--find WORDS` | Look for these words, in one set or in all of them; capitals don't matter |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game |
+| `--format text\|json` | Output format (default: `text`) |
+
+The numbers are the game's own where it has any: a book's in `BOOKS-EN.FLX`, a message's in
+`Cliloc.enu`, a person's, a function's or class's in usecode (in decimal).
+
+---
+
+#### `bookset-export`, `textset-export`, `talkset-export`, `scriptset-export`
+
+Write a set: books, conversations and scripts as a text file each or as one table, names and messages
+as one table.
+
+```
+titan <game> bookset-export <SET> [--books LIST] [--format text|csv|json] [-o DIR]
+titan <game> textset-export <SET> [--texts LIST] [--format csv|json] [-o FILE]
+titan <game> talkset-export <SET> [--talks LIST] [--format text|csv|json] [-o DIR]
+titan <game> scriptset-export <SET> [--scripts LIST] [--format text|csv|json] [-o DIR]
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as the lists call it |
+| `--books`, `--texts`, `--talks`, `--scripts` | As for the lists (default: all) |
+| `--game`, `--mod` | As for the lists |
+| `--format` | `text`: a file for each text (default); `csv` (default for `textset-export`) or `json`: all of them in one file |
+| `-o DIR`, `--output-dir DIR` | Output directory (default: one named after the set under titan's exports) |
+| `-o FILE`, `--output FILE` | `textset-export`: output file (default: one named after the set under titan's exports) |
+
+The table of names has the columns `number`, `text` and `note`. The others have one row a line:
+`number`, `name`, `page`, `line`, `kind` (`said`, `asked`, `when`, `does`, `offers`, `code`), `depth`,
+`who`, `text`, and in `to` the line where the talk or script goes on.
+
+**Examples**
+```bash
+titan u7 bookset-list --find moongate
+titan u7 talkset-list people --talks 1025
+titan uw2 talkset-export people -o uw2_talk
+titan u9 textset-export messages -o u9_messages.csv
+titan u8 scriptset-list usecode --scripts 59
+```
+
+---
+
+### 3D models of any game
+
+The things of a game that are 3D models, with their textures. Two commands show and export them in
+the `u5laz`, `uw1`, `uw2` and `u9` groups; the other games have none. They need the game's folder in
+`titan.toml` (`titan setup`).
+
+| Group | Sets |
+|-------|------|
+| `u5laz` | `creatures`, `weapons` (and armour), `things`, `ground` (the pieces that places are built from) |
+| `uw1`, `uw2` | `things`: the furniture, doors and boulders inside the program (`UW.EXE`, `UW2.EXE`) |
+| `u9` | `creatures`, `things` |
+
+Ultima IX's models have the numbers the game uses. Dungeon Siege's have only names, so titan
+numbers those of a set by name; the name in the list is what the game calls the thing, then the
+model's own.
+
+---
+
+#### `modelset-list`
+
+List a game's sets of 3D models, what is in one, or all about some.
+
+```
+titan <game> modelset-list [SET] [--models LIST] [--format text|json]
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as the table above calls it, or its title. Without it, the game's sets are listed |
+| `--models LIST` | Numbers from the list, e.g. `3,7-9`: shows the size, parts and textures of those |
+| `--format text\|json` | Output format (default: `text`) |
+
+---
+
+#### `modelset-export`
+
+Write a set of 3D models, or some of it, a file each.
+
+```
+titan <game> modelset-export <SET> [--models LIST] [--format glb|png] [--size N]
+                             [--turn DEGREES] [--tilt DEGREES] [-o DIR]
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as `modelset-list` calls it |
+| `--models LIST` | Only these, by number (default: all) |
+| `--format` | `glb`: for Blender and other 3D programs, with the textures inside (default); `png`: a picture |
+| `--size N` | Width and height of a picture in pixels (default: 512) |
+| `--turn DEGREES` | For a picture: how far to go around the model from its front (default: 30) |
+| `--tilt DEGREES` | For a picture: how far to look down on it, up to 90; negative from below (default: 15) |
+| `-o DIR`, `--output-dir DIR` | Output directory (default: one named after the set under titan's exports) |
+
+**Examples**
+```bash
+titan u9 modelset-list creatures
+titan uw2 modelset-export things -o uw2_furniture
+titan u5laz modelset-export creatures --models 12 --format png --turn 90
+```
+
+---
+
+### Animations of any game
+
+What moves in a game: its people and creatures with everything they do, things and effects, water
+and lava, cutscenes. The commands are the same in every group but `u3`.
+
+| Group | Sets |
+|-------|------|
+| `u5laz` | `creatures`, `things` (3D) |
+| `u6`, `md` | `creatures`, `things`, `ground` |
+| `uw1`, `uw2` | `creatures`, `effects`, `walls` and `floors` (water, lava and fire), `cutscenes` |
+| `u7` | `creatures`, `things`, `effects`, `cutscenes` (the films of Black Gate's ending, and of Serpent Isle's introduction and ending) |
+| `u8` | `creatures`, `things`, `cutscenes` |
+| `uo` | `creatures`, `worn` (clothes, armour and weapons on a figure), `things`, `cutscenes` (the introduction) |
+| `u9` | `creatures`, `things` (3D), `cutscenes` (the films in `Movies`) |
+
+A *figure* is one person, creature, thing or cutscene; its *moves* are what it does. Figures and
+moves have the numbers the game uses, where it has any.
+
+Not every game's files say how fast something moves: `animset-list` says so for the sets where the
+speed is an estimate.
+
+Ultima IX's program sets the moves by class: a dog, a hellhound and a wolf have the same ones. titan
+has those tables, and says what a class does with a move (`movement, walks forward`). What people do
+beside walking goes by the weapon in their hand and by what a script asks of them, so everybody with a
+person's body lists all of people's moves. A few models belong to nobody in `NPC.FLX`; they get the
+moves that fit their limbs, and `animset-list` says that it's a guess.
+
+---
+
+#### `animset-list`
+
+List a game's sets of animations, who and what is in one, or the moves of some.
+
+```
+titan <game> animset-list [SET] [--figures LIST] [--format text|json]
+titan u7 animset-list [SET] [--game bg|si] [--mod MOD] ...
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as the table above calls it, or its title. Without it, the game's sets are listed |
+| `--figures LIST` | Numbers from the list, e.g. `3,7-9`: shows the moves of those, and from which sides each can be seen |
+| `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game |
+| `--format text\|json` | Output format (default: `text`) |
+
+---
+
+#### `animset-export`
+
+Write the moves of a set's figures, or of some, in a folder for each figure.
+
+```
+titan <game> animset-export <SET> [--figures LIST] [--moves LIST] [--facing SIDE]
+                            [--format gif|png] [--scale N] [-o DIR]
+titan u5laz|u9 animset-export <SET> [--figures LIST] [--moves LIST] [--size N]
+                            [--turn DEGREES] [--tilt DEGREES] [--format gif|png] [-o DIR]
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SET` | A set as `animset-list` calls it |
+| `--figures LIST` | Only these, by number (default: all). A whole set can be thousands of files |
+| `--moves LIST` | Only these of their moves, by number (default: all) |
+| `--facing SIDE` | Only seen from this side: `south`, `west`, ... or, in Ultima Underworld, `front`, `left`, ... (default: each side) |
+| `--format` | `gif`: a moving picture for each move; `png`: a file for each of its pictures. Without it, the films of `u9` and `uo` become videos with their sound, and everything else a GIF |
+| `--scale N` | How many times as large (default: 1) |
+| `--size N` | `u5laz`, `u9`: width and height in pixels (default: 320). Films keep their own size |
+| `--turn`, `--tilt DEGREES` | `u5laz`, `u9`: where to look from, as for `modelset-export`. Not for films |
+| `--game`, `--mod` | As for `animset-list` |
+| `-o DIR`, `--output-dir DIR` | Output directory (default: one named after the set under titan's exports) |
+
+A GIF has at most 256 colours and no half-transparent pixels; use `--format png` for more.
+
+Ultima IX's films are copied as they are, as `.mpg`. Ultima Online's is a Bink film, which few
+players open, so it's converted to `.mp4`. Films have thousands of pictures: a GIF of a long one
+takes minutes and much memory.
+
+**Examples**
+```bash
+titan uo animset-list creatures --figures 1
+titan uo animset-export creatures --figures 1 --moves 0 --facing south
+titan u7 animset-export creatures --game si --figures 401 --scale 3
+titan uw2 animset-export cutscenes --format png -o uw2_scenes
+titan u7 animset-export cutscenes --game si --figures 1 -o si_ending
+titan u9 animset-export creatures --figures 13 --moves 10-19 --turn 60
+titan u9 animset-export cutscenes --figures 2 -o u9_introduction
+```
+
+---
 
 ### Flex archive commands
 
@@ -1489,19 +2696,21 @@ titan u8 shape-convert-u7-all STATIC/U8SHAPES.FLX --typeflag STATIC/TYPEFLAG.DAT
 Export a U8 palette (`.pal`) as a PNG colour swatch and text dump.
 
 ```
-titan u8 palette-export <file> [-o DIR]
+titan u8 palette-export <file> [-o DIR] [--effect NAME]
 ```
 
 | Argument | Description |
 |----------|-------------|
 | `file` | Path to `.pal` file |
-| `-o DIR`, `--output-dir DIR` | Output directory (default: `./<palname>/`) |
+| `-o DIR`, `--output-dir DIR` | Output directory (default: current directory) |
+| `--effect NAME` | What the game turns the palette into: `greyscale`, `no-red`, `rain-storm`, `fire-storm`, `saturate`, `gbr-shift` or `brg-shift`; `all` writes every one, the palette itself included. Default: `normal`, the palette as stored |
 
 Outputs a 256-colour swatch PNG and a plain-text index listing.
 
 **Example**
 ```bash
 titan u8 palette-export U8PAL.PAL -o palette/
+titan u8 palette-export U8PAL.PAL --effect rain-storm -o palette/
 ```
 
 ---
@@ -4547,13 +5756,14 @@ titan u7 shape-cycle-scan SHAPES.VGA --static STATIC/ --range-start 150 -f csv -
 Export palettes from `PALETTES.FLX` as PNG colour swatches and text dumps.
 
 ```
-titan u7 palette-export <file> [-o DIR] [--index N] [--encoding auto|6bit|8bit]
+titan u7 palette-export <file> [-o DIR] [--index N] [--encoding auto|6bit|8bit] [--patch-dir DIR]
 ```
 
 | Argument | Description |
 |----------|-------------|
 | `file` | Path to `PALETTES.FLX` or a standalone `.pal` file |
-| `-o DIR`, `--output-dir DIR` | Output directory (default: `./palettes/`) |
+| `-o DIR`, `--output-dir DIR` | Output directory (default: titan's export folder) |
+| `--patch-dir DIR` | A mod's `patch` folder: the palettes its `PALETTES.FLX` has replace the ones in `<file>`, as in Exult |
 | `--index N` | Export only palette N (default: every populated slot in the archive) |
 | `--encoding auto\|6bit\|8bit` | Component encoding (default: `auto`-detect). Force `6bit`/`8bit` instead of guessing from byte values — useful for standalone files where auto-detection is ambiguous (e.g. a uniformly dark palette) |
 
@@ -4636,8 +5846,10 @@ titan u7 music-export <file> [--target mt32|gm] [-o DIR]
 
 U7 music archives contain standard MIDI tracks. By default Titan preserves
 them as `.MID` (MT-32 oriented). With `--target gm`, Titan rewrites for
-General MIDI playback (SC-55/SC-88 style), removes source SysEx, injects
-GM reset, and writes `.MID` files.
+General MIDI playback (SC-55/SC-88 style): it translates the instruments,
+removes source SysEx, injects GM reset, and writes `.MID` files. An XMIDI
+file with several songs, like `ENDSCORE.XMI`, becomes one file per song
+(`ENDSCORE_0.MID`, ...).
 
 **Examples**
 ```bash
@@ -4746,7 +5958,8 @@ titan u7 map-create --output-dir DIR --map-num N
 
 JSON-backed creation writes native `u7map`, populated `u7ifixSS` archives,
 and shared `u7chunks`, plus `mapNN/titan-map-create.json` containing creation
-statistics and the source JSON SHA-256. Staged files are read back and checked
+statistics and the source JSON SHA-256, and under `generation` what the map's
+generator says about it, if it was made by one. Staged files are read back and checked
 before installation. Existing `mapNN` content is replaced as one directory,
 so stale IFIX archives cannot survive an explicitly authorized overwrite.
 
@@ -4868,46 +6081,56 @@ titan u7 map-render-json serpent_isle_map.json --static "SERPENT/STATIC" \
 #### `u3 map-create`
 
 Build deterministic, SI-sized native U7 map data from Titan's embedded 64x64
-Ultima III NES Sosaria overworld. The original 2,048 packed map bytes and all
-U3-specific generation rules live under `titan.u3`. The SI source JSON supplies
+maps of the NES version's two lands, Sosaria and Ambrosia. The original 2,048
+packed bytes of each and all U3-specific generation rules live under `titan.u3`.
+Towns, castles, caves, shrines and doors aren't built: the ground around them goes
+on there, and `mapNN/titan-map-create.json` lists where they were. Serpent Isle supplies
 terrain definitions, biome samples, and rare-feature analysis; it does not
-supply U3 map layout.
+supply U3 map layout. Sosaria is a green land with forests of several kinds;
+Ambrosia lies under snow, made of the snow, firs, icy coasts and icy mountains of
+Serpent Isle's frozen north. The tops of its mountains, which Serpent Isle leaves
+flat, are filled with peaks of the same rock. titan reads the terrain from the
+configured install, so `titan u3 map-create --render` is all it takes: about half
+a minute for the map and a picture of it.
 
 ```
-titan u3 map-create SI_SOURCE_JSON --output-dir DIR
-                    [--map-num N] [--seed N]
+titan u3 map-create [SI_SOURCE_JSON] [--output-dir DIR]
+                    [--land sosaria|ambrosia] [--map-num N] [--seed N]
                     [--json-output FILE] [--json-only]
                     [--pretty | --compact]
                     [--gamedat-root DIR]
                     [--update-chunks] [--overwrite-map] [--dry-run]
-                    [--render | --no-render]
+                    [--render | --no-render] [--resolution full|75|50|25]
                     [--static DIR] [-p PALETTE] [--render-output PNG]
 ```
 
 | Argument | Description |
 |----------|-------------|
-| `SI_SOURCE_JSON` | Universal export of original SI map, used as U7 construction source |
-| `--output-dir DIR` | Required root receiving shared `u7chunks` and `mapNN` |
-| `--map-num N` | Native secondary-map number from 1 through 255; default `4` creates `map04` |
-| `--seed N` | Deterministic biome and terrain seed; default `42` |
+| `SI_SOURCE_JSON` | Optional: a universal export of the SI map (`titan u7 map-export-json --game si`) to take the terrain from instead of the game's own files |
+| `--output-dir DIR` | Root receiving shared `u7chunks` and `mapNN`; default: a folder under titan's exports, where a new map replaces the last of the same number without `--overwrite-map` and `--update-chunks` |
+| `--land` | Which land to make: `sosaria` (default) or `ambrosia` |
+| `--map-num N` | Native secondary-map number from 1 through 255; default `4` (`map04`) for Sosaria and `5` for Ambrosia, so both fit in one folder |
+| `--seed N` | Deterministic biome and terrain seed (in Ambrosia it only varies the details: every forest is of firs); default `42` |
 | `--json-output FILE` | Optionally preserve intermediate universal U7 JSON |
 | `--json-only` | Write `--json-output` without native map creation; requires `--json-output` and cannot be combined with `--dry-run` |
 | `--pretty`, `--compact` | Write optional JSON indented or compact; compact is the default |
 | `--gamedat-root DIR` | Optionally create matching empty GAMEDAT `mapNN` namespace |
 | `--update-chunks` | Permit appending missing definitions to existing shared `u7chunks` |
-| `--overwrite-map` | Permit replacement of existing `mapNN`; never implied |
+| `--overwrite-map` | Permit replacement of existing `mapNN`; never implied for a folder of your own |
 | `--dry-run` | Validate and report native output without writing |
 | `--render`, `--no-render` | Force or suppress post-create classic rendering |
-| `--static DIR`, `-p FILE` | U7 graphics and palette for post-create rendering |
+| `--resolution` | Size of the picture in percent of full size (24704x24704 pixels); default `25` |
+| `--static DIR` | Serpent Isle's STATIC folder, for the terrain and the picture; default: the configured install |
+| `-p FILE` | `PALETTES.FLX` for the picture; default: Serpent Isle's |
 | `--render-output PNG` | Classic render path; defaults beside generated `mapNN` |
 
 ```bash
-# First export the configured Serpent Isle construction source
-titan u7 map-export-json --game si -o si_source_map.json
+# The maps and a picture of each, in titan's exports folder
+titan u3 map-create --render
+titan u3 map-create --land ambrosia --render
 
-# Then generate U3 Sosaria in the selected secondary-map slot
-titan u3 map-create si_source_map.json \
-  --output-dir "D:/work/maps" --map-num 4 --seed 42
+# U3 Sosaria in the selected secondary-map slot of your own folder
+titan u3 map-create --output-dir "D:/work/maps" --map-num 4 --seed 42
 ```
 
 Native materialization uses the same guarded writer as `u7 map-create`.
@@ -5235,6 +6458,48 @@ titan u7 gflag-dump exult00bg.sav -f csv -o bg_gflags.csv
 
 # From a loose flaginit file
 titan u7 gflag-dump gamedat/flaginit -f detail -o gflags.txt
+```
+
+---
+
+#### `u7 flags-set`
+
+Set or clear story flags in a **new copy** of a save. Works on Exult's saves (`exultNNbg.sav`,
+`exultNNsi.sav`, packed or not) and on the original games' (`GAMEnn.U7`). The save it starts from is
+never changed, an existing file is never replaced, and the new save differs from the old one only in
+the flags and its title: titan reads it back to make sure before writing it.
+
+```
+titan u7 flags-set <SAVE> [--on LIST] [--off LIST] [--title TEXT]
+                   [--game bg|si] [--mod MOD] [-o FILE] [--dry-run]
+```
+
+| Argument | Description |
+|----------|-------------|
+| `SAVE` | A save's path; or its file name or title, as `saveset-list` shows it |
+| `--on LIST` | Flags to set, by number, e.g. `3,7-9`. `flagset-list global` shows what each is for |
+| `--off LIST` | Flags to clear |
+| `--title TEXT` | What the game's menu calls the new save (default: the same as the old one) |
+| `--game bg\|si`, `--mod MOD` | Where to look for a save given by name (default `bg`), and whose names to show for the flags. For a path, titan finds both out itself |
+| `-o FILE`, `--output FILE` | The new save (default: the next free slot beside the old one) |
+| `--dry-run` | Only show what would change |
+
+The original games have ten slots, `GAME00.U7` to `GAME09.U7`; if all are taken, give `-o`. Load the
+new save from the game's own list of saves: going on with the last game (Journey Onward) doesn't use it.
+Many flags only record that something has happened. Setting one doesn't give you the items, or move the
+people, that go with it. Changed saves of both games have been loaded in Exult 1.13; one has yet to be
+tried in the original games.
+
+**Examples**
+```bash
+# What would change
+titan u7 flags-set exult00bg.sav --on 6,7 --dry-run
+
+# A new Exult save with a title of its own
+titan u7 flags-set exult00bg.sav --on 6,7 --off 5 --title "In the Fellowship"
+
+# The original Serpent Isle: writes GAME01.U7 if that is free
+titan u7 flags-set "C:/ULTIMA7/SERPENT/GAME00.U7" --on 3
 ```
 
 ---
@@ -5753,20 +7018,25 @@ titan u6 tileflag-dump TILEFLAG -o out/
 
 #### `u6 palette-export`
 
-Export `U6PAL` as a PNG colour swatch plus a text dump.
+Export palettes as PNG colour swatches plus text dumps: the game's (`U6PAL`), the eight of the
+introduction, of creating a character and of the menu (`PALETTES.INT`), or the ending's
+(`ENDPAL.LBM`).
 
 ```
-titan u6 palette-export <file> [-o DIR]
+titan u6 palette-export <file> [--index N] [-o DIR]
 ```
 
 | Argument | Description |
 |----------|-------------|
-| `file` | Path to `U6PAL` |
+| `file` | Path to one of these files, or the game's folder for the palettes of all three |
+| `--index N` | Which palette of the file, from 0 (default: all it has) |
 | `-o DIR`, `--output-dir DIR` | Output directory |
 
-**Example**
+**Examples**
 ```bash
 titan u6 palette-export U6PAL -o palette/
+titan u6 palette-export PALETTES.INT --index 5 -o gypsy/
+titan u6 palette-export "C:/Ultima/Ultima6" -o palettes/
 ```
 
 ---
@@ -6050,7 +7320,7 @@ titan u6 flags-set <savegame> [--actor N] [--flag N] [--value 0|1]
 
 | Argument | Description |
 |----------|-------------|
-| `savegame` | A save's `SAVEGAME` folder (containing `OBJLIST`) |
+| `savegame` | A save's `SAVEGAME` folder (containing `OBJLIST`); GOG's version saves into `cloud_saves/SAVEGAME` |
 | `--actor N` | Actor ID (0-255) whose talk flag to set |
 | `--flag N` | Talk-flag bit index (0-7); requires `--actor` |
 | `--value 0\|1` | `0` to clear, `1` to set; requires `--actor`/`--flag` |
@@ -6238,6 +7508,17 @@ See [lighting and palette reference](reference/md/palette/md_lighting_palette_re
 clock thresholds, palette ranges, bounded-view semantics and executable checks.
 See [water-state reference](reference/md/animation/md_water_animation_reference.md) for water-state evidence.
 No MD save-editing commands are exposed.
+
+### `palette-export`
+
+```text
+titan md palette-export [FILE] [--palette-tick N] [--swatch-size N] [-o DIR] [-g DIR]
+```
+
+Export a palette of 256 colours as a PNG swatch grid plus text. Without a file it
+reads the configured install's `MDPAL`; `STRAX.PAL` and `MD_TITLE.PAL` have the colours
+of the scenes and the menu, and the game's folder stands for all three. `--palette-tick` gives the colours after
+that many VGA palette updates, as in `map-render`.
 
 ### Actor, save-state and reference commands
 
@@ -9858,11 +11139,11 @@ titan uo hue-export "C:/Program Files (x86)/Electronic Arts/Ultima Online Classi
 ### File format
 
 The legacy flat format is still supported (treated as Ultima 8 config).
-The new multi-game format uses `[u8.*]`, `[u7bg.*]`, `[u7si.*]`, `[u6.*]`,
-and `[uo.*]` sections. `titan setup` currently detects and writes U8/U7/UO
-sections; `[u6.game] base` must be added manually (see below). Ultima 9
-commands take explicit file paths and have no
-`titan.toml` integration yet.
+The new multi-game format has sections for each game: `[u8.*]`, `[u7bg.*]`,
+`[u7si.*]`, `[u6.*]`, `[uo.*]` and so on, named after their command groups
+(`u7bg` and `u7si` for the two parts of Ultima 7). `titan setup` finds the
+games and writes them. Ultima 1 to 5, like Ultima 6, need just a `base`, such as
+`[u4.game] base`.
 
 #### Legacy format (Ultima 8 only)
 
@@ -9960,6 +11241,57 @@ A value on the command line always wins.
 
 | Command | Summary |
 |---------|---------|
+| `u1` … `u5 map-list` | The maps of Ultima I to V |
+| `u1` … `u5 map-render` | Draw worlds, towns, dungeons and battlefields with the game's tiles |
+| `u1` … `u5 palette-export` | The EGA and CGA colours the first five games are drawn in |
+| `<game> archive-list` | A game's archives, or the entries of one |
+| `<game> archive-extract` | Extract an archive's entries, all or some |
+| `<game> sprite-list` | A game's sets of sprites, or the sprites of one |
+| `<game> sprite-export` | Export a set of sprites as PNG, all or some |
+| `<game> tileset-list` | A game's sets of tiles and textures, or what is in one |
+| `<game> tileset-export` | Export a set of tiles or textures as PNG, all or some |
+| `<game> gumpset-list` | A game's sets of gumps (windows, buttons, pointers, menus), or the gumps of one |
+| `<game> gumpset-export` | Export a set of gumps as PNG, all or some |
+| `<game> sceneset-list` | A game's sets of story pictures (introduction, ending), or the pictures of one |
+| `<game> sceneset-export` | Export a set of story pictures as PNG, all or some |
+| `<game> fontset-list` | A game's fonts, or the characters of one |
+| `<game> fontset-export` | Export a font's characters as PNG, all or some, or a text written with it |
+| `<game> soundset-list` | A game's sets of sounds and speech, or the sounds of one |
+| `<game> soundset-export` | Export a set of sounds as WAV or MP3, all or some |
+| `<game> track-list` | A game's sets of music, or the songs of one |
+| `<game> track-export` | Export a set of music as MIDI, MP3 or Ogg, all or some |
+| `<game> objectset-list` | A game's maps, or the kinds of objects on one |
+| `<game> objectset-export` | Export where a map's objects are as CSV or JSON, all kinds or some |
+| `<game> containerset-list` | The containers on a map and what is in them |
+| `<game> containerset-export` | Export a map's containers with their contents as CSV or JSON, all or some |
+| `<game> eggset-list` | The eggs, triggers and traps on a map and what they do |
+| `<game> eggset-export` | Export a map's eggs and triggers as CSV or JSON, all or some |
+| `<game> npcset-list` | A game's sets of people, or who is in one with what they carry |
+| `<game> npcset-export` | Export people with their strengths and belongings as CSV or JSON, all or some |
+| `<game> scheduleset-list` | What people do, when and where |
+| `<game> scheduleset-export` | Export people's schedules as CSV or JSON, all or some |
+| `<game> monsterset-list` | The kinds of monsters, their strengths and what they may leave behind |
+| `<game> monsterset-export` | Export monsters as CSV or JSON, all or some |
+| `<game> typeset-list` | The kinds of things in a game: weight, size, what weapons and armour do |
+| `<game> typeset-export` | Export the kinds of things as CSV or JSON, all or some |
+| `<game> placeset-list` | The places titan knows of in a game: towns, buildings, rooms, zones, regions |
+| `<game> placeset-export` | Export places with what they cover as CSV or JSON, all or some |
+| `<game> saveset-list` | A game's saves, or what is in one: time, place, party, notes |
+| `<game> saveset-export` | Export what is in a save as CSV or JSON, all or some |
+| `<game> flagset-list` | A game's story flags, their values and which scripts use them |
+| `<game> flagset-export` | Export story flags and their uses as CSV or JSON, all or some |
+| `<game> bookset-list` | A game's books, scrolls and signs, or what is written in some |
+| `<game> bookset-export` | Export books and signs as text, CSV or JSON, all or some |
+| `<game> textset-list` | The names of things and a game's messages |
+| `<game> textset-export` | Export names or messages as CSV or JSON, all or some |
+| `<game> talkset-list` | Who one can talk with, or all that is said in some conversations |
+| `<game> talkset-export` | Export conversations as text, CSV or JSON, all or some |
+| `<game> scriptset-list` | A game's scripts, or some as a whole |
+| `<game> scriptset-export` | Export scripts as text, CSV or JSON, all or some |
+| `<game> modelset-list` | A game's sets of 3D models, or the models of one |
+| `<game> modelset-export` | Export 3D models as GLB or as pictures, all or some |
+| `<game> animset-list` | What moves in a game, or all that some figures do |
+| `<game> animset-export` | Export animations as GIF or PNG, all or some |
 | `flex-info` | Flex archive header details |
 | `flex-list` | List Flex archive records |
 | `flex-extract` | Extract all Flex records to a directory |
@@ -10015,6 +11347,7 @@ A value on the command line always wins.
 | `u7 save-list` | List entries in an Exult U7 savegame |
 | `u7 save-extract` | Extract entries from an Exult U7 savegame |
 | `u7 gflag-dump` | Dump global flags from a U7 save or `flaginit` file |
+| `u7 flags-set` | Set or clear story flags in a new copy of an Exult or original U7 save |
 | `u7 gamedat-info` | Inspect loose Exult `GAMEDAT/` files in one consolidated report |
 | `u7 save-info` | Show save metadata: identity, timestamp, party, game state |
 | `u7 save-browse` | Browse a game/mod's saves, party, files, and NPCs interactively |
@@ -10044,7 +11377,7 @@ A value on the command line always wins.
 | `u6 lib-extract` | Extract one item from a U6 library file |
 | `u6 lib-extract-all` | Extract every non-empty item from a U6 library file |
 | `u6 tileflag-dump` | Parse `TILEFLAG` and dump all entries as a readable table |
-| `u6 palette-export` | Export `U6PAL` as a PNG swatch + text dump |
+| `u6 palette-export` | Export `U6PAL` or the scenes' palettes as PNG swatches + text dumps |
 | `u6 tile-export` | Export one U6 tile to PNG |
 | `u6 tile-export-all` | Batch-export a range of U6 tiles to PNG |
 | `u6 map-render` | Render the U6 surface world or a dungeon level to PNG |
@@ -10172,10 +11505,10 @@ A value on the command line always wins.
 | `u9 color-cube-csv` | Export colour-cube tree nodes to CSV |
 | `u9 save-check` | Verify a save archive and its working files: allocator structure, every stored item handle's target, and fixed-file compatibility, reported as separate custody, structure and compatibility verdicts |
 | `u9 save-browse` | Browse selected or historical saves, plain integrity findings, maps, NPCs and activities; export offline reports and verified preserving backups |
-| `u5 lazarus-check` | Check an Ultima V: Lazarus install and the Dungeon Siege under it |
-| `u5 region-list` | List the regions of the Lazarus map |
-| `u5 map-render` | Render the Lazarus overworld, Underworld or one region to PNG |
-| `u5 map-export-glb` | Export Lazarus maps as a textured 3D scene (GLB) |
+| `u5laz lazarus-check` | Check an Ultima V: Lazarus install and the Dungeon Siege under it |
+| `u5laz region-list` | List the regions of the Lazarus map |
+| `u5laz map-render` | Render the Lazarus overworld, Underworld or one region to PNG |
+| `u5laz map-export-glb` | Export Lazarus maps as a textured 3D scene (GLB) |
 | `uo art-export` | Export UO land/static art to PNG |
 | `uo gump-export` | Export UO gumps to PNG |
 | `uo texture-export` | Export UO land textures to PNG |

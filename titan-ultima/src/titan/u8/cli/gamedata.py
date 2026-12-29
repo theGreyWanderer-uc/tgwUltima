@@ -228,7 +228,8 @@ def cmd_unkcoff_dump(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="text",
+    subject="text",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )
@@ -244,7 +245,8 @@ def credits_decrypt_cmd(
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="view",
     results=("json", "table", "text"),
     params={"output_format": "format", "output": "output-file", "file": "install-file"},
 )
@@ -315,7 +317,8 @@ def anim_dump_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="view",
     results=("json", "table", "text"),
     params={
         "output_format": "format",
@@ -402,7 +405,8 @@ def wpnovlay_dump_cmd(
 
 
 @meta(
-    category="world",
+    subject="objects",
+    action="view",
     results=("json", "table", "text"),
     params={"output_format": "format", "output": "output-file", "file": "input-file"},
 )
@@ -459,7 +463,8 @@ def itemcach_dump_cmd(
 
 
 @meta(
-    category="characters",
+    subject="npcs",
+    action="view",
     results=("json", "table", "text"),
     params={
         "output_format": "format",
@@ -540,7 +545,8 @@ def npcdata_dump_cmd(
 
 
 @meta(
-    category="world",
+    subject="objects",
+    action="view",
     results=("json", "table", "text"),
     params={"output_format": "format", "output": "output-file", "file": "input-file"},
 )
@@ -626,7 +632,8 @@ def map_items_dump_cmd(
 
 
 @meta(
-    category="data",
+    subject="types",
+    action="view",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
     resources={"file": "typeflag"},
@@ -643,7 +650,8 @@ def typeflag_dump_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="gumps",
+    action="view",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
     resources={"file": "gumpage"},
@@ -660,7 +668,9 @@ def gumpinfo_dump_cmd(
 
 
 @meta(
-    category="data",
+    subject="scripts",
+    action="view",
+    advanced=True,
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
 )

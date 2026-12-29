@@ -9,6 +9,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from titan._files import case_insensitive_child
+from titan.errors import TitanError
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.sound import (
     ENCODING_ADPCM,
@@ -26,8 +28,6 @@ from titan.u9.sound_control import (
 )
 from titan.u9.typename import U9TypeNameError, U9TypeNames
 from titan.u9.types_dat import U9TypesDat, U9TypesDatError
-from titan._files import case_insensitive_child
-from titan.errors import TitanError
 
 KNOWN_AUDIO_ARCHIVES = ("speech.flx", "sfx.flx", "music.flx")
 

@@ -111,7 +111,8 @@ def cmd_object_dump(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="data",
+    subject="types",
+    action="view",
     results=("text",),
     params={"comobj": "install-file", "objects": "install-file"},
 )
@@ -130,7 +131,8 @@ def object_info_cmd(
 
 
 @meta(
-    category="data",
+    subject="types",
+    action="view",
     results=("json", "table"),
     params={
         "output": "output-file",

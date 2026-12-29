@@ -41,6 +41,7 @@ classifiers = [
 dependencies = [
     "numpy>=1.24",
     "pillow>=10.0",
+    "av>=15.0",
     "typer>=0.15",
     "freetype-py>=2.5",
     "questionary>=2.0",

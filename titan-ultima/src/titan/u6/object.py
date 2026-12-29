@@ -95,6 +95,7 @@ Example::
 from __future__ import annotations
 
 __all__ = [
+    "SAVE_FILES",
     "U6Object",
     "U6WorldObjects",
     "U6ObjectError",
@@ -118,9 +119,22 @@ import os
 import struct
 from dataclasses import dataclass, field
 
+from titan._files import game_file
 from titan.u6.game_profile import U6GameProfile, U6_PROFILE
 from titan.u6.map import DUNGEON_LEVELS, SURFACE_SIDE_SUPERCHUNKS, SURFACE_SUPERCHUNKS
 from titan.errors import InvalidDataError
+
+SAVE_FILES = (
+    *(
+        f"OBJBLK{chr(ord('A') + col)}{chr(ord('A') + row)}"
+        for row in range(SURFACE_SIDE_SUPERCHUNKS)
+        for col in range(SURFACE_SIDE_SUPERCHUNKS)
+    ),
+    *(f"OBJBLK{chr(ord('A') + level)}I" for level in range(DUNGEON_LEVELS)),
+    "OBJLIST",
+)
+"""What a save is made of: the objects of each surface superchunk and of each dungeon level, then
+people and the state of the game."""
 
 # Location (mutually exclusive; status & STATUS_LOCATION_MASK == one of these)
 STATUS_ON_MAP = 0x00
@@ -364,11 +378,16 @@ class U6WorldObjects:
         bitfield struct. Block index order (row outer, col inner) matches
         :mod:`titan.u6.map`'s superchunk numbering (``schunk_num = row * 8
         + col``), so ``surface_objects[i]`` lines up with the same world
-        position whichever loader produced it. Dungeon level ``d`` (0-4) is
+        position whichever loader produced it (:data:`SAVE_FILES` has them in
+        that order). Dungeon level ``d`` (0-4) is
         ``OBJBLK<'A'+d>I``. ``OBJLIST`` is the exact same buffer
         :mod:`titan.u6.actor`/:mod:`titan.u6.gamestate` decode as
         ``objlist_tail`` elsewhere -- just a plain standalone file here
         instead of the tail of a compressed stream.
+
+        The game writes only the blocks the party has been to. In a save of
+        GOG's version the others are still in the game's own folder
+        (:func:`titan._files.game_file`).
 
         Validated against a real save: ``OBJLIST`` parses successfully as
         both :class:`titan.u6.actor.U6Actors` and
@@ -377,35 +396,22 @@ class U6WorldObjects:
         expected for a save taken mid-playthrough.
         """
 
-        def p(name: str) -> str:
-            return os.path.join(savegame_dir, name)
-
-        surface_objects: list[list[U6Object]] = []
+        blocks: list[list[U6Object]] = []
         actor_inventory: dict[int, list[U6Object]] = {}
-        for row in range(SURFACE_SIDE_SUPERCHUNKS):
-            for col in range(SURFACE_SIDE_SUPERCHUNKS):
-                filename = f"OBJBLK{chr(ord('A') + col)}{chr(ord('A') + row)}"
-                with open(p(filename), "rb") as f:
-                    data = f.read()
-                objs, inv, _ = _parse_block(data, 0)
-                surface_objects.append(objs)
-                for actor_id, items in inv.items():
-                    actor_inventory.setdefault(actor_id, []).extend(items)
-
-        dungeon_objects: list[list[U6Object]] = []
-        for level in range(DUNGEON_LEVELS):
-            filename = f"OBJBLK{chr(ord('A') + level)}I"
-            with open(p(filename), "rb") as f:
-                data = f.read()
+        *names, objlist = SAVE_FILES
+        for name in names:
+            data = game_file(savegame_dir, name).read_bytes()
             objs, inv, _ = _parse_block(data, 0)
-            dungeon_objects.append(objs)
+            blocks.append(objs)
             for actor_id, items in inv.items():
                 actor_inventory.setdefault(actor_id, []).extend(items)
 
-        with open(p("OBJLIST"), "rb") as f:
-            objlist_tail = f.read()
-
-        return cls(surface_objects, dungeon_objects, actor_inventory, objlist_tail)
+        return cls(
+            blocks[:SURFACE_SUPERCHUNKS],
+            blocks[SURFACE_SUPERCHUNKS:],
+            actor_inventory,
+            game_file(savegame_dir, objlist).read_bytes(),
+        )
 
     @classmethod
     def from_parts(

@@ -266,8 +266,7 @@ def _export_entries(
     limit: Optional[int],
     metadata=None,
 ) -> tuple[int, int, int]:
-    target = outdir / group
-    target.mkdir(parents=True, exist_ok=True)
+    outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
     saved = 0
     failed = 0
@@ -288,7 +287,7 @@ def _export_entries(
             continue
 
         filename = f"{entry.index:05d}.png"
-        image.save(target / filename)
+        image.save(outdir / filename)
         row: dict[str, object] = {
             "id": entry.index,
             "file": filename,
@@ -302,7 +301,7 @@ def _export_entries(
         rows.append(row)
         saved += 1
 
-    _common._write_manifest(target / "manifest.csv", rows)
+    _common._write_manifest(outdir / "manifest.csv", rows)
     return saved, failed, len(entries)
 
 
@@ -332,7 +331,7 @@ def cmd_art_export(args: SimpleNamespace) -> int:
     elif args.kind == "static":
         entries = [entry for entry in entries if entry.index >= 0x4000]
 
-    outdir = _common._out(args)
+    outdir = _common._out(args, "art")
     saved, failed, total = _export_entries(
         entries=entries,
         outdir=outdir,
@@ -341,9 +340,7 @@ def cmd_art_export(args: SimpleNamespace) -> int:
         limit=args.limit,
         metadata=_art_metadata(tiledata, animdata, artdef, defs, tilehelp),
     )
-    print(
-        f"Exported {saved} art image(s) from {total} indexed entrie(s) -> {outdir / 'art'}"
-    )
+    print(f"Exported {saved} art image(s) from {total} indexed entrie(s) -> {outdir}")
     if failed:
         print(f"  ({failed} art entrie(s) failed or decoded empty)")
     return 0
@@ -365,7 +362,7 @@ def cmd_gump_export(args: SimpleNamespace) -> int:
         return exit_code(exc)
 
     entries = _common._entry_iter(indexed, args.range_start, args.range_end)
-    outdir = _common._out(args)
+    outdir = _common._out(args, "gumps")
     saved, failed, total = _export_entries(
         entries=entries,
         outdir=outdir,
@@ -374,9 +371,7 @@ def cmd_gump_export(args: SimpleNamespace) -> int:
         limit=args.limit,
         metadata=_gump_metadata(defs),
     )
-    print(
-        f"Exported {saved} gump image(s) from {total} indexed entrie(s) -> {outdir / 'gumps'}"
-    )
+    print(f"Exported {saved} gump image(s) from {total} indexed entrie(s) -> {outdir}")
     if failed:
         print(f"  ({failed} gump entrie(s) failed or decoded empty)")
     return 0
@@ -394,7 +389,7 @@ def cmd_texture_export(args: SimpleNamespace) -> int:
         return exit_code(exc)
 
     entries = _common._entry_iter(indexed, args.range_start, args.range_end)
-    outdir = _common._out(args)
+    outdir = _common._out(args, "textures")
     saved, failed, total = _export_entries(
         entries=entries,
         outdir=outdir,
@@ -404,7 +399,7 @@ def cmd_texture_export(args: SimpleNamespace) -> int:
         metadata=_texture_metadata(tiledata, defs),
     )
     print(
-        f"Exported {saved} texture image(s) from {total} indexed entrie(s) -> {outdir / 'textures'}"
+        f"Exported {saved} texture image(s) from {total} indexed entrie(s) -> {outdir}"
     )
     if failed:
         print(f"  ({failed} texture entrie(s) failed or decoded empty)")
@@ -421,7 +416,7 @@ def cmd_light_export(args: SimpleNamespace) -> int:
         return exit_code(exc)
 
     entries = _common._entry_iter(indexed, args.range_start, args.range_end)
-    outdir = _common._out(args)
+    outdir = _common._out(args, "lights")
     saved, failed, total = _export_entries(
         entries=entries,
         outdir=outdir,
@@ -429,9 +424,7 @@ def cmd_light_export(args: SimpleNamespace) -> int:
         decode=UOLightDecoder.decode,
         limit=args.limit,
     )
-    print(
-        f"Exported {saved} light image(s) from {total} indexed entrie(s) -> {outdir / 'lights'}"
-    )
+    print(f"Exported {saved} light image(s) from {total} indexed entrie(s) -> {outdir}")
     if failed:
         print(f"  ({failed} light entrie(s) failed or decoded empty)")
     return 0
@@ -454,7 +447,7 @@ def cmd_hue_export(args: SimpleNamespace) -> int:
     )
     selected = [hue for hue in hues.hues if start <= hue.index < end]
 
-    outdir = _common._out(args) / "hues"
+    outdir = _common._out(args, "hues")
     outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
     saved = 0
@@ -494,7 +487,7 @@ def cmd_font_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exit_code(exc)
 
-    outdir = _common._out(args) / "fonts"
+    outdir = _common._out(args, "fonts")
     outdir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
 
@@ -539,7 +532,12 @@ def cmd_font_export(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="sprites",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def art_export_cmd(
     client: Annotated[
         Optional[str],
@@ -576,7 +574,12 @@ def art_export_cmd(
     raise SystemExit(cmd_art_export(SimpleNamespace(**locals())))
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="gumps",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def gump_export_cmd(
     client: Annotated[
         Optional[str],
@@ -609,7 +612,12 @@ def gump_export_cmd(
     raise SystemExit(cmd_gump_export(SimpleNamespace(**locals())))
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="tiles",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def texture_export_cmd(
     client: Annotated[
         Optional[str],
@@ -642,7 +650,12 @@ def texture_export_cmd(
     raise SystemExit(cmd_texture_export(SimpleNamespace(**locals())))
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="tiles",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def light_export_cmd(
     client: Annotated[
         Optional[str],
@@ -675,7 +688,12 @@ def light_export_cmd(
     raise SystemExit(cmd_light_export(SimpleNamespace(**locals())))
 
 
-@meta(category="palettes", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="palettes",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def hue_export_cmd(
     client: Annotated[
         Optional[str],
@@ -714,7 +732,12 @@ def hue_export_cmd(
     raise SystemExit(cmd_hue_export(SimpleNamespace(**locals())))
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="fonts",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def font_export_cmd(
     client: Annotated[
         Optional[str],

@@ -17,19 +17,38 @@ from titan.md.game_profile import MD_PROFILE
 from titan.u6.converse import U6ConverseInstruction, U6ConverseTextRun, disassemble
 from titan.u6.lib import U6Library
 from titan.u6.look import U6ObjectNames
+from titan.u6.schedule import ACTIVITY_NAMES
 from titan.errors import InvalidDataError
 
 __all__ = [
+    "MARTIAN_ACTIVITIES",
     "MartianDialogue",
     "read_martian_dialogue",
     "read_martian_books",
     "read_martian_names",
+    "read_martian_scenes",
     "martian_dialogue_report",
     "MartianConverseInstruction",
     "disassemble_martian_dialogue",
 ]
 
 MD_OPCODE_NAMES = {0xDF: "SET_YSTRING"}
+
+MARTIAN_ACTIVITIES = {
+    **{
+        number: ACTIVITY_NAMES[number]
+        for number in (*range(0x87, 0x8B), *range(0x8F, 0x92))
+    },
+    0x92: "stand still",
+    0x95: "talk to whoever comes near",
+    0x96: "come up to talk",
+    0x98: "brawl",
+    **dict.fromkeys(range(0x99, 0x9C), "load coal on the belt"),
+    **dict.fromkeys(range(0x9C, 0x9F), "stoke the furnace"),
+}
+"""What people do, by the numbers of their days, as the game's program has it
+(``NPC_TakeTurn`` in the public project ``u6md-decompiled``). The last two are done in three
+steps each."""
 
 
 class MartianConverseInstruction(U6ConverseInstruction):
@@ -142,7 +161,17 @@ def read_martian_names(directory: str | Path) -> U6ObjectNames:
 
 def read_martian_books(directory: str | Path) -> list[str]:
     """Read MD's 32-bit MDTEXT.LZC text library, preserving page and line markers."""
-    library = _open_martian_library(directory, "MDTEXT.LZC")
+    return _texts(directory, "MDTEXT.LZC")
+
+
+def read_martian_scenes(directory: str | Path) -> list[str]:
+    """What is said in the introduction and the ending, the credits, and Freud's questions
+    (SCENETXT.LZC), a line for each. ``^`` breaks a line in two; ``$P`` is the player's name."""
+    return _texts(directory, "SCENETXT.LZC")
+
+
+def _texts(directory: str | Path, filename: str) -> list[str]:
+    library = _open_martian_library(directory, filename)
     return [
         library.get_item(i).split(b"\0", 1)[0].decode("latin-1")
         for i in range(library.num_items)

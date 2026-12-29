@@ -15,7 +15,8 @@ import typer
 from typer.core import TyperArgument, TyperCommand, TyperOption
 
 from titan.u9 import inputs as _inputs
-from titan.u9.inputs import NO_DEFAULT as _NO_DEFAULT, U9InputError
+from titan.u9.inputs import NO_DEFAULT as _NO_DEFAULT
+from titan.u9.inputs import U9InputError
 from titan.u9.install import U9_FILE_PATHS
 
 # Typer 0.29 vendors its own Click and converts values through a runtime
@@ -245,6 +246,30 @@ U9_COMMAND_INPUTS = {
         ),
         # These consume user-generated files, not installed game resources.
         (("map-render-3d", "flx-pack"), {}),
+        # Shared by every game: they look their files up themselves.
+        (("archive-list", "archive-extract"), {}),
+        (("sprite-list", "sprite-export"), {}),
+        (("tileset-list", "tileset-export"), {}),
+        (("gumpset-list", "gumpset-export"), {}),
+        (("fontset-list", "fontset-export"), {}),
+        (("soundset-list", "soundset-export"), {}),
+        (("track-list", "track-export"), {}),
+        (("objectset-list", "objectset-export"), {}),
+        (("containerset-list", "containerset-export"), {}),
+        (("eggset-list", "eggset-export"), {}),
+        (("npcset-list", "npcset-export"), {}),
+        (("scheduleset-list", "scheduleset-export"), {}),
+        (("monsterset-list", "monsterset-export"), {}),
+        (("saveset-list", "saveset-export"), {}),
+        (("flagset-list", "flagset-export"), {}),
+        (("bookset-list", "bookset-export"), {}),
+        (("textset-list", "textset-export"), {}),
+        (("talkset-list", "talkset-export"), {}),
+        (("scriptset-list", "scriptset-export"), {}),
+        (("modelset-list", "modelset-export"), {}),
+        (("animset-list", "animset-export"), {}),
+        (("typeset-list", "typeset-export"), {}),
+        (("placeset-list", "placeset-export"), {}),
     )
     for command in commands
 }

@@ -20,8 +20,7 @@ from titan.u9.integrity import (
     render_integrity_report,
     resolve_u9_save_directories,
 )
-from titan.u9.npc import U9Npcs, U9NpcError, RECORD_SIZE, LIVE_RECORD_COUNT
-from titan.u9.savegame import U9SaveArchive, U9SaveError, U9StartDat
+from titan.u9.npc import LIVE_RECORD_COUNT, RECORD_SIZE, U9NpcError, U9Npcs
 from titan.u9.save_backup import next_u9_save_output, validate_u9_save_output
 from titan.u9.save_wording import (
     clean_u9_browser_text,
@@ -30,6 +29,7 @@ from titan.u9.save_wording import (
     load_u9_save_wording,
     render_u9_plain_integrity,
 )
+from titan.u9.savegame import U9SaveArchive, U9SaveError, U9StartDat
 
 U9_SAVE_BROWSER_OUTPUT = "save-browse"
 """Default export folder name, under :func:`titan._config.export_dir` ("u9")."""

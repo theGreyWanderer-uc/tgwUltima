@@ -21,6 +21,12 @@ from titan.u6.tile import U6TilesError
 from titan.u6.tileflag import U6TileFlagsError
 from titan._meta import meta
 from titan.errors import InstallNotFoundError, exit_code
+from titan._cli_archives import add_archive_commands
+from titan._cli_pictures import add_picture_commands
+from titan._cli_placed import add_placed_commands
+from titan._cli_sounds import add_sound_commands
+from titan._cli_texts import add_text_commands
+from titan._cli_animations import add_animation_commands
 from titan._cli_aliases import alias_group
 
 __all__ = ["md_app"]
@@ -41,7 +47,8 @@ def martian_dreams_commands() -> None:
 
 @md_app.command("map-render")
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={"output": "output-file", "palette": "palette", "savegame": "save"},
     option_groups={"objects": ("show_markers", "show_invisible")},  # need --objects
@@ -222,4 +229,80 @@ def map_render_cmd(
     typer.echo(f"Saved: {destination} ({image.width}x{image.height})")
 
 
+@md_app.command("palette-export")
+@meta(
+    subject="palettes",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir", "file": "palette"},
+)
+def palette_export_cmd(
+    file: Annotated[
+        Optional[Path],
+        typer.Argument(
+            help="Path to MDPAL, STRAX.PAL or MD_TITLE.PAL, or the game's folder for all"
+            " three (default: the game's MDPAL)"
+        ),
+    ] = None,
+    palette_tick: Annotated[
+        int,
+        typer.Option(
+            "--palette-tick",
+            min=0,
+            help="VGA palette update phase; 0 keeps the stored colors",
+        ),
+    ] = 0,
+    swatch_size: Annotated[
+        int, typer.Option("--swatch-size", min=1, help="Pixels per color swatch")
+    ] = 16,
+    output: Annotated[
+        Optional[str], typer.Option("-o", "--output-dir", help="Output directory")
+    ] = None,
+    gamedir: Annotated[
+        Optional[str],
+        typer.Option(
+            "-g", "--game-dir", help="MARTIAN directory or its installation parent"
+        ),
+    ] = None,
+) -> None:
+    """Export the palette of the game or of its scenes as a PNG swatch and text table."""
+    from titan._archive_list import files
+    from titan._config import export_output
+    from titan._palettes import write_palette
+    from titan.md.game_profile import resolve_martian_directory
+    from titan.md.palette import build_martian_palette
+    from titan.u6.palette import U6Palette
+
+    def game_folder(folder: str | Path) -> Path:
+        try:
+            return resolve_martian_directory(folder)
+        except ValueError as error:
+            raise InstallNotFoundError(str(error)) from error
+
+    if file is None:
+        if not gamedir:
+            raise InstallNotFoundError(
+                "Pass MDPAL or --game-dir, or set [md.game] base in titan.toml"
+            )
+        file = game_folder(gamedir) / "MDPAL"
+    paths = [file]
+    if file.is_dir():
+        root = game_folder(file)
+        paths = files(root, "MDPAL", "STRAX.PAL", "MD_TITLE.PAL")
+    folder = Path(export_output(output, "md", "palette-export"))
+    for path in paths:
+        palette = build_martian_palette(U6Palette.from_file(path), palette_tick)
+        stem = path.stem.lower() + (f"_tick{palette_tick}" if palette_tick else "")
+        image, table = write_palette(palette, folder, stem, swatch_size)
+        typer.echo(f"Palette swatch saved: {image}")
+        typer.echo(f"Palette text: {table}")
+
+
 register_martian_inspection_commands(md_app)
+
+add_archive_commands(md_app, "md")
+add_picture_commands(md_app, "md")
+add_sound_commands(md_app, "md")
+add_placed_commands(md_app, "md")
+add_text_commands(md_app, "md")
+add_animation_commands(md_app, "md")

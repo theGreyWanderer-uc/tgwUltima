@@ -91,6 +91,7 @@ import struct
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from titan.errors import TitanError
 from titan.u9.model import U9Limb, U9Material, U9Model
 from titan.u9.texture import U9TextureFrame
 from titan.u9.transform import (
@@ -101,7 +102,6 @@ from titan.u9.transform import (
     transform_normal,
     transform_point,
 )
-from titan.errors import TitanError
 
 Vec3 = tuple[float, float, float]
 TextureResolver = Callable[[int, int], Optional[U9TextureFrame]]

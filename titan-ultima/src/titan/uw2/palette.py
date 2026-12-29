@@ -38,9 +38,9 @@ class UW2Palette:
         raw = data[start:end]
         colors = tuple(
             (
-                min(raw[offset] << 2, 255),
-                min(raw[offset + 1] << 2, 255),
-                min(raw[offset + 2] << 2, 255),
+                min(raw[offset] * 255 // 63, 255),
+                min(raw[offset + 1] * 255 // 63, 255),
+                min(raw[offset + 2] * 255 // 63, 255),
             )
             for offset in range(0, PALETTE_BYTE_SIZE, 3)
         )

@@ -82,7 +82,7 @@ def cmd_save_extract(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="saves", results=("text",), params={"file": "save"})
+@meta(subject="saves", action="view", results=("text",), params={"file": "save"})
 def save_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to U8 save file")],
 ) -> None:
@@ -91,7 +91,8 @@ def save_list_cmd(
 
 
 @meta(
-    category="saves",
+    subject="saves",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "save"},
 )

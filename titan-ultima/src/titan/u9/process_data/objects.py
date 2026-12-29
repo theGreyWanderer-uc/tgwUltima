@@ -26,7 +26,6 @@ from titan.u9.process_data._base import (
     _validate_object_reference_index,
 )
 
-
 HANGING_OBJECT_PROCESS_VERSION = 2
 # Packed layout: setup values, five scalar/X/Y/Z quaternions, live motion
 # state, two configuration words, facing vector, and four reserved words.
@@ -43,7 +42,12 @@ PLAYER_PROXIMITY_PROCESS_STATE = struct.Struct("<iffI3fiiii4I")
 
 @dataclass(frozen=True)
 class U9HangingObjectProcessState:
-    """A type-61 hanging-object process with swing and turn motion state."""
+    """A type-61 hanging-object process with swing and turn motion state.
+
+    ``swing_magnitude_fraction`` and ``turn_magnitude_fraction`` are first set
+    in the object's first full step. In a save made before that they are
+    whatever was in memory, which can be NaN.
+    """
 
     header: U9ProcessHeaderState
     world_state: U9ProcessWorldState
@@ -149,8 +153,6 @@ class U9HangingObjectProcessState:
             values[36],
             values[40],
             values[43],
-            values[47],
-            values[48],
             *facing,
         )
         _validate_finite(finite_values, "hanging-object motion state")

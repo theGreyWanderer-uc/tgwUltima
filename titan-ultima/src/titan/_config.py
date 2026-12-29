@@ -129,6 +129,18 @@ def export_output(
     return str(folder)
 
 
+def current_output(value: Optional[str]) -> str:
+    """An output folder: *value* when given, else the current folder. The files a
+    run writes there are reported as :func:`export_output` reports its default."""
+    if value:
+        return value
+    from titan import _results
+
+    if os.getenv(_results.RESULTS_ENV):
+        _results.record_output_folder(".", time.time() - 2)
+    return "."
+
+
 def cache_dir() -> Path:
     """Return titan's cache folder: files titan can always recreate.
 

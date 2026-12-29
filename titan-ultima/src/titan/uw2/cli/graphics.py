@@ -10,7 +10,9 @@ from typing import Annotated, Optional
 import typer
 
 from titan._cli_aliases import TextOrJson
+from titan._config import current_output
 from titan._meta import meta
+from titan._uw_palettes import export_uw_palettes, palette_count
 from titan.uw2.cli._common import (
     AllPalsOption,
     GameDirOption,
@@ -61,32 +63,27 @@ def _resolve_shape_inputs(
 
 
 def cmd_palette_export(args: SimpleNamespace) -> int:
-    """Export one PALS.DAT palette as PNG swatches and text."""
+    """Export one PALS.DAT palette, or all of them, as PNG swatches and text."""
     game_directory = _uw2_game_directory(args.gamedir)
     path = _uw2_data_file(args.file, game_directory)
     if not _require_file(path, "palette"):
         return 1
+    everything = getattr(args, "all_palettes", False)
+    indices = range(palette_count(path)) if everything else [args.index]
     try:
-        palette = UW2Palette.from_file(path, index=args.index)
+        exported = export_uw_palettes(
+            path,
+            indices,
+            Path(current_output(args.output)),
+            args.swatch_size,
+            UW2Palette.from_file,
+        )
     except (OSError, UW2PaletteError) as error:
         typer.echo(f"ERROR: {error}", err=True)
         return exit_code(error)
-    output = Path(args.output or ".")
-    output.mkdir(parents=True, exist_ok=True)
-    stem = f"{path.stem.lower()}_{args.index:02d}"
-    png_path = output / f"{stem}.png"
-    text_path = output / f"{stem}.txt"
-    palette.to_pil_image(args.swatch_size).save(png_path)
-    text_path.write_text(
-        "# Index  R    G    B    Hex\n"
-        + "".join(
-            f"{index:3d}    {red:3d}  {green:3d}  {blue:3d}  #{red:02X}{green:02X}{blue:02X}\n"
-            for index, (red, green, blue) in enumerate(palette.colors)
-        ),
-        encoding="utf-8",
-    )
-    typer.echo(f"Exported UU2 palette {args.index}: {png_path}")
-    typer.echo(f"Palette text: {text_path}")
+    for index, png_path, text_path in exported:
+        typer.echo(f"Exported UU2 palette {index}: {png_path}")
+        typer.echo(f"Palette text: {text_path}")
     return 0
 
 
@@ -213,13 +210,17 @@ def cmd_terrain_export(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "palette"},
 )
 def palette_export_cmd(
     file: Annotated[str, typer.Argument(help="PALS.DAT path/name")] = "PALS.DAT",
     index: Annotated[int, typer.Option("--index", help="Palette index")] = 0,
+    all_palettes: Annotated[
+        bool, typer.Option("--all", help="Export every palette in the file")
+    ] = False,
     swatch_size: Annotated[
         int, typer.Option("--swatch-size", help="Pixels per color swatch")
     ] = 16,
@@ -228,12 +229,13 @@ def palette_export_cmd(
     ] = None,
     gamedir: GameDirOption = None,
 ) -> None:
-    """Export one UU2 PALS.DAT palette as PNG swatches and text."""
+    """Export one UU2 PALS.DAT palette (or --all) as PNG swatches and text."""
     raise SystemExit(
         cmd_palette_export(
             SimpleNamespace(
                 file=file,
                 index=index,
+                all_palettes=all_palettes,
                 swatch_size=swatch_size,
                 output=output,
                 gamedir=gamedir,
@@ -243,7 +245,8 @@ def palette_export_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="view",
     results=("json", "text"),
     params={
         "output_format": "format",
@@ -282,7 +285,8 @@ def shape_info_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="export",
     results=("files",),
     params={
         "output": "output-dir",
@@ -312,7 +316,8 @@ def shape_export_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="export",
     results=("files",),
     params={
         "output": "output-dir",
@@ -344,7 +349,12 @@ def shape_batch_cmd(
     raise SystemExit(cmd_shape_batch(SimpleNamespace(**locals())))
 
 
-@meta(category="graphics", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="tiles",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def terrain_export_cmd(
     output: Annotated[
         str, typer.Option("-o", "--output-dir", help="Terrain PNG directory")

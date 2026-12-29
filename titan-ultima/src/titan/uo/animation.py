@@ -6,7 +6,10 @@ __all__ = [
     "UOAnimationDecoder",
     "UOAnimationFrame",
     "UOAnimationNaming",
+    "UOAnimationPixels",
     "UOAnimationSlot",
+    "UOP_DIRECTIONS",
+    "action_names",
     "animation_naming",
     "legacy_animation_slot",
     "load_mobtype_flags",
@@ -17,14 +20,16 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import struct
-from typing import Sequence
 
+import numpy as np
 from PIL import Image
 
-from titan.uo.art import color16_to_rgba
 from titan.uo.indexed import UOIndexEntry
+from titan.uo.render import color16_image
 
 _SENTINEL = 0x7FFF7FFF
+_UOP_MAGIC = b"AMOU"
+UOP_DIRECTIONS = 5
 _MAX_FRAMES = 256
 _MAX_DIMENSION = 1024
 _HIGH_ACTIONS = (
@@ -168,6 +173,22 @@ class UOAnimationFrame:
     image: Image.Image
 
 
+@dataclass(frozen=True)
+class UOAnimationPixels:
+    """One frame in the game's 16-bit colours; 0 is transparent."""
+
+    index: int
+    """Its place among the frames of its direction."""
+    center_x: int
+    center_y: int
+    pixels: np.ndarray
+
+    @property
+    def anchor(self) -> tuple[int, int]:
+        """The pixel that goes on the middle of the body's tile."""
+        return self.center_x, self.center_y + self.pixels.shape[0]
+
+
 def _signed_10(value: int) -> int:
     value &= 0x3FF
     if value & 0x200:
@@ -175,83 +196,102 @@ def _signed_10(value: int) -> int:
     return value
 
 
+def _frame_pixels(
+    data: bytes, pos: int, palette: np.ndarray, index: int
+) -> UOAnimationPixels | None:
+    """The frame at *pos*: its middle and size, then runs of pixels, each with its place."""
+    if pos + 8 > len(data):
+        return None
+    center_x, center_y, width, height = struct.unpack_from("<hhhh", data, pos)
+    pos += 8
+    if not (0 < width <= _MAX_DIMENSION and 0 < height <= _MAX_DIMENSION):
+        return None
+    pixels = np.zeros((height, width), np.uint16)
+    guard = 0
+    while pos + 4 <= len(data):
+        (header,) = struct.unpack_from("<I", data, pos)
+        pos += 4
+        if header == _SENTINEL:
+            break
+        run = header & 0x0FFF
+        x = _signed_10(header >> 22) + center_x
+        y = _signed_10(header >> 12) + center_y + height
+        guard += 1
+        if run <= 0 or run > width or guard > width * height or pos + run > len(data):
+            break
+        if 0 <= y < height:
+            first, last = max(0, -x), min(run, width - x)
+            if first < last:
+                colors = np.frombuffer(data, np.uint8, last - first, pos + first)
+                pixels[y, x + first : x + last] = palette[colors]
+        pos += run
+    return UOAnimationPixels(index, center_x, center_y, pixels)
+
+
 class UOAnimationDecoder:
-    """Decode legacy anim*.mul payloads into frame images."""
+    """Decode the frames of a body's move from one side."""
+
+    @staticmethod
+    def pixels(data: bytes) -> list[UOAnimationPixels]:
+        """The frames of an entry of ``anim*.mul``."""
+        if len(data) < 516:
+            return []
+        palette = np.frombuffer(data, "<u2", 256)
+        (count,) = struct.unpack_from("<I", data, 512)
+        if not 0 < count <= _MAX_FRAMES or 516 + count * 4 > len(data):
+            return []
+        places = struct.unpack_from(f"<{count}I", data, 516)
+        frames = (
+            _frame_pixels(data, 512 + place, palette, index)
+            for index, place in enumerate(places)
+        )
+        return [frame for frame in frames if frame is not None]
+
+    @staticmethod
+    def uop_pixels(data: bytes, direction: int) -> list[UOAnimationPixels]:
+        """The frames of *direction* (0 to 4) in an entry of ``AnimationFrame*.uop``, which
+        has those of all five, one direction after the other.
+
+        The entry starts with ``AMOU``, its number of frames at 32 and where their table is at
+        36. A frame has 16 bytes there: the move, the frame's number from 1, the box around it,
+        and how far on from here its data is: 256 colours, then what a frame of ``anim*.mul``
+        has.
+        """
+        if data[:4] != _UOP_MAGIC or len(data) < 40:
+            return []
+        count, table = struct.unpack_from("<2I", data, 32)
+        each = count // UOP_DIRECTIONS
+        frames = []
+        for number in range(count):
+            at = table + number * 16
+            if at + 16 > len(data):
+                break
+            (place,) = struct.unpack_from("<H", data, at + 2)
+            if not each or (place - 1) // each != direction:
+                continue
+            start = at + struct.unpack_from("<I", data, at + 12)[0]
+            if start + 512 > len(data):
+                continue
+            palette = np.frombuffer(data, "<u2", 256, start)
+            frame = _frame_pixels(data, start + 512, palette, (place - 1) % each)
+            if frame is not None:
+                frames.append(frame)
+        return frames
 
     @staticmethod
     def decode(entry: UOIndexEntry) -> list[UOAnimationFrame]:
-        data = entry.data
-        if len(data) < 516:
-            return []
-
-        palette = [struct.unpack_from("<H", data, idx * 2)[0] for idx in range(256)]
-        frame_count = struct.unpack_from("<I", data, 512)[0]
-        if frame_count <= 0 or frame_count > _MAX_FRAMES:
-            return []
-
-        table_start = 516
-        table_end = table_start + frame_count * 4
-        if table_end > len(data):
-            return []
-
-        offsets = [
-            struct.unpack_from("<I", data, table_start + idx * 4)[0]
-            for idx in range(frame_count)
-        ]
-        frames: list[UOAnimationFrame] = []
-
-        for frame_index, frame_offset in enumerate(offsets):
-            pos = 512 + frame_offset
-            if pos + 8 > len(data):
-                continue
-
-            center_x, center_y, width, height = struct.unpack_from("<hhhh", data, pos)
-            pos += 8
-            if (
-                width <= 0
-                or height <= 0
-                or width > _MAX_DIMENSION
-                or height > _MAX_DIMENSION
-            ):
-                continue
-
-            image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-            guard = 0
-            while pos + 4 <= len(data):
-                header = struct.unpack_from("<I", data, pos)[0]
-                pos += 4
-                if header == _SENTINEL:
-                    break
-
-                run_length = header & 0x0FFF
-                x = _signed_10(header >> 22) + center_x
-                y = _signed_10(header >> 12) + center_y + height
-                guard += 1
-
-                if run_length <= 0 or run_length > width or guard > width * height:
-                    break
-                if pos + run_length > len(data):
-                    break
-
-                for pixel_index in range(run_length):
-                    px = x + pixel_index
-                    palette_index = data[pos]
-                    pos += 1
-                    if 0 <= px < width and 0 <= y < height:
-                        image.putpixel((px, y), color16_to_rgba(palette[palette_index]))
-
-            frames.append(
-                UOAnimationFrame(
-                    frame_index,
-                    center_x,
-                    center_y,
-                    width,
-                    height,
-                    image,
-                )
+        """The frames of an entry of ``anim*.mul`` as images."""
+        return [
+            UOAnimationFrame(
+                frame.index,
+                frame.center_x,
+                frame.center_y,
+                frame.pixels.shape[1],
+                frame.pixels.shape[0],
+                color16_image(frame.pixels),
             )
-
-        return frames
+            for frame in UOAnimationDecoder.pixels(entry.data)
+        ]
 
 
 def legacy_animation_slot(entry_index: int, set_name: str) -> UOAnimationSlot:
@@ -385,15 +425,13 @@ def animation_naming(
     )
 
 
-def _action_name(category: str, action: int) -> str:
-    actions: Sequence[str]
-    if category == "low":
-        actions = _LOW_ACTIONS
-    elif category == "people":
-        actions = _PEOPLE_ACTIONS
-    else:
-        actions = _HIGH_ACTIONS
+def action_names(category: str) -> tuple[str, ...]:
+    """What the moves of a *category* (``"high"``, ``"low"``, ``"people"``) are, in order."""
+    return {"low": _LOW_ACTIONS, "people": _PEOPLE_ACTIONS}.get(category, _HIGH_ACTIONS)
 
+
+def _action_name(category: str, action: int) -> str:
+    actions = action_names(category)
     if 0 <= action < len(actions):
         return actions[action]
     return "unknown"

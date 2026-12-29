@@ -20,7 +20,8 @@ from titan.errors import exit_code
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="view",
     results=("files",),
     params={
         "output": "output-dir",

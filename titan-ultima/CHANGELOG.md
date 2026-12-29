@@ -10,7 +10,22 @@ work for the next release.
 
 ### Added
 
-- `u5 font-inspect` reports Siege font metrics and ink coverage. `u5 font-compare`
+- **Ultima I to V for DOS:** new groups `u1`, `u2`, `u4` and `u5`, and new commands in `u3`, which
+  had only the conversion of the NES version's map. `titan setup` finds the games, also where GOG
+  and the other launchers put them, and writes `[u1.game] base` and so on.
+  - `map-list` and `map-render` list and draw every map with the game's own tiles: the worlds, the
+    towns and castles with all their floors and people, the fields where fights are, and the
+    dungeons of Ultima II to V as plans with a legend of what is in them, with the rooms of
+    Ultima IV's and V's. `--graphics cga` draws with the CGA tiles, `--part` one floor, level or
+    room, `--no-people` the place alone, and `u5 map-render --hour` puts people where they are at
+    that hour.
+  - `sprite-list`, `tileset-list`, `gumpset-list`, `sceneset-list`, `fontset-list` and their
+    `-export` commands show and export the tiles, the people and monsters with their names, the
+    monsters seen in dungeons, the pictures of the introductions and endings, and the fonts (I and
+    II have none in a file). The CGA art is in sets of its own, such as `all-cga`.
+  - `palette-export` writes the colours the games draw with: EGA's 16, the four of CGA, and what
+    Ultima I makes of them for its title.
+- `u5laz font-inspect` reports Siege font metrics and ink coverage. `u5laz font-compare`
   checks a scaled atlas against stock and previews point and linear sampling.
 
 - **Ultima V: Lazarus:** `titan setup` now finds the Dungeon Siege remake of
@@ -19,22 +34,22 @@ work for the next release.
   folder, or in `C:\Lazarus` (any drive). You can also give it either folder.
   It writes `[u5laz.game] base` and `[u5laz.paths] lazarus`. Dungeon Siege
   without Lazarus isn't listed.
-- **`u5 lazarus-check`:** checks every file Lazarus needs, its own and the
+- **`u5laz lazarus-check`:** checks every file Lazarus needs, its own and the
   base game's, against Lazarus 1.20 and Dungeon Siege build 1486, as text or
   JSON. A missing or damaged file fails the check; a file from another build is
   only reported as unrecognized.
-- **Dungeon Siege font remaster** — `u5 font-remaster` redraws marked font
+- **Dungeon Siege font remaster** — `u5laz font-remaster` redraws marked font
   textures at a whole-number `--scale` (2× by default). Draft editable PNGs
   from an outline font and rebuild the RAW after editing. Titan can read
   `--fonts-gas` or infer the layout, including digit-only fonts. It pads
   truncated final rows and converts antialiased fallback ink to binary masks.
-- **Lazarus maps:** `u5 map-render` draws the Lazarus overworld, its Underworld
+- **Lazarus maps:** `u5laz map-render` draws the Lazarus overworld, its Underworld
   or any region (or several: `--region uw-4,uw-5`) from the game's own 3D
   terrain and models, from above or
   (`--view south`) at an angle. Trees, crops, furniture, signs, ships and items
-  on the ground are drawn (`--no-objects` for bare terrain); people and monsters
-  aren't. `u5 map-export-glb` writes the same as a textured 3D scene for
-  Blender, and `u5 region-list` lists the 94 regions. New library package
+  on the ground are drawn (`--no-objects` for bare terrain), and so are the chests,
+  crates and bookcases Lazarus keeps in its files of people; people and monsters aren't. `u5laz map-export-glb` writes the same as a textured 3D scene for
+  Blender, and `u5laz region-list` lists the 94 regions. New library package
   `titan.dungeon_siege` reads Dungeon Siege tanks, GAS, SNO, ASP and RAW files
   and object templates.
 - **Saves started before the Forgotten World patch:** `save-check` and the
@@ -51,6 +66,283 @@ work for the next release.
   `--region` stays full size), and file names say the size (`_25pct`). U9's
   `map-render` and `map-atlas` presets now default to `25` too. Pass
   `--resolution full` for the old size.
+- **Ultima III's NES Ambrosia:** `titan u3 map-create --land ambrosia` makes an Ultima VII map of the other land too, laid
+  out as in the NES version, which differs from the DOS one. Its shrines and doors aren't built: the ground goes on there,
+  and `titan-map-create.json` lists where they were, as it does Sosaria's towns. It becomes map 5 unless you say otherwise.
+  It lies under snow, and is built as Serpent Isle builds its frozen north: snowy plains, dense forests of snowy firs, icy
+  coasts with floes, and icy mountains. Their tops are peaks of snow and rock, where Serpent Isle's own are flat white.
+- **Ultima III's NES Sosaria in one step:** `titan u3 map-create --render` makes the Ultima VII map and a picture of it,
+  with nothing to prepare. It takes the terrain straight from the configured Serpent Isle (or `--static`), so a JSON export
+  of that map is no longer needed, though it still works. Without `--output-dir` the map goes to titan's exports folder,
+  where a new one replaces the last of the same number. `--resolution` sets the size of the picture, now 25% unless you ask for more.
+- **Maps of Ultima Underworld I:** `uw1 map-render` draws any of the nine levels from above, with
+  walls, doors, stairs and what lies about; `uw1 map-3d-render` draws them in 3D from any side,
+  `uw1 map-stack` the eight levels of the Abyss one below the other, and `uw1 map-grid` a flat grid
+  with coordinates. `uw1 map-3d-export` writes a level for Blender (GLB) and `uw1 map-extract` its
+  data as JSON. `--level` takes the game's own numbers, 1 to 9; the ninth is the Ethereal Void.
+- **Stairs, passages, banners and windows on Underworld II's maps:** `uw2 map-render` left out the
+  pictures that hang on walls. The 3D maps also show the game's few force fields.
+- **Bridges on the maps of both Underworlds:** `uw1 map-render` and `uw2 map-render` draw walkways,
+  docks and the stepping stones of the Ethereal Void. `--no-bridges` leaves them out, to see what is
+  below.
+- **Palettes for every game:** new `md palette-export` and `uw1 palette-export`.
+  `u7 palette-export --patch-dir` exports a mod's palettes over the base game's,
+  `u8 palette-export --effect` exports what the game turns its palette into for a
+  storm, a flash and so on, and `uw2 palette-export --all` exports the whole file.
+  `titan._meta.list_palettes` gives front ends every palette of a game or mod with
+  its colours, the entries that are transparent or animated, and the animation.
+- **Archives for every game:** `archive-list` and `archive-extract` are the same two
+  commands in `u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9`. The first lists
+  the game's archives and what each holds, or the entries of one; the second extracts
+  an archive, or only the entries `--entries 3,7-9` names. New to titan are the
+  contents of Ultima Underworld's `ARK` files, Ultima Online's `UOP` files, Dungeon
+  Siege's tanks and Martian Dreams' libraries. Under `u7`, `--mod` adds a mod's own
+  archives. In Python, `titan.archives.open_archive` reads all of them the same way and
+  `titan._meta.list_archives` lists a game's for front ends. The existing `flex-*`,
+  `lib-*` and `flx-*` commands stay.
+- **Sprites for every game:** `sprite-list` and `sprite-export` are the same two commands
+  in `u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9`. The first lists a game's sets of
+  sprites (objects, portraits, effects, ...) or the sprites of one, with their names; the
+  second writes a set as PNG, or only the sprites `--sprites 150,200-210` names, one image a
+  frame or one a sprite (`--sheet`), enlarged (`--scale 4`) or in another palette
+  (`--palette night`), with a table of names and anchors. New to titan are objects put
+  together from Ultima VI's and Martian Dreams' tiles, those games' portraits and paper-doll
+  figures, and Ultima Underworld's `GR` pictures. Under `u7`, `--mod` shows a mod's sprites
+  over the game's. In Python, `titan.pictures` reads and exports all of them the same way
+  and `titan._meta.list_pictures` lists a game's sets for front ends. The existing
+  `shape-*`, `art-export` and `icon-*` commands stay.
+- **Tiles and textures for every game:** `tileset-list` and `tileset-export` do the same for
+  the ground, walls and floors, and the textures of 3D models: Ultima VI's and Martian
+  Dreams' tiles (moving ones with all their frames), Ultima VII's ground, Ultima Underworld's
+  walls and floors under the names the game gives them, doors and furniture, Ultima Online's
+  land, slopes and shapes of light, and Ultima IX's ground, its models' textures named after
+  the things that use them, and the picture of a whole region.
+- **Gumps for every game:** `gumpset-list` and `gumpset-export` do the same for what a game
+  draws on the screen itself: windows and panels, buttons, mouse pointers, the main menu.
+  Ultima VII's and VIII's windows are named after the containers that open them, and Ultima
+  Online's clothes on the paper doll after the item. New to titan are Ultima VI's and Martian
+  Dreams' windows, menus and pointers and Ultima Underworld's full screens, each drawn in the
+  colours the game shows it in.
+- **Story pictures:** `sceneset-list` and `sceneset-export` do the same for the pictures a game's
+  introduction, ending and other scenes are put together from, each in the colours the game shows it
+  in: Ultima VI's introduction, gypsy and ending; Martian Dreams' title sequence, introduction, dreams
+  and ending, and the events in the game with what is said there; the introduction of The Black Gate;
+  the Guardian's face in Serpent Isle's; the backgrounds of Ultima Underworld II's cutscenes, put
+  together as their scripts do; and the stills of Ultima V: Lazarus, whole again from their pieces. All
+  of them are new to titan, and so are the palettes they need: `u6 palette-export` and
+  `md palette-export` now read those of the scenes too (`PALETTES.INT`, `ENDPAL.LBM`, `STRAX.PAL`,
+  `MD_TITLE.PAL`), or all of the game's when given its folder.
+- **Sounds, speech and music for every game:** `soundset-list` and `soundset-export` are the
+  same two commands in `u5laz`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9`, `track-list` and
+  `track-export` in those and in `u6` and `md`. The lists show every sound's number, length and,
+  where titan knows it, its name: what is said in Ultima Underworld, Ultima VIII and Ultima IX,
+  what an effect is, what a song is called. The exports write WAV and MIDI files, or the game's own
+  MP3 and Ogg files, and a table of them. Music written for the MT-32 can be exported for General
+  MIDI (`--gm`), which today's players have, with each game's own instruments matched by name.
+  New to titan are the music of Ultima VI (its AdLib songs become MIDI), Martian Dreams and
+  Ultima Underworld, Underworld's speech and effects, Ultima VII's effects (the recordings Exult
+  plays) and the sounds of Dungeon Siege and Lazarus. Under `u7`, `--mod` adds what a mod
+  changes and the recordings it brings. In Python, `titan.audio` reads and exports all of them
+  the same way, `titan.midi` reads and rewrites MIDI files, and `titan._meta.list_sounds` lists
+  a game's sets for front ends. The existing `sound-*`, `speech-*` and `music-*` commands stay.
+- **Objects, containers, eggs and triggers for every game:** three pairs of commands are the same
+  in `u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8` and `u9`. `objectset-list` shows the kinds of things
+  on a map with how many there are, and `objectset-export` writes where each one is, also those
+  inside others. `containerset-list` and `-export` show the containers with all that is in them, at
+  any depth; `eggset-list` and `-export` the eggs, triggers and traps with what they do: which
+  monster and how likely, where a teleport leads, which song, script or function. A door or lever
+  that sets something off is listed there too. `--save` shows a map as it is in a save, `--mod` a
+  mod's maps under `u7`. `uo` has the first pair, for the things a client's map files have on the
+  ground. New to titan as tables are the objects of Ultima VI, Martian Dreams, both Ultima
+  Underworlds, Ultima IX and Lazarus. In Python, `titan.placed` holds and exports all of them the
+  same way and `titan._meta.list_placed` lists a game's for front ends. The existing `world-query`,
+  `container-browse`, `egg-query` and `*-dump` commands stay.
+- **People, schedules and monsters for every game:** three more pairs of commands that are the same
+  in every group. `npcset-list` and `-export` say who is in a game and where, with their strengths
+  and all they carry (`u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `u9`); `scheduleset-list` and
+  `-export` what they do, when and where (`u5laz`, `u6`, `md`, `u7`, `u9`); `monsterset-list` and
+  `-export` what each kind of monster is like and what it may leave behind, with how likely that is
+  (`u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `u9`). `--save` lists the people of a save and `--mod` a mod's
+  under `u7`. New to titan are the people, days and monsters of Lazarus, the creatures of both Ultima
+  Underworlds with their attacks and loot (`OBJECTS.DAT`), those of Ultima VI and Martian Dreams with
+  their strengths, spells and belongings (from your own `GAME.EXE`, the only file that has them),
+  those of Ultima VIII with what hurts them and what they leave (from your own `U8.EXE`), and
+  Ultima IX's days with the places people walk to. The existing `npc-*`, `actor-*`, `schedule-dump`,
+  `activity-*` and `monster-*` commands stay.
+- **Saves and story flags for every game with saves titan reads:** two more pairs of commands
+  that are the same in `u6`, `md`, `u7`, `u8` and `u9`. `saveset-list` and `-export` say what is in
+  a save: the date and time in the game, where the Avatar is, who is in the party with their
+  strengths and belongings, and the notes in Ultima VII's notebook and Ultima IX's diary.
+  `flagset-list` and `-export` show the story flags of a save (`--save`) or a new game with what
+  the game's own scripts do with each one: who sets it, who checks it, what one has to say for it
+  and what is said then. Flags have names where there are any to find: from Exult's own lists, from
+  Ultima VIII's scripts, or after the person or thing that sets them. Nothing is changed in a save.
+  The existing `save-*`, `gamestate-dump`, `flags-*` and `gflag-dump` commands stay.
+- **What Ultima VII's story flags do:** `u7 flagset-list` and `-export` now say in plain words, of 822 flags
+  of The Black Gate and all 698 of Serpent Isle, what each one does in the story: when it is set, and what
+  that changes. 118 get a clearer name as well, such as "Finnigan Asked Deep Forest Latitude". What isn't
+  certain begins with "Probably". Each flag also has the `town` or place it belongs to. A mod's flag that it
+  uses for something else gets no note.
+- **Serpent Isle's zones have their real names:** `placeset-list zones`, `map-render --zone-profile si_zones`
+  and the like call them what the game's own spell In Wis does. Many had a guessed name or none: zone 0 is the
+  Castle of the White Dragon, not Monitor, and "Unnamed Subregion 17" is the Temple of Discipline. Their
+  numbers and borders are as before.
+- **What people say while a flag is off, and once it is on:** `u7 flagset-list global --flags 67` shows
+  how each conversation in The Black Gate or Serpent Isle changes with a flag: what somebody says
+  instead, what one can ask them about then, and what else has to be so for it. It is read from the
+  game's own scripts, so it holds for a mod too. Flags also name the `person` they are about, as do
+  Ultima VI's and Martian Dreams'.
+- **How far the story of Ultima VII is, by its flags:** titan now knows 17 points of the story of The Black Gate,
+  from the murder in Trinsic to the Black Gate, and which flags are on by then. Two are optional: joining the
+  Fellowship, and following Elizabeth and Abraham. Flags that would keep somebody from handing over what you
+  need are left off, and each point says what flags alone don't bring. Up to the Ethereal Ring one can play
+  on from them; the last five only show what people say. Serpent Isle has 20, from the banquet in Monitor
+  to Sunrise Isle. One can play on from the first six, up to Captain Hawk's fine; from the crossing to
+  Moonshade on they only show what people say. Front ends read them from `PlacedSet.stages`.
+- **`u7 flags-set`:** sets or clears story flags (`--on 5,7-9 --off 12`) in a new copy of a save of The
+  Black Gate or Serpent Isle, Exult's or the original game's `GAMEnn.U7`. The new save goes to the next free
+  slot, or where `-o` says, and can get a title of its own (`--title`). The save it starts from is never
+  changed, and nothing but the flags and the title differs. `--dry-run` only shows what would change.
+- **Notes on Martian Dreams' flags:** `md flagset-list talk --flags 922` now also says when the game itself
+  turns a flag on, what it does then, and what switching the flag in a save doesn't do: the canals have
+  water only while two flags are on, and the cable at the tower isn't mended by one. There are notes on 85
+  flags, nearly all that the game's program sets or checks, and names for 59 (`Tesla: the capsule is open`),
+  also in the conversations. Five of them no conversation uses, such as the one for the game's debug keys.
+- **Notes on Ultima VI's flags:** `u6 flagset-list` now says what the game itself does with five flags: the
+  castle key (while it's off, guards let the party go), the Orb of the Moons, the sacred quest, knowing
+  Gargish, and one that does nothing. No other flag matters outside the conversations, but for who has met whom.
+- **Ultima VI as its program has it:** the Avatar has the face the player chose (a horse has the first
+  portrait), and wisps, guards and gargoyles have theirs. Eggs say whether they hatch by day or by night, and
+  whose side what comes is on. Gold, reagents and other light things have their real weight, a tenth of
+  what the file says. Conversations name what they ask about rightly (how many *others* are in the party,
+  the player's name), and people's days say `sit` and `come up to talk`. Martian Dreams has its own
+  weights, activities and counts.
+- **Faces in Martian Dreams:** people who share a portrait in the game have it in titan's lists too, such as
+  Lowell and Melies in their dreams. The Conveyor and the Tower no longer have the Avatar's, which is
+  called that now in `sprite-list portraits`, and an Avatar who is a woman has a woman's. Those whose looks
+  change in the story, such as Chsheket, have the one of the save.
+- **Saves of GOG's Ultima VI and Martian Dreams:** titan now finds the save you play on. GOG's version
+  keeps it in `cloud_saves`, where only the parts of the world you have been to are written; titan
+  reads the rest from the game's own folder. Copies of a save beside it whose names begin with
+  `SAVEGAME`, such as `SAVEGAME.001`, are listed as well.
+- **Books, names, conversations and scripts for every game:** four more pairs of commands that
+  are the same in every group. `bookset-list` and `-export` show what one can read: books, scrolls,
+  signs, plaques and gravestones, page by page. `textset-list` and `-export` show the names of
+  things and the game's messages. `talkset-list` and `-export` show what people say: what one can
+  ask, what is answered, when, and what it sets off, with a jump to where the talk goes on.
+  `scriptset-list` and `-export` show the game's own code. Every list takes `--find WORDS`, to look
+  through one set or all of them. New to titan are the books and conversations of Ultima VII and
+  VIII, read by following their scripts and with who says each line, both Ultima Underworlds'
+  conversations, books and
+  signs, all of those of Lazarus, Ultima IX's conversations with who says each line, and Ultima
+  VIII's usecode and Ultima IX's triggers as text. Under `u7`, `--mod` shows a mod's. In Python,
+  `titan.texts` holds, searches and exports all of them the same way and `titan._meta.list_texts`
+  lists a game's for front ends. The existing `converse-dump`, `book-dump`, `books-*`, `look-dump`,
+  `text-*`, `localization-export`, `usecode-*` and `credits-decrypt` commands stay.
+- **3D models for every game that has them:** `modelset-list` and `modelset-export` are the same
+  two commands in `u5laz`, `uw1`, `uw2` and `u9`. The first lists a game's sets of models with what the
+  game calls each one, and the size, parts and textures of some (`--models 3,7-9`); the second
+  writes them with their textures as GLB files, which Blender and Windows open, or as pictures from
+  any side (`--format png --turn 45 --tilt 20`). New to titan are the furniture and doors inside
+  Ultima Underworld I's program, and Lazarus's models one by one: people and creatures, weapons and
+  armour, things and pieces of ground. In Python, `titan.models` reads, draws and exports all of
+  them the same way, without a graphics card, and `titan._meta.list_models` lists a game's for front
+  ends. The existing `model-*` commands stay.
+- **Animations for every game:** `animset-list` and `animset-export` are the same two commands in
+  `u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9`. The first lists who and what moves in a
+  game (people and creatures, things, effects, water and lava, cutscenes) and what each one does
+  (`--figures`); the second writes that as moving GIFs, or every picture as PNG (`--format png`),
+  for some moves (`--moves`), from one side (`--facing south`) or, for 3D models, from any
+  (`--turn`, `--tilt`). New to titan are Ultima Underworld's creatures and cutscenes, how people and
+  creatures walk in Ultima VI and Martian Dreams, Ultima VII's people from all four sides,
+  Ultima VIII's introduction and ending, the newer creatures in Ultima Online's
+  `AnimationFrame*.uop`, and the motions of Dungeon Siege and Lazarus (`.prs`). Ultima IX's
+  creatures have the moves its program gives their class, with what each one is for (`walks
+  forward`, `turns left`). Under `u7`,
+  `--mod` shows a mod's. In Python, `titan.animations` reads and exports all of them the same way and
+  `titan._meta.list_animations` lists a game's for front ends. The existing `animation-*`,
+  `anim-dump` and `shape-animate` commands stay.
+- **Ultima VII's films:** `u7 animset-list cutscenes` and `u7 animset-export cutscenes` show and
+  export the films of Black Gate's ending (3, from `ENDGAME.DAT`) and of Serpent Isle's
+  introduction and ending (14, from `INTRO.DAT`), at the speed the files give; `--mod` shows a
+  mod's. They are FLIC films. In eight of them the first picture gives a length that is a byte too
+  long, which titan corrects as it reads. The voices, words and fades the game adds aren't in them.
+- **The voices of Ultima VII's films:** `u7 soundset-list scenes` and `u7 soundset-export scenes`
+  show and export what is said in Black Gate's ending (3 recordings, from `ENDGAME.DAT`) and in
+  Serpent Isle's introduction and ending (14, and the thunder, from `INTRO.DAT`), each with its first
+  words and who says them; `--mod` shows a mod's.
+- **Ultima IX's and Ultima Online's films:** `u9 animset-list cutscenes` lists the 12 films in
+  `Movies` (MPEG-1, though they are called `.dat`) and `uo animset-list cutscenes` the introduction
+  (`Music/Intro.bik`, a Bink film). `animset-export` writes a film as a video with its sound:
+  Ultima IX's unchanged as `.mpg`, Ultima Online's converted to `.mp4`. `--format gif` and `png`
+  still write pictures without sound. In Python, `Animation.sound` gives a film's sound and
+  `Animation.video` writes it as a video.
+- **New dependency:** PyAV (`av`), which reads films with the FFmpeg libraries it brings. `pip`
+  installs it with titan; it's a download of about 30 MB.
+- **Fonts for every game:** `fontset-list` and `fontset-export` are the same two commands in
+  `u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9`. The first lists a game's fonts, or the
+  characters of one with how wide each is; the second writes them as PNG, one image a character or
+  all in one (`--sheet`), with a table of where each goes, or writes your own words in the font
+  (`--text "Hail, Avatar"`). New to titan are the fonts of Ultima VI's and Martian Dreams' story
+  (`U6.SET`, `FONTS.LZC`), both Ultima Underworlds (`FONT*.SYS`), Ultima Online's Unicode fonts
+  (`unifont*.mul`), and those of Ultima VII, VIII, IX, Dungeon Siege and Lazarus as fonts rather
+  than as pictures. Under `u7`, `--mod` shows a mod's. The existing `font-*` commands stay.
+- **Object types for every game:** `typeset-list` and `typeset-export` say what kinds of things
+  there are in `u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9`, and what holds for each
+  one: its weight and size, what a weapon does and armour protects, what a container takes, where
+  it is worn, whether it gives light or can't be walked on. New to titan are what the weapons,
+  armour, containers, lights and food of both Ultima Underworlds do (`OBJECTS.DAT`), Lazarus's
+  and Dungeon Siege's weapons, armour, spells and things, and what weapons and armour do in
+  Ultima VI, Martian Dreams (with how warm clothes are), Ultima VIII and Ultima IX (with its
+  shields, special attacks and named pieces), which only your own `GAME.EXE`, `U8.EXE` or
+  `u9.exe` has. The existing `typeflag-dump`, `tileflag-dump`, `typename-*` and
+  similar commands stay.
+- **The spells of Ultima VI:** `u6 typeset-list spells` and `typeset-export spells` have all 80:
+  their circle, words of power and reagents from your own `GAME.EXE`, and what each one does, to
+  whom, how far it reaches, how long it lasts and who can resist it.
+- **The spells of both Ultima Underworlds:** `typeset-list spells` and `typeset-export spells` in `uw1`
+  and `uw2` have all 53 and 69: their runes and circle from your own `UW.EXE` or `UW2.EXE`, the mana
+  and level they take, and what each one does, with the damage, how long it lasts and what helps
+  against it. Spells that last have the icon the game shows meanwhile. The lists also have the few
+  spells without runes, and say which ones the program does nothing with.
+- **The spells of Ultima VII:** `u7 typeset-list spells` and `typeset-export spells` have all 72 of The
+  Black Gate and, with `--game si`, of Serpent Isle: their circle, mana and level, words of power,
+  reagents and picture in the spellbook, and what each one does, to whom, how far it reaches, how long
+  it lasts and what helps against it. The words of power are read from the scripts, so with `--mod` they are
+  the mod's, and the list says which spells a mod has changed. Serpent Isle's Blink and Time Stop turn
+  out never to work.
+- **The spells and rituals of Ultima IX:** `u9 typeset-list spells` and `typeset-export spells` have all 36
+  spells and nine rituals: their words of power and reagents from your own `misctext.flx`, circle, element,
+  mana and picture in the spellbook, and what each one does, how much it harms or heals, and how long it
+  lasts, by the caster's mana or from a scroll. The large stone that only creatures throw is there too. The
+  spellbook's pictures have their spells' names in `gumpset-list windows`, which now also has the three that
+  were among the textures of 3D models.
+- **The spells of Ultima VIII:** `u8 typeset-list spells` and `typeset-export spells` have all 36 of the four
+  schools: their words of power, reagents and mana, a picture of the token, focus or book, and what each one
+  does, to whom, how much it harms or heals, and how long it lasts. For sorcery it also says where the red
+  candles and the reagents go on the pentagram, and how many uses each focus holds. The names of the
+  spells and reagents are read from your own usecode, so they are in its language: English, French or
+  German.
+- **The Magery spells of Ultima Online:** `uo typeset-list spells` and `typeset-export spells` have all 64,
+  with their words of power, reagents, mana, the Magery and time casting takes, the spellbook's picture,
+  and what each one does, to whom, how far it reaches, how much it harms or heals, and how long it lasts.
+  The names are read from your own client; what the spells do is as on the official servers.
+  `uo gumpset-list windows` names the pictures after their spells.
+- **Places and zones:** `placeset-list` and `placeset-export` list the places titan knows of in
+  `u5laz`, `u7`, `uo` and `u9`, with where they are: Ultima VII's towns, buildings and dungeons, with
+  their signs and who is there, and Serpent Isle's zones; Ultima IX's rooms, its zones with the
+  monsters that may turn up in them, and the points on its roads; the places Lazarus's makers named;
+  Ultima Online's houses and ships, and with a server profile the regions of every map.
+  `titan._meta.list_placed` lists both for front ends.
+- **Ultima Online's houses and ships as pictures:** `uo sprite-list houses` and `uo sprite-export
+  houses` show each one put together from its pieces.
+- **Ultima V: Lazarus has pictures:** the same commands under `u5laz` show and export the
+  textures of Dungeon Siege and Lazarus: things in the inventory, portraits, ground and
+  buildings, things, people and creatures, effects, windows and buttons. Those the mod's
+  makers left as Photoshop files, which the game reads too, are among them.
+- **More outputs reported:** `TITAN_RESULTS_FILE` now also names the files that
+  Ultima Online exports and the U6, U8, U9 and UW2 palette exports write when you
+  don't choose a folder.
 - **Set up one game from a front end:** `titan._meta.configure_install` saves one
   install in a `titan.toml`, keeping everything else and a backup, without
   running `titan setup`. `refresh_installs` looks for newly installed games.
@@ -169,6 +461,15 @@ work for the next release.
 
 ### Changed
 
+- **Underworld colours use the full range:** textures, sprites, models and maps of both
+  Ultima Underworld games come out up to 1.2 % brighter. Their palettes store 64 levels
+  a channel, and titan scaled them to 0-252; white is now 255, as in the other games.
+- **`u7 music-export --target gm` picks better instruments:** it translates all 128 of the
+  MT-32's instruments (it knew eight and left the others' numbers as they were), leaves out the
+  parts an MT-32 doesn't play, and bends notes as far as that device does.
+- **`u7 music-export ENDSCORE.XMI` writes one file per song** (`ENDSCORE_0.MID` to
+  `ENDSCORE_4.MID`). It used to put the five on top of each other in one file.
+- **Ultima IX's compressed sounds and music decode twice as fast,** with the same result.
 - **U9 3D map renders draw leaves and sails solid:** `u9 map-render-3d` used to
   draw trees, fences, banners and sails as if they were glass, in no particular
   order, so sails looked see-through and far branches could show in front of
@@ -259,6 +560,8 @@ work for the next release.
   longer prints. What you see in the terminal is unchanged. For code that
   imported them: `run_wizard` (and `run_from_config`, `show_preview` for
   shapes) moved to the `_ui` modules.
+- **`u7 places-export` takes half the time:** finding the dungeons takes 4 seconds in Black Gate
+  and 10 in Serpent Isle, not 9 and 17. What it finds is the same.
 - **Library progress and warnings go through `logging`.** titan's library
   code logs to `titan.*` loggers; the CLI shows INFO lines as before and
   warnings/errors as `Warning: ...` / `ERROR: ...` on stderr. A test now
@@ -286,6 +589,49 @@ work for the next release.
 
 ### Fixed
 
+- **Knowing Gargish in Ultima VI** was read and written at the wrong place in a save, so
+  `u6 flags-set --gargish` did nothing in the game, and `flags-dump`, `flags-compare` and `gamestate-dump`
+  could show it wrongly. It is at `0x1C4F` of `OBJLIST`; titan had it at `0x1C5F`, where the game keeps a
+  counter for finding ways. A save changed that way before is unharmed: set the flag again.
+- **`u6 converse-dump` and `md converse-dump`** put the names of known variables (`KARMA`,
+  `PARTYLIVE`, ...) beside the wrong numbers. In these scripts a variable's number comes before
+  the operator that reads it.
+- **Names of things in Serpent Isle mods:** names a mod stores as nothing but a zero byte are no
+  longer shown as one.
+- **Ultima IX saves titan refused to read:** a save made while someone was finding a way around
+  an obstacle, or when the game had only just set up a hanging object, could fail with "contains a non-finite
+  value". The game saves three numbers there that it hasn't set. Titan now accepts any value in
+  them.
+- **Compressed Creative Voice recordings** (4 bits a sample) came out too loud and distorted.
+  titan now decodes them as a Sound Blaster does. Of the games' recordings only the thunder in Serpent
+  Isle's introduction is stored like that; the others are unchanged.
+- **Ultima IX textures' anchors** can lie outside the picture (they are signed numbers). titan showed
+  those as over four billion.
+- **Colours of Ultima VII's introduction:** `u7 palette-export INTROPAL.DAT` gave garbled
+  colours. Palettes stored in pairs, as in that file, are now read as the game does.
+- **Underworld's `PANELS.GR`:** `uw2 shape-info`, `shape-export` and `shape-batch` can read
+  it. Unlike the other `.GR` files it holds bare pixels, without a size for each picture.
+- **Rooms hidden in Underworld II's 3D maps:** the game lowers some ceilings with bridges, and titan drew
+  those even without `--include-ceilings`. It now leaves them out, mostly in the sewers and the Pits
+  of Carnage.
+- **Ragged edges of higher ground on Underworld II's maps:** on `uw2 map-render`, a lower floor could
+  cover a strip of the higher one to its right or in front of it.
+- **Full-size maps of Underworld II took minutes a level.** They now take a few seconds: walls are
+  drawn many times faster.
+- **Ultima Online's gumps decode four to fourteen times faster** from `UOP` files, in
+  `uo gump-export` too.
+- **Ultima Online's largest art:** map rendering left out items whose art is over
+  128 KB, such as three in the UOForever client.
+- **`u9 icon-list` and `u9 icon-export-all` start at once** instead of after seven
+  seconds: titan reads only the materials of the 3D models to see which textures they use.
+- **Ultima IX textures decode about ten times faster**, which every command that draws or
+  exports them gains from.
+- **An unreadable map note in Underworld II:** titan couldn't decompress one block of
+  the retail `LEV.ARK` (318, a level's map notes) and called it damaged. The game's
+  compression may copy from before the start of a block, where it finds zeros.
+- **Flex files:** `flex-list` and `flex-extract` gave some of Serpent Isle's ground tiles
+  names made up from their pixels; Ultima VII's files have no names. A file cut off
+  in its record table is now reported as damaged instead of ending in a traceback.
 - **A game that was moved or deleted:** `titan config` now says the game's
   folder is gone, once, and names the folder where titan found the game, if it
   did. It used to list every file in the old folder (39 for Ultima IX), or

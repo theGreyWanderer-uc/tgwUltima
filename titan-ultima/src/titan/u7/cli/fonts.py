@@ -27,7 +27,8 @@ def cmd_font_create(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="graphics",
+    subject="fonts",
+    action="create",
     results=("file",),
     params={
         "output": "output-file",

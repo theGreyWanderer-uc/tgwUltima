@@ -22,8 +22,21 @@ from typing import Annotated, Optional
 
 import typer
 
+from titan._config import current_output
+from titan._meta import meta
+from titan.errors import exit_code
+from titan.u9.color_cube import (
+    METRICS as COLOR_CUBE_METRICS,
+)
+from titan.u9.color_cube import (
+    U9ColorCube,
+    U9ColorCubeError,
+    metric_for_filename,
+)
 from titan.u9.palette import (
     EXPECTED_SIZE as U9_PALETTE_SIZE,
+)
+from titan.u9.palette import (
     PALETTE_TRANSPARENCY_INDEX,
     U9Palette,
     U9PaletteError,
@@ -39,14 +52,6 @@ from titan.u9.shade_tables import (
     U9ShadeTable,
     U9ShadeTableError,
 )
-from titan.u9.color_cube import (
-    METRICS as COLOR_CUBE_METRICS,
-    U9ColorCube,
-    U9ColorCubeError,
-    metric_for_filename,
-)
-from titan._meta import meta
-from titan.errors import exit_code
 
 
 def cmd_palette_info(args: SimpleNamespace) -> int:
@@ -105,7 +110,7 @@ def cmd_palette_export(args: SimpleNamespace) -> int:
         print(f"ERROR: {error}", file=sys.stderr)
         return exit_code(error)
 
-    outdir = args.output or "."
+    outdir = current_output(args.output)
     os.makedirs(outdir, exist_ok=True)
     base = Path(args.file).stem
     image_path = os.path.join(outdir, f"{base}_palette.png")
@@ -396,7 +401,7 @@ def cmd_color_cube_csv(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="palettes", results=("text",))
+@meta(subject="palettes", action="view", results=("text",))
 def palette_info_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/ankh.pal")],
     duplicates: Annotated[
@@ -412,7 +417,12 @@ def palette_info_cmd(
     )
 
 
-@meta(category="palettes", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="palettes",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def palette_export_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/ankh.pal")],
     output: Annotated[
@@ -434,7 +444,7 @@ def palette_export_cmd(
     )
 
 
-@meta(category="palettes", params={"palette": "palette"})
+@meta(subject="palettes", action="view", advanced=True, params={"palette": "palette"})
 def shade_info_cmd(
     file: Annotated[
         str, typer.Argument(help="Path to static/shade.tbl or static/shadegry.tbl")
@@ -451,7 +461,9 @@ def shade_info_cmd(
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="export",
+    advanced=True,
     results=("table",),
     params={"output": "output-file", "palette": "palette"},
 )
@@ -478,7 +490,7 @@ def shade_csv_cmd(
     )
 
 
-@meta(category="palettes", params={"palette": "palette"})
+@meta(subject="palettes", action="view", advanced=True, params={"palette": "palette"})
 def color_cube_info_cmd(
     file: Annotated[
         str, typer.Argument(help="Path to static/rgbccube.dat or static/yiqccube.dat")
@@ -496,7 +508,7 @@ def color_cube_info_cmd(
     raise SystemExit(cmd_color_cube_info(SimpleNamespace(file=file, palette=palette)))
 
 
-@meta(category="palettes", results=("text",))
+@meta(subject="palettes", action="search", advanced=True, results=("text",))
 def color_cube_lookup_cmd(
     file: Annotated[
         str, typer.Argument(help="Path to static/rgbccube.dat or static/yiqccube.dat")
@@ -522,7 +534,13 @@ def color_cube_lookup_cmd(
     )
 
 
-@meta(category="palettes", results=("table",), params={"output": "output-file"})
+@meta(
+    subject="palettes",
+    action="export",
+    advanced=True,
+    results=("table",),
+    params={"output": "output-file"},
+)
 def color_cube_csv_cmd(
     file: Annotated[
         str, typer.Argument(help="Path to static/rgbccube.dat or static/yiqccube.dat")

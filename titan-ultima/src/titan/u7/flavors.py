@@ -16,7 +16,7 @@ Installs are the ones a person pointed titan at (:func:`titan._meta.known_instal
 
 from __future__ import annotations
 
-__all__ = ["flavor_saves", "list_flavors"]
+__all__ = ["flavor_of_save", "flavor_saves", "list_flavors"]
 
 import os
 import re
@@ -209,3 +209,23 @@ def flavor_saves(flavor: Flavor, config: dict, game_id: str) -> list[SaveInfo]:
     if flavor.engine == "dos" and flavor.install is not None:
         return list_dos_saves(flavor.install.root)
     return []
+
+
+def flavor_of_save(path: Path, config: dict, *game_ids: str) -> Optional[Flavor]:
+    """The flavor of *game_ids* that keeps its saves where the save at *path* is. A mod's
+    before the game's, whose folder may be the mod's too."""
+    from titan.u7.saves import save_folders
+
+    flavors = [f for game_id in game_ids for f in list_flavors(config, game_id)]
+    for flavor in sorted(flavors, key=lambda flavor: "mod" not in flavor.args):
+        if "mod" in flavor.args:
+            folders = save_folders(config, flavor.game_id, flavor.args["mod"])
+        elif flavor.engine == "exult":
+            folders = save_folders(flavor_config(flavor, config), flavor.game_id)
+        elif flavor.install is not None:
+            folders = [flavor.install.root]
+        else:
+            folders = []
+        if any(_same(folder, path.parent) for folder in folders):
+            return flavor
+    return None

@@ -1098,7 +1098,7 @@ def test_library_modules_read_no_config():
         for path in package.iterdir()
         if (path / "__init__.py").is_file() and path.name != "third_party"
     )
-    games = {"md", "u5", "u6", "u7", "u8", "u9", "uo", "uw1", "uw2", "fonts"}
+    games = {"md", "u5laz", "u6", "u7", "u8", "u9", "uo", "uw1", "uw2", "fonts"}
     assert games <= {folder.name for folder in folders}
     offenders = []
     for folder in folders:

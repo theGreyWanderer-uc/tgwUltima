@@ -90,6 +90,9 @@ UNKNOWN_7BFA_OFFSET = 0x7BFA
 COUNTERS_OFFSET = 0x7C00
 ANIMATION_OVERLAY_OFFSET = 0x7C08
 
+NO_TEXTURE = -1
+"""What :func:`mapped_texture` gives for a number the level has no texture for."""
+
 
 def world_name_for_slot(slot_index: int) -> str | None:
     if slot_index == 69:
@@ -178,12 +181,34 @@ def parse_level(
     }
 
 
+def mapped_texture(texture_mapping: dict, index: int, *, floor: bool = False) -> int:
+    """The texture a tile's or an object's number stands for on its level.
+
+    The second game has one list for walls and floors. The first has one for each, and
+    then ``floor_entries`` is there too. :data:`NO_TEXTURE` for a number past the list.
+    """
+    entries = texture_mapping.get("entries", [])
+    if floor:
+        entries = texture_mapping.get("floor_entries", entries)
+    return int(entries[index]) if 0 <= index < len(entries) else NO_TEXTURE
+
+
+def _ceilings(texture_mapping: dict, slot_index: int) -> tuple[int, int]:
+    """The ceiling's texture: UnderworldAdventures' choice, then the game's."""
+    if "floor_entries" in texture_mapping:
+        ceiling = texture_mapping["ceiling_texture_runtime"]
+        return ceiling, ceiling
+    return (
+        mapped_texture(texture_mapping, 32),
+        mapped_texture(texture_mapping, 16 if slot_index == 68 else 15),
+    )
+
+
 def parse_tiles(block: bytes, texture_mapping: dict, slot_index: int) -> list[dict]:
     if len(block) != TILEMAP_SIZE:
         raise ValueError(f"tilemap slice must be 0x4000 bytes, got {len(block)}")
 
-    mapping = texture_mapping["entries"]
-    ceiling_runtime_index = 16 if slot_index == 68 else 15
+    ceiling_ua, ceiling_runtime = _ceilings(texture_mapping, slot_index)
     tiles = []
 
     for y in range(64):
@@ -211,10 +236,12 @@ def parse_tiles(block: bytes, texture_mapping: dict, slot_index: int) -> list[di
                     "unused_bit_9": bool((word1 >> 9) & 1),
                     "floor_texture_index": floor_index,
                     "wall_texture_index": wall_index,
-                    "texture_floor": mapping[floor_index],
-                    "texture_wall": mapping[wall_index],
-                    "texture_ceiling_ua": mapping[32],
-                    "texture_ceiling_runtime": mapping[ceiling_runtime_index],
+                    "texture_floor": mapped_texture(
+                        texture_mapping, floor_index, floor=True
+                    ),
+                    "texture_wall": mapped_texture(texture_mapping, wall_index),
+                    "texture_ceiling_ua": ceiling_ua,
+                    "texture_ceiling_runtime": ceiling_runtime,
                     "object_chain_start": object_chain_start,
                     "no_magic": bool((word1 >> 14) & 1),
                     "door_present": bool((word1 >> 15) & 1),

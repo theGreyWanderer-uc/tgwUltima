@@ -10,7 +10,12 @@ from titan._meta import configured_install, meta
 from titan.errors import exit_code
 
 
-@meta(category="world", results=("json",), params={"output": "output-file"})
+@meta(
+    subject="places",
+    action="export",
+    results=("json",),
+    params={"output": "output-file"},
+)
 def places_export_cmd(
     static: Annotated[
         Optional[str],

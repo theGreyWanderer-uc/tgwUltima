@@ -17,7 +17,6 @@ from dataclasses import dataclass
 
 from titan.u9.process_data._base import CAMERA_VERSION, U9ProcessDataError
 
-
 OBJECT_REFERENCE_DATA_OFFSET = 0x27F74
 OBJECT_REFERENCE_VERSION = 1
 OBJECT_REFERENCE_RECORD = struct.Struct("<iii")

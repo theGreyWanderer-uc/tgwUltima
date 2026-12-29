@@ -610,7 +610,8 @@ ZoneProfile = Literal[tuple(available_zone_profiles())]  # type: ignore[valid-ty
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="create",
     results=("files",),
     params={
         "output_root": "output-dir",
@@ -693,7 +694,9 @@ def map_create_cmd(
     )
 
 
-@meta(category="world", results=("json",), params={"output": "output-file"})
+@meta(
+    subject="maps", action="export", results=("json",), params={"output": "output-file"}
+)
 def map_export_json_cmd(
     static: Annotated[
         Optional[str],
@@ -762,7 +765,8 @@ def map_export_json_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={
         "output": "output-file",
@@ -855,7 +859,8 @@ def map_render_json_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={
         "gamedat": "save",
@@ -1231,7 +1236,8 @@ def map_render_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={"output": "output-file", "palette": "palette"},
     labels={"exclude": "Render exclusions"},
@@ -1305,7 +1311,8 @@ def map_sample_cmd(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="view",
     results=("files",),
     params={
         "gamedat": "save",

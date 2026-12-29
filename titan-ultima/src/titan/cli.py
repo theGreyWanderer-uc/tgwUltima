@@ -6,7 +6,12 @@ Root commands (game-agnostic):
     music-export, music-batch, setup, config.
 
 Sub-apps:
-    u5  — Ultima V: Lazarus commands (install check)
+    u1  — Ultima I commands (DOS: maps, tiles, pictures)
+    u2  — Ultima II commands (DOS: maps, tiles, pictures)
+    u3  — Ultima III commands (DOS: maps, tiles, pictures; NES: map conversion)
+    u4  — Ultima IV commands (DOS: maps, tiles, pictures)
+    u5  — Ultima V commands (DOS: maps, tiles, pictures)
+    u5laz — Ultima V: Lazarus commands (install check, maps, models, texts)
     uw1 — Ultima Underworld I commands (texture archives)
     uw2 — Ultima Underworld II commands (palette, GR shapes, object metadata)
     u8  — Ultima 8: Pagan commands (shape, map, sound, save, etc.)
@@ -245,26 +250,7 @@ def cmd_flex_extract(args: SimpleNamespace) -> int:
 
     # Write a manifest file for reconstruction
     manifest_path = os.path.join(outdir, "_manifest.txt")
-    with open(manifest_path, "w") as mf:
-        mf.write("# TITAN Flex Manifest\n")
-        mf.write(f"# Source: {os.path.abspath(filepath)}\n")
-        mf.write(f"# Records: {len(archive.records)}\n")
-        mf.write(f"# Comment: {archive.comment}\n")
-        mf.write(f"# Unknown field: 0x{archive.unknown_field:08X}\n")
-        mf.write(f"# Format: {archive.archive_format}\n")
-        if archive._source_header is not None:
-            mf.write(f"# Header: {archive._source_header.hex()}\n")
-        mf.write("#\n")
-        mf.write("# Index | Size | Filename | Name\n")
-        for i, record in enumerate(archive.records):
-            rec_name = archive.get_record_name(i)
-            if record:
-                ext = get_extension_for_flex(flex_name, record)
-                safe = FlexArchive._safe_filename(rec_name) if rec_name else ""
-                stem = f"{i:04d}_{safe}" if safe else f"{i:04d}"
-                mf.write(f"{i}|{len(record)}|{stem}{ext}|{rec_name}\n")
-            else:
-                mf.write(f"{i}|0||{rec_name}\n")
+    archive.write_manifest(manifest_path, filepath)
 
     print(f"  Manifest written: {manifest_path}")
     return 0
@@ -680,12 +666,13 @@ def cmd_config(args: SimpleNamespace) -> int:
     u7bg = config.get("u7bg", {})
     u7si = config.get("u7si", {})
     uo = config.get("uo", {})
+    early = [config.get(f"u{number}", {}) for number in range(1, 6)]
     u5laz = config.get("u5laz", {})
     u9 = config.get("u9", {})
     md = config.get("md", {})
     u6 = config.get("u6", {})
     exult = config.get("exult", {})
-    if any((u5laz, u8, uw1, uw2, u7bg, u7si, uo, u9, md, u6, exult)):
+    if any((*early, u5laz, u8, uw1, uw2, u7bg, u7si, uo, u9, md, u6, exult)):
         _print_kv_section("[u8.game]", u8.get("game", {}))
         _print_kv_section(
             "[u8.paths]",
@@ -693,6 +680,10 @@ def cmd_config(args: SimpleNamespace) -> int:
             check_exists=True,
             kinds="u8",
         )
+        for number, section in enumerate(early, 1):
+            _print_kv_section(
+                f"[u{number}.game]", section.get("game", {}), check_exists=True
+            )
         _print_kv_section("[u5laz.game]", u5laz.get("game", {}), check_exists=True)
         _print_kv_section(
             "[u5laz.paths]",
@@ -1080,7 +1071,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
         if correction:
             setup_updates[section_key] = correction
 
-    # -- U9, U6, UW1, UW2 and U5 Lazarus install detection ---------
+    # -- U9, U1 to U6, UW1, UW2 and U5 Lazarus install detection ---
     simple_games = (
         # game id, label, prompt, what a rejected path lacks
         (
@@ -1088,6 +1079,15 @@ def cmd_setup(args: SimpleNamespace) -> int:
             "Ultima 9",
             "Ultima IX base",
             "No valid U9 bitmap installation at that path",
+        ),
+        *(
+            (
+                f"u{number}",
+                f"Ultima {number}",
+                f"Ultima {roman} base",
+                f"No Ultima {roman} for DOS at that path",
+            )
+            for number, roman in enumerate(("I", "II", "III", "IV", "V"), 1)
         ),
         ("u6", "Ultima 6", "Ultima VI base", "No Ultima VI map data at that path"),
         (
@@ -1339,6 +1339,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
         )
         manual_prompts = {
             "u9": "U9 installation base",
+            **{f"u{number}": f"U{number} game directory" for number in range(1, 6)},
             "u6": "U6 game directory",
             "uw1": "UW1 installation base",
             "uw2": "UW2 installation base",
@@ -1503,7 +1504,9 @@ def _prepare_u8_working_data(toml_path: Path) -> None:
 
 
 @app.command("flex-info")
-@meta(category="archives", results=("text",), params={"file": "input-file"})
+@meta(
+    subject="archives", action="view", results=("text",), params={"file": "input-file"}
+)
 def flex_info_cmd(
     file: Annotated[str, typer.Argument(help="Path to the .flx file")],
 ) -> None:
@@ -1512,7 +1515,9 @@ def flex_info_cmd(
 
 
 @app.command("flex-list")
-@meta(category="archives", results=("text",), params={"file": "input-file"})
+@meta(
+    subject="archives", action="view", results=("text",), params={"file": "input-file"}
+)
 def flex_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to the .flx file")],
 ) -> None:
@@ -1522,7 +1527,8 @@ def flex_list_cmd(
 
 @app.command("flex-extract")
 @meta(
-    category="archives",
+    subject="archives",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "input-file"},
 )
@@ -1544,7 +1550,8 @@ def flex_extract_cmd(
 
 @app.command("flex-create")
 @meta(
-    category="archives",
+    subject="archives",
+    action="create",
     results=("file",),
     params={"output": "output-file", "directory": "input-dir"},
 )
@@ -1598,7 +1605,8 @@ def flex_create_cmd(
 
 @app.command("flex-update")
 @meta(
-    category="archives",
+    subject="archives",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "file": "input-file", "data": "input-file"},
 )
@@ -1638,7 +1646,8 @@ def flex_update_cmd(
 
 @app.command("music-export")
 @meta(
-    category="audio",
+    subject="music",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "input-file"},
 )
@@ -1655,7 +1664,8 @@ def music_export_cmd(
 
 @app.command("music-batch")
 @meta(
-    category="audio",
+    subject="music",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "directory": "input-dir"},
 )
@@ -1680,7 +1690,7 @@ def music_batch_cmd(
 
 
 @app.command("setup")
-@meta(category="data", interactive=True)
+@meta(subject="setup", action="setup", interactive=True)
 def setup_cmd() -> None:
     """Create titan.toml by detecting Ultima, Martian Dreams and UO installs."""
     try:
@@ -1723,7 +1733,7 @@ def _fix_config(explicit: Optional[str]) -> int:
 
 
 @app.command("config")
-@meta(category="data", results=("text",))
+@meta(subject="setup", action="setup", results=("text",))
 def config_cmd(
     edit: Annotated[
         bool,
@@ -1759,8 +1769,12 @@ def config_cmd(
 
 from titan.u8.cli import u8_app  # noqa: E402
 from titan.u7.cli import u7_app  # noqa: E402
+from titan.u1.cli import u1_app  # noqa: E402
+from titan.u2.cli import u2_app  # noqa: E402
 from titan.u3.cli import u3_app  # noqa: E402
+from titan.u4.cli import u4_app  # noqa: E402
 from titan.u5.cli import u5_app  # noqa: E402
+from titan.u5laz.cli import u5laz_app  # noqa: E402
 from titan.u6.cli import u6_app  # noqa: E402
 from titan.md.cli import md_app  # noqa: E402
 from titan.u9.cli import u9_app  # noqa: E402
@@ -1771,8 +1785,12 @@ from titan.dialogue.cli import dialogue_app  # noqa: E402
 
 app.add_typer(u8_app)
 app.add_typer(u7_app)
+app.add_typer(u1_app)
+app.add_typer(u2_app)
 app.add_typer(u3_app)
+app.add_typer(u4_app)
 app.add_typer(u5_app)
+app.add_typer(u5laz_app)
 app.add_typer(u6_app)
 app.add_typer(md_app)
 app.add_typer(u9_app)

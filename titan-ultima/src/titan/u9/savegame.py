@@ -13,6 +13,7 @@ __all__ = [
 import os
 import struct
 from dataclasses import dataclass
+
 from titan.errors import InvalidDataError
 
 START_MAGIC = b"U9.008"

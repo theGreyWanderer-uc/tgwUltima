@@ -714,7 +714,8 @@ def cmd_shape_cycle_scan(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="create",
     results=("file",),
     params={
         "output": "output-file",
@@ -824,7 +825,8 @@ def shape_create_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="browse",
     params={
         "palette": "palette",
         "archive": "install-file",
@@ -881,7 +883,8 @@ def shape_browse_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="export",
     results=("files",),
     params={
         "output": "output-dir",
@@ -990,7 +993,8 @@ def shape_export_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "palette": "palette", "directory": "input-dir"},
 )
@@ -1058,7 +1062,8 @@ def shape_import_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="view",
     results=("json", "table"),
     params={
         "format": "format",
@@ -1117,7 +1122,8 @@ def shape_frame_report_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="render",
     results=("image",),
     params={
         "output": "output-file",
@@ -1222,7 +1228,8 @@ def shape_animate_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="export",
     results=("files",),
     params={
         "output": "output-dir",
@@ -1307,7 +1314,8 @@ def shape_batch_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="view",
     results=("files", "json", "table"),
     params={
         "format": "format",

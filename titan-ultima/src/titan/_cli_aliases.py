@@ -20,8 +20,10 @@ __all__ = [
     "alias_group",
     "renamed_options",
     "root_group",
+    "without_options",
 ]
 
+import inspect
 from enum import Enum
 from typing import Callable, Mapping, Sequence, TypeVar
 
@@ -39,6 +41,17 @@ class TextOrJson(str, Enum):
 
     text = "text"
     json = "json"
+
+
+def without_options(command: _F, names: set[str]) -> _F:
+    """*command* as typer sees it without the parameters *names*, which keep their defaults:
+    for a command that several games share, and not all have a use for."""
+    # A module with postponed annotations has them as text, which typer couldn't read
+    # from a signature of its own.
+    signature = inspect.signature(command, eval_str=True)
+    kept = [p for name, p in signature.parameters.items() if name not in names]
+    command.__signature__ = signature.replace(parameters=kept)  # type: ignore[attr-defined]
+    return command
 
 
 def renamed_options(aliases: Mapping[str, str | Sequence[str]]) -> Callable[[_F], _F]:

@@ -26,7 +26,6 @@ from titan.u9.process_data._base import (
 from titan.u9.process_data.pathfinding import U9PathManagerState
 from titan.u9.process_data.world import U9SpellState
 
-
 SKELETON_REFORM_PROCESS_VERSION = 2
 SKELETON_BONE_COUNT = 11
 SKELETON_BONE = struct.Struct("<i3f3f4f4f3ff3fB")

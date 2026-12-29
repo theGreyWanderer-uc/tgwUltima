@@ -6,12 +6,16 @@ import unittest
 from titan.u9.savegame import U9SaveArchive, U9SaveError, U9StartDat
 
 
-def _archive(*, maps: tuple[tuple[int, bytes], ...] = ((9, b"map-nine"),)) -> bytes:
+def _archive(
+    *,
+    maps: tuple[tuple[int, bytes], ...] = ((9, b"map-nine"),),
+    processes: bytes = b"process",
+) -> bytes:
     data = bytearray(b"U9:008")
     for text in (b"", b"Test save\x00"):
         data += struct.pack("<i", len(text)) + text
     data += struct.pack("<3f4f3f3i", 1, 2, 3, 0, 0, 0, 1, 4, 5, 6, 9, 700, 2)
-    for payload in (b"shot", b"process", b""):
+    for payload in (b"shot", processes, b""):
         data += struct.pack("<i", len(payload)) + payload
     for map_number, payload in maps:
         data += struct.pack("<ii", map_number, len(payload)) + payload

@@ -422,6 +422,8 @@ def _movement_controller_process(
     struct.pack_into("<i", movement, 0, 1)
     struct.pack_into("<i", movement, 40, 1)
     struct.pack_into("<i", movement, 48, 3)
+    struct.pack_into("<2i", movement, 362, 774, 788)
+    struct.pack_into("<2i", movement, 362 + 9 * 52 - 8, 899, 0x6E616947)
     data += movement
     data += trailing
     return bytes(data)
@@ -1257,6 +1259,28 @@ class ProcessDataPrefixTests(unittest.TestCase):
         with self.assertRaisesRegex(U9ProcessDataError, "non-finite"):
             U9ProcessDataPrefix.from_bytes(bytes(nonfinite))
 
+    def test_accepts_unset_hanging_object_magnitudes(self) -> None:
+        # The game saves these unset when the object hasn't had a full step.
+        original = _process_prefix()
+        start = U9ProcessDataPrefix.from_bytes(original).next_process_offset
+        assert start is not None
+        data = bytearray(
+            original[:start] + _hanging_object_process() + original[start:]
+        )
+        hanging = U9ProcessDataPrefix.from_bytes(bytes(data)).following_processes[0]
+        assert isinstance(hanging, U9HangingObjectProcessState)
+        struct.pack_into(
+            "<2f", data, hanging.scripted_state.end_offset + 0xBC, *([math.nan] * 2)
+        )
+
+        reread, light = U9ProcessDataPrefix.from_bytes(bytes(data)).following_processes
+
+        assert isinstance(reread, U9HangingObjectProcessState)
+        self.assertTrue(math.isnan(reread.swing_magnitude_fraction))
+        self.assertTrue(math.isnan(reread.turn_magnitude_fraction))
+        self.assertEqual(reread.facing, hanging.facing)
+        self.assertEqual(reread.end_offset, light.offset)
+
     def test_traverses_script_timer_and_decodes_configuration(self) -> None:
         original = _process_prefix()
         original_prefix = U9ProcessDataPrefix.from_bytes(original)
@@ -1399,6 +1423,9 @@ class ProcessDataPrefixTests(unittest.TestCase):
         self.assertEqual(walker.movement.version, 1)
         self.assertEqual(walker.movement.object_reference_indices, (1, 3))
         self.assertEqual(len(walker.movement.raw), MOVEMENT_CONTROLLER_STATE_SIZE)
+        table = walker.movement.animation_table
+        self.assertEqual([len(row) for row in table], [12] * 9)
+        self.assertEqual((table[0][:2], table[8][11]), ((774, 788), 899))
         self.assertIsNone(walker.flying)
         self.assertEqual(walker.end_offset, flyer.offset)
         assert flyer.flying is not None
@@ -1855,6 +1882,28 @@ class ProcessDataPrefixTests(unittest.TestCase):
         self.assertTrue(math.isnan(reread.avoidance_angle))
         self.assertTrue(all(math.isnan(v) for v in reread.last_seen_position))
         self.assertEqual(reread.end_offset, pathfinder.end_offset)
+
+    def test_accepts_unset_path_grid_height_only(self) -> None:
+        # The game never sets the grid's cylinder height; it does set the radius.
+        prefix, data = self._insert_movement(_pathfinder_process(grid=True))
+        pathfinder = prefix.following_processes[0]
+        assert isinstance(pathfinder, U9PathfinderProcessState)
+        assert pathfinder.grid is not None
+        radius = pathfinder.grid.offset + 92
+        unset = bytearray(data)
+        struct.pack_into("<f", unset, radius + 4, math.nan)
+
+        reread = U9ProcessDataPrefix.from_bytes(bytes(unset)).following_processes[0]
+
+        assert isinstance(reread, U9PathfinderProcessState)
+        assert reread.grid is not None
+        self.assertTrue(math.isnan(reread.grid.cylinder_height))
+        self.assertEqual(reread.grid.cell_radius, 9.0)
+        self.assertEqual(reread.end_offset, pathfinder.end_offset)
+
+        struct.pack_into("<f", unset, radius, math.nan)
+        with self.assertRaisesRegex(U9ProcessDataError, "non-finite"):
+            U9ProcessDataPrefix.from_bytes(bytes(unset))
 
     def test_rejects_bad_pathfinder_fields(self) -> None:
         prefix, data = self._insert_movement(_pathfinder_process(grid=True))

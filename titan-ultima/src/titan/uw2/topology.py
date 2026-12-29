@@ -10,6 +10,10 @@ from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
+from titan.uw2.instances import BRIDGE_ITEM, is_ceiling_bridge, is_wall_mounted
+
+_BRIDGE_THICKNESS = 2
+_ONE_STEP = 8
 
 SIDES = ("left", "right", "back", "front")
 
@@ -114,6 +118,70 @@ def iter_tile_objects(tile: dict, object_map: dict[int, dict]):
             return
         yield obj
         current = int(obj.get("next", 0))
+
+
+def ceiling_bridges(level: dict) -> set[int]:
+    """The slots of the bridges that are there as a ceiling: nobody walks on them.
+
+    The makers lowered the ceiling of sewers and doorways with bridges. Those are walled
+    in, no floor beside them is level with them, and nothing lies on them. A walkway
+    leads to a floor at its height, and one that hangs free, as in the Ethereal Void,
+    touches no rock. Bridges next to each other at the same height belong together.
+    """
+    tiles = {(int(tile["x"]), int(tile["y"])): tile for tile in level["tiles"]}
+    objects = {
+        int(obj["slot"]): obj for obj in level.get("objects", []) if "slot" in obj
+    }
+    found = {
+        slot
+        for slot, obj in objects.items()
+        if is_ceiling_bridge(int(obj.get("item_id", 0)), int(obj.get("zpos", 0)))
+    }
+    left: dict[int, tuple[int, int, int]] = {}
+    things: dict[tuple[int, int], list[int]] = {}
+    for at, tile in tiles.items():
+        for obj in iter_tile_objects(tile, objects):
+            item_id, zpos = int(obj.get("item_id", 0)), int(obj.get("zpos", 0))
+            if obj.get("hidden"):
+                continue
+            if item_id == BRIDGE_ITEM and int(obj["slot"]) not in found:
+                left[int(obj["slot"])] = (*at, zpos)
+            elif item_id != BRIDGE_ITEM and not is_wall_mounted(item_id):
+                things.setdefault(at, []).append(zpos)
+    while left:
+        slot, first = left.popitem()
+        group, waiting = {slot: first}, [first]
+        while waiting:
+            x, y, zpos = waiting.pop()
+            for other, (ox, oy, oz) in list(left.items()):
+                if abs(ox - x) + abs(oy - y) == 1 and abs(oz - zpos) <= _ONE_STEP:
+                    group[other] = left.pop(other)
+                    waiting.append(group[other])
+        if _is_ceiling(list(group.values()), tiles, things):
+            found.update(group)
+    return found
+
+
+def _is_ceiling(
+    bridges: list[tuple[int, int, int]],
+    tiles: dict[tuple[int, int], dict],
+    things: dict[tuple[int, int], list[int]],
+) -> bool:
+    places = {(x, y) for x, y, _ in bridges}
+    walled_in = False
+    for x, y, zpos in bridges:
+        if any(0 <= height - zpos <= _ONE_STEP for height in things.get((x, y), ())):
+            return False
+        for side in SIDES:
+            beside = neighbor_coords(side, x, y)
+            tile = tiles.get(beside)
+            if beside in places or tile is None:
+                continue
+            if not neighbor_is_open_across_side(tile, opposite_side(side)):
+                walled_in = True
+            elif abs(tile["floor_height"] - zpos - _BRIDGE_THICKNESS) <= _ONE_STEP:
+                return False
+    return walled_in
 
 
 def find_door_object(tile: dict, object_map: dict[int, dict]) -> dict | None:

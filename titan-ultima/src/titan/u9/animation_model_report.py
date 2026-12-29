@@ -13,6 +13,7 @@ __all__ = [
     "U9AnimationModelReportError",
     "build_animation_model_report",
     "model_skeleton_fingerprint",
+    "name_matches_actor",
 ]
 
 import hashlib
@@ -22,16 +23,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from titan._files import case_insensitive_child
+from titan.errors import TitanError
 from titan.u9.animation import U9Animation, U9AnimationError, U9Animations
 from titan.u9.animation_labels import parse_animation_source_hints
 from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.u9.model import U9Model, U9ModelError
-
 from titan.u9.node_registry import U9NodeRegistry, U9NodeRegistryError
 from titan.u9.typename import U9TypeNames
 from titan.u9.types_dat import U9TypeRecord, U9TypesDat, U9TypesDatError
-from titan._files import case_insensitive_child
-from titan.errors import TitanError
 
 
 class U9AnimationModelReportError(TitanError):
@@ -265,7 +265,8 @@ def _normalized_name(value: str) -> str:
     return "".join(re.findall(r"[a-z0-9]+", value.casefold()))
 
 
-def _name_matches_actor_hint(name: str, actor_hint: str) -> bool:
+def name_matches_actor(name: str, actor_hint: str) -> bool:
+    """Whether something called *name* is what a clip was made for by its file name."""
     if actor_hint in _GENERIC_ACTOR_HINTS:
         return False
     hint = _normalized_name(actor_hint)
@@ -438,7 +439,7 @@ def _animation_report_row(
     source_name_candidates = [
         model
         for model in candidates
-        if any(_name_matches_actor_hint(name, hints.actor) for name in model.names)
+        if any(name_matches_actor(name, hints.actor) for name in model.names)
     ]
     if candidate_status == "full-structural":
         candidate_basis = "all clip tracks known to occur in shipped models are present"

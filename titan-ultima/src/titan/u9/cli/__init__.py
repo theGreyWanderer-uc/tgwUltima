@@ -12,26 +12,32 @@ from __future__ import annotations
 
 __all__ = ["u9_app"]
 
+from titan._cli_aliases import alias_group
+from titan._cli_animations import add_animation_commands
+from titan._cli_archives import add_archive_commands
+from titan._cli_models import add_model_commands
+from titan._cli_pictures import add_picture_commands
+from titan._cli_placed import add_placed_commands
+from titan._cli_sounds import add_sound_commands
+from titan._cli_texts import add_text_commands
+from titan.u9.cli import (
+    animations,
+    archives,
+    maps,
+    models,
+    npcs,
+    palettes,
+    regions,
+    saves,
+    scripts,
+    sound,
+    text,
+    textures,
+    typenames,
+    zones,
+)
 from titan.u9.cli_paths import ConfiguredU9App
 from titan.u9.save_browser_ui import register_u9_save_browser
-
-from titan.u9.cli import (
-    archives,
-    typenames,
-    sound,
-    palettes,
-    models,
-    textures,
-    regions,
-    zones,
-    animations,
-    scripts,
-    npcs,
-    text,
-    saves,
-    maps,
-)
-from titan._cli_aliases import alias_group
 
 u9_app = ConfiguredU9App(
     cls=alias_group({"--output": "--output-dir"}),
@@ -157,3 +163,11 @@ u9_app.command("books-export")(text.books_export_cmd)
 u9_app.command("flx-pack")(archives.flx_pack_cmd)
 u9_app.command("flx-repack")(archives.flx_repack_cmd)
 u9_app.command("texture-import")(textures.texture_import_cmd)
+
+add_archive_commands(u9_app, "u9")
+add_picture_commands(u9_app, "u9")
+add_sound_commands(u9_app, "u9")
+add_placed_commands(u9_app, "u9")
+add_text_commands(u9_app, "u9")
+add_animation_commands(u9_app, "u9")
+add_model_commands(u9_app, "u9")

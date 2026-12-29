@@ -75,16 +75,15 @@ SlotsOption = Annotated[
 ]
 
 
+NameFilesOption = Annotated[
+    bool, typer.Option("--name-files", help="Put the level's name in the file names")
+]
+
+
 CeilingSourceOption = Annotated[
     str,
     typer.Option(
         "--ceiling-source",
         help="runtime port rule, or ua for UnderworldAdventures mapping[32]",
     ),
-]
-
-
-ZScaleOption = Annotated[
-    float,
-    typer.Option("--z-scale", help="Map height units per rendered unit"),
 ]

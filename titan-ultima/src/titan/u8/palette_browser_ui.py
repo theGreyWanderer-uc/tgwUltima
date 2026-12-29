@@ -255,7 +255,8 @@ def run_u8_palette_browser(
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="browse",
     results=("files",),
     params={"output": "output-dir", "source": "palette"},
     interactive=True,

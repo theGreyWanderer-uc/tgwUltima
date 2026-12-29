@@ -67,6 +67,7 @@ import os
 import struct
 from collections.abc import Mapping, Sequence
 
+from titan.errors import TitanError
 from titan.u9.flx_archive import (
     COMMENT_SIZE,
     COUNT_OFFSET,
@@ -77,7 +78,6 @@ from titan.u9.flx_archive import (
     U9FlxArchive,
     U9FlxArchiveError,
 )
-from titan.errors import TitanError
 
 COMMENT_FILL = 0x20
 """Shipped archives pad the comment field with spaces, not NULs."""

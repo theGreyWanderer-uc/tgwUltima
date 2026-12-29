@@ -97,10 +97,10 @@ def load_palette_rgb(pals_dat: str | Path, palette_index: int = 0) -> list[int]:
     if end > len(data):
         raise ValueError(f"palette {palette_index} is outside {pals_dat}")
 
-    # Underworld palettes are 6-bit VGA RGB values. Scale to 8-bit like
-    # UnderworldAdventures and Titan's U7/U8 palette helpers do.
+    # Underworld palettes are 6-bit VGA RGB values. Scale to the full 8 bits, as
+    # UW2Palette and the other games' palettes do.
     raw = data[offset:end]
-    return [min(component << 2, 255) for component in raw]
+    return [min(component * 255 // 63, 255) for component in raw]
 
 
 def make_contact_sheet(

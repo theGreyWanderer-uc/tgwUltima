@@ -42,6 +42,7 @@ __all__ = ["render_preview", "PreviewError", "PreviewUnavailableError"]
 
 import glob
 import os
+
 from titan.errors import TitanError, UnsupportedError
 
 

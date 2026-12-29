@@ -20,6 +20,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from titan.uw2.level import NO_TEXTURE, mapped_texture
+
 TMOBJ = "tmobj"
 """Object texture archive, ``TMOBJ.GR``."""
 
@@ -27,7 +29,11 @@ TMFLAT = "tmflat"
 """Flat wall-control texture archive, ``TMFLAT.GR``."""
 
 TERRAIN = "terrain"
-"""A level texture-mapping entry, resolved through the level to ``T64.TR``."""
+"""A level texture-mapping entry, resolved through the level to ``T64.TR``
+(``W64.TR`` and ``F32.TR`` in the first game)."""
+
+FIRST_GAME = "uw1"
+"""What a level's ``game`` says in Ultima Underworld I; the second game's say nothing."""
 
 WALL_ROLE = "wall"
 FLOOR_ROLE = "floor"
@@ -39,13 +45,25 @@ SWITCH_ITEM = 0x0162
 BED_ITEM = 0x0167
 MOONGATE_ITEM = 0x015A
 TABLE_ITEM = 0x0158
+CHAIR_ITEM = 0x015C
 TABLE_TMOBJ_BASE = 32
 PAINTING_ITEM = 0x0163
 SHELF_ITEM = 0x0169
+FORCE_FIELD_ITEM = 0x016D
 THIN_WALL_ITEM = 0x016E
 REMOVABLE_WALL_ITEM = 0x016F
 CONTROL_FIRST = 0x0170
 CONTROL_LAST = 0x017F
+
+WALL_PICTURE_ITEMS = (FORCE_FIELD_ITEM, THIN_WALL_ITEM, REMOVABLE_WALL_ITEM)
+"""Squares of one tile that show a wall texture of the level: stairs, windows, banners.
+
+The three are drawn alike. The Ethereal Void of the first game is walled off with the first
+of them, which shows as blackness there; in the second game nearly all of them are hidden.
+"""
+
+COLORED_IN_FIRST_GAME = frozenset({TABLE_ITEM, CHAIR_ITEM})
+"""Furniture whose model has a picture in the second game and only colours in the first."""
 
 BRIDGE_TMOBJ_BASE = 30
 """Bridges with ``flags`` below 2 use ``TMOBJ.GR[30 + flags]``."""
@@ -107,8 +125,7 @@ SPECIAL_MODEL_INDEX: dict[int, int] = {
     LEVER_ITEM: 0x10,
     SWITCH_ITEM: 0x11,
     WRITING_ITEM: 0x12,
-    THIN_WALL_ITEM: 0x16,
-    REMOVABLE_WALL_ITEM: 0x16,
+    **{item: 0x16 for item in WALL_PICTURE_ITEMS},
     BRIDGE_ITEM: 0x02,
     **{item: 0x10 for item in range(CONTROL_FIRST, CONTROL_LAST + 1)},
 }
@@ -128,7 +145,7 @@ end only if each panel is a whole tile tall.
 """
 
 WALL_MOUNTED_ITEMS = frozenset(
-    {LEVER_ITEM, SWITCH_ITEM, WRITING_ITEM, THIN_WALL_ITEM, REMOVABLE_WALL_ITEM}
+    {LEVER_ITEM, SWITCH_ITEM, WRITING_ITEM, *WALL_PICTURE_ITEMS}
     | set(range(CONTROL_FIRST, CONTROL_LAST + 1))
 )
 """Classes placed against a wall face rather than standing on the floor."""
@@ -203,11 +220,13 @@ def object_material(
     flags: int = 0,
     owner: int = 0,
     tile: dict | None = None,
+    game: str = "uw2",
 ) -> MaterialRef | None:
     """Resolve the texture a placed object selects, or ``None`` for none.
 
     ``tile`` is only consulted by classes that borrow their tile's own wall
-    texture, currently the secret door.
+    texture, currently the secret door. ``game`` is what the object's level says:
+    the two games number their objects alike, and only some furniture differs.
     """
     flags = int(flags)
     low = flags & 0x07
@@ -221,13 +240,15 @@ def object_material(
         slot = door_texture_slot(item_id)
         return None if slot is None else MaterialRef(DOORS, slot)
 
+    if game == FIRST_GAME and item_id in COLORED_IN_FIRST_GAME:
+        return None
     if item_id == TABLE_ITEM:
         # A table's flags choose its surface: 32 and 34 are planking, 33 is
         # marble, 35 is stone. Thirty of the game's seventy-four tables set
         # them, and were all being planked. UnderworldGodot reads it the same
         # way (``objects/table.cs``: ``32 + uwobject.flags``).
         return MaterialRef(TMOBJ, TABLE_TMOBJ_BASE + (flags & 0x03))
-    if item_id == 0x015C:
+    if item_id == CHAIR_ITEM:
         return MaterialRef(TMOBJ, 38)
     if item_id == 0x0160:
         return MaterialRef(TMOBJ, flags & 0xFF)
@@ -252,19 +273,22 @@ def object_material(
             return MaterialRef(TMOBJ, BRIDGE_TMOBJ_BASE + flags)
         # Architectural bridges borrow a level floor texture.
         return MaterialRef(TERRAIN, flags - BRIDGE_MAPPED_MINIMUM, FLOOR_ROLE)
-    if item_id in (THIN_WALL_ITEM, REMOVABLE_WALL_ITEM):
+    if item_id in WALL_PICTURE_ITEMS:
         return MaterialRef(TERRAIN, int(owner), WALL_ROLE)
 
     return None
 
 
-def object_material_for(obj: dict, tile: dict | None = None) -> MaterialRef | None:
+def object_material_for(
+    obj: dict, tile: dict | None = None, game: str = "uw2"
+) -> MaterialRef | None:
     """Resolve :func:`object_material` straight from a decoded object record."""
     return object_material(
         int(obj.get("item_id", 0)),
         int(obj.get("flags", 0)),
         int(obj.get("owner", 0)),
         tile,
+        game,
     )
 
 
@@ -272,17 +296,18 @@ def terrain_texture_id(ref: MaterialRef, level: dict) -> int | None:
     """Resolve a :data:`TERRAIN` reference through the level texture mapping."""
     if not ref.is_terrain:
         return None
-    entries = level.get("texture_mapping", {}).get("entries", [])
-    if not 0 <= ref.index < len(entries):
-        return None
-    return int(entries[ref.index])
+    texture = mapped_texture(
+        level.get("texture_mapping", {}), ref.index, floor=ref.role == FLOOR_ROLE
+    )
+    return None if texture == NO_TEXTURE else texture
 
 
 def is_ceiling_bridge(item_id: int, zpos: int) -> bool:
     """Whether a bridge is standing in for the ceiling rather than a walkway.
 
     Such a bridge roofs the space below it, so a render that omits ceilings
-    should omit it too or the room cannot be seen into.
+    should omit it too or the room cannot be seen into. This is only what its
+    height says: :func:`titan.uw2.topology.ceiling_bridges` finds the lower ones.
     """
     return item_id == BRIDGE_ITEM and int(zpos) >= CEILING_BRIDGE_MIN_ZPOS
 

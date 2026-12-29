@@ -20,6 +20,8 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from . import npcs as npc_presence
 from .buildings import load_zones
 from .geometry import (
@@ -120,26 +122,49 @@ def find_dungeons(
         return kind_of[shape]
 
     terrain_map, terrains = scan.renderer.terrain_map, scan.renderer.terrains
-    floor_shape: dict = {}  # dungeon floor tile -> ground shape
-    open_ground: set = set()  # walkable tiles outside the cover
-    for cx in range(n_chunks):
-        for cy in range(n_chunks):
-            template = terrain_map[cx][cy]
-            if template >= len(terrains):
-                continue
-            bx, by = cx * TILES_PER_CHUNK, cy * TILES_PER_CHUNK
-            rows = [
-                cover[(by + ly) * WORLD_TILES + bx : (by + ly) * WORLD_TILES + bx + 16]
-                for ly in range(TILES_PER_CHUNK)
-            ]
-            for i, (shape, _frame) in enumerate(terrains[template]):
-                lx, ly = i % TILES_PER_CHUNK, i // TILES_PER_CHUNK
-                kind = ground_kind(shape)
-                if rows[ly][lx]:
-                    if kind == "floor":
-                        floor_shape[(bx + lx, by + ly)] = shape
-                elif kind in ("open", "floor"):
-                    open_ground.add((bx + lx, by + ly))
+    size = TILES_PER_CHUNK
+    # Each chunk template's shapes and which of its tiles are floor, or walkable; the
+    # last one, of nothing, is for the chunks without a template.
+    shapes = np.zeros((len(terrains) + 1, size * size), dtype=np.int64)
+    is_floor = np.zeros(shapes.shape, dtype=bool)
+    walkable = np.zeros(shapes.shape, dtype=bool)
+    for number, tiles in enumerate(terrains):
+        for i, (shape, _frame) in enumerate(tiles):
+            kind = ground_kind(shape)
+            shapes[number, i] = shape
+            is_floor[number, i] = kind == "floor"
+            walkable[number, i] = kind in ("open", "floor")
+    used = np.array(
+        [
+            [min(terrain_map[cx][cy], len(terrains)) for cy in range(n_chunks)]
+            for cx in range(n_chunks)
+        ]
+    )
+
+    def by_chunk(grid):  # [y, x] -> [chunk x, chunk y, tile in it]
+        split = grid.reshape(n_chunks, size, n_chunks, size)
+        return split.transpose(2, 0, 1, 3).reshape(n_chunks, n_chunks, size * size)
+
+    covered = np.frombuffer(cover, dtype=np.uint8).reshape(WORLD_TILES, WORLD_TILES)
+    under = by_chunk(covered).astype(bool)
+    # dungeon floor tile -> ground shape
+    cxs, cys, places = np.nonzero(is_floor[used] & under)
+    floor_shape = dict(
+        zip(
+            zip(
+                (cxs * size + places % size).tolist(),
+                (cys * size + places // size).tolist(),
+            ),
+            shapes[used[cxs, cys], places].tolist(),
+        )
+    )
+    # walkable tiles outside the cover, as [y, x]
+    open_ground = (
+        (walkable[used] & ~under)
+        .reshape(n_chunks, n_chunks, size, size)
+        .transpose(1, 2, 0, 3)
+        .reshape(WORLD_TILES, WORLD_TILES)
+    )
 
     # 3. Dungeons.
     groups = [g for g in group_near(floor_shape, gap) if len(g) >= min_tiles]
@@ -147,18 +172,14 @@ def find_dungeons(
     label_of = {t: i for i, g in enumerate(groups) for t in g}
 
     # 4. Entrances: floor tiles within reach of open ground, clustered.
-    reach = [
-        (dx, dy)
-        for dx in range(-ENTRANCE_REACH, ENTRANCE_REACH + 1)
-        for dy in range(-ENTRANCE_REACH, ENTRANCE_REACH + 1)
-    ]
+    padded = np.pad(open_ground, ENTRANCE_REACH)
+    near_open = np.zeros(open_ground.shape, dtype=bool)
+    for dx in range(2 * ENTRANCE_REACH + 1):
+        for dy in range(2 * ENTRANCE_REACH + 1):
+            near_open |= padded[dy : dy + WORLD_TILES, dx : dx + WORLD_TILES]
     entrances_of = []
     for group in groups:
-        edge = [
-            (x, y)
-            for x, y in group
-            if any((x + dx, y + dy) in open_ground for dx, dy in reach)
-        ]
+        edge = [(x, y) for x, y in group if near_open[y, x]]
         spots = []
         for cluster in group_near(edge, 4):
             xs, ys = [x for x, _ in cluster], [y for _, y in cluster]
@@ -204,6 +225,10 @@ def find_dungeons(
                 )  # fmt: skip
 
     # Names from the place data's dungeon regions.
+    centers = [
+        (sum(x for x, _ in group) / len(group), sum(y for _, y in group) / len(group))
+        for group in groups
+    ]
     region_of: dict = {}
     unplaced = []
     for region in regions or ():
@@ -216,9 +241,7 @@ def find_dungeons(
                 region_of.setdefault(owner, region)
                 hit = True
         for x0, y0, x1, y1 in region.get("rects") or []:
-            for i, group in enumerate(groups):
-                cx = sum(x for x, _ in group) / len(group)
-                cy = sum(y for _, y in group) / len(group)
+            for i, (cx, cy) in enumerate(centers):
                 if x0 <= cx <= x1 and y0 <= cy <= y1:
                     region_of.setdefault(i, region)
                     hit = True
@@ -237,7 +260,7 @@ def find_dungeons(
         bx0, by0, bx1, by1 = min(xs), min(ys), max(xs), max(ys)
         if area and (bx1 < area[0] or bx0 > area[2] or by1 < area[1] or by0 > area[3]):
             continue
-        cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
+        cx, cy = centers[i]
         floors = Counter(scan.shape_name(floor_shape[t]).lower() for t in group)
         region = region_of.get(i)
         records.append(

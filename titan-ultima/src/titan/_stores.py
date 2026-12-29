@@ -56,6 +56,26 @@ class CatalogueEntry:
 
 
 CATALOGUE: dict[str, CatalogueEntry] = {
+    "u1": CatalogueEntry(
+        (r"\bultima ?(i|1)\b", r"^ultima$", r"first age of darkness"),
+        frozenset({("gog", "1207662593")}),
+    ),
+    "u2": CatalogueEntry(
+        (r"\bultima ?(ii|2)\b", r"revenge of the enchantress"),
+        frozenset({("gog", "1207662603")}),
+    ),
+    "u3": CatalogueEntry(
+        (r"\bultima ?(iii|3)\b", r"\bultima\b.*\bexodus\b"),
+        frozenset({("gog", "1207662613")}),
+    ),
+    "u4": CatalogueEntry(
+        (r"\bultima ?(iv|4)\b", r"quest of the avatar"),
+        frozenset({("gog", "1207658962")}),
+    ),
+    "u5": CatalogueEntry(
+        (r"\bultima ?(v|5)\b(?!.*lazarus)", r"warriors of destiny"),
+        frozenset({("gog", "1207662443")}),
+    ),
     # Lazarus is a mod, so stores record the Dungeon Siege it plays on (the first one
     # only). A bare "Lazarus" isn't enough: that's also a Pascal IDE.
     "u5laz": CatalogueEntry(

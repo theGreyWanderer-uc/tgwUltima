@@ -304,7 +304,8 @@ def cmd_map_audit_zorder(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="render",
     results=("image",),
     params={"output": "output-file", "palette": "palette"},
     option_groups={"objects": ("show_invisible",)},  # needs --objects
@@ -381,7 +382,7 @@ def map_render_cmd(
     )
 
 
-@meta(category="world", results=("text",))
+@meta(subject="maps", action="check", results=("text",))
 def map_audit_zorder_cmd(
     gamedir: Annotated[
         Optional[str], typer.Option("-g", "--game-dir", help="U6 game directory")

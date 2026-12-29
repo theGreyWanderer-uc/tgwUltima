@@ -40,6 +40,7 @@ __all__ = [
     "install_config",
     "looks_like_uo_root",
     "resolve_install",
+    "server_references",
     "uo_install_candidates",
 ]
 
@@ -160,6 +161,15 @@ def default_client(config: dict | None = None) -> str | None:
     if game.get("base"):
         return str(Path(str(game["base"])).expanduser())
     return None
+
+
+def server_references(config: dict, install: UOInstall | None) -> dict[str, str]:
+    """The files that say what a server knows: those of ``[uo.reference]``, and over them the
+    *install*'s own."""
+    return {
+        **config.get("uo", {}).get("reference", {}),
+        **((install and install.reference) or {}),
+    }
 
 
 def _install_for_path(path: Path, installs: dict[str, UOInstall]) -> UOInstall | None:

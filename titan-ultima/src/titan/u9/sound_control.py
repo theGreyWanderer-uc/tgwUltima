@@ -36,8 +36,8 @@ import struct
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from titan.u9.flx_archive import U9FlxArchive
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive
 
 if TYPE_CHECKING:
     from titan.u9.types_dat import U9TypesDat

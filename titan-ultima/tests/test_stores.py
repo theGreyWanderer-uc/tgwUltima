@@ -173,6 +173,18 @@ def test_every_game_with_installs_is_in_the_catalogue() -> None:
 @pytest.mark.parametrize(
     "title, games",
     [
+        ("Ultima™ 1", {"u1"}),
+        ("Ultima™ I: The First Age of Darkness", {"u1"}),
+        ("Ultima", {"u1"}),
+        ("Ultima™ 2", {"u2"}),
+        ("Ultima II: The Revenge of the Enchantress", {"u2"}),
+        ("Ultima™ 3", {"u3"}),
+        ("Exodus: Ultima III", {"u3"}),
+        ("Metro Exodus", set()),
+        ("Ultima™ 4: Quest of the Avatar", {"u4"}),
+        ("Ultima IV", {"u4"}),
+        ("Ultima™ 5: Warriors of Destiny", {"u5"}),
+        ("Ultima V", {"u5"}),
         ("Ultima™ IX: Ascension", {"u9"}),
         ("Ultima VII Part Two: Serpent Isle", {"u7si"}),
         ("Ultima VII: The Black Gate", {"u7bg"}),

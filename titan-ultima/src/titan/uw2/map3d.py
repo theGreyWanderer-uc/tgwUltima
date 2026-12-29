@@ -1,4 +1,4 @@
-"""Render and export shared UU2 3D map scenes."""
+"""Render and export the 3D map scenes of both Ultima Underworld games."""
 
 from __future__ import annotations
 
@@ -10,7 +10,12 @@ from typing import Iterable
 import numpy as np
 from PIL import Image
 
-from titan.uw2.map_pipeline import MAP_SLOT_COUNT, load_levels, load_render_assets
+from titan.uw2.map_pipeline import (
+    Source,
+    level_slots,
+    load_levels,
+    load_render_assets,
+)
 from titan.uw2.render_common import slugify
 from titan.uw2.scene3d import (
     CEILING_SOURCES,
@@ -95,7 +100,7 @@ BACKGROUND_RGBA = (12, 17, 24, 255)
 
 
 def render_map_scene(
-    source: str | Path,
+    source: Source,
     output: str | Path,
     *,
     slot: int,
@@ -187,12 +192,12 @@ def render_scene_views(
         except ImportError as error:
             if backend == "pyvista":
                 raise UW2SceneError(
-                    "pyvista and vtk are required for UU2 3D map rendering"
+                    "pyvista and vtk are required for 3D map rendering"
                 ) from error
             # Falling back silently would hand back flat-shaded previews that
             # look like a rendering bug rather than a missing dependency.
             warnings.warn(
-                "pyvista is not installed; rendering UU2 3D maps with the "
+                "pyvista is not installed; rendering 3D maps with the "
                 "flat-shaded software fallback. Install pyvista and vtk for "
                 "textured output, or pass backend='software' to silence this.",
                 RuntimeWarning,
@@ -326,7 +331,7 @@ def _validate_render_options(
 
 
 def export_map_scene(
-    source: str | Path,
+    source: Source,
     output: str | Path,
     *,
     slot: int,
@@ -344,7 +349,7 @@ def export_map_scene(
     try:
         import trimesh
     except ImportError as error:
-        raise UW2SceneError("trimesh is required for UU2 GLB map export") from error
+        raise UW2SceneError("trimesh is required for GLB map export") from error
     if ceiling_source not in CEILING_SOURCES:
         raise UW2SceneError(f"ceiling source must be one of {CEILING_SOURCES}")
     scene = build_map_scene(
@@ -363,7 +368,7 @@ def export_map_scene(
     destination.mkdir(parents=True, exist_ok=True)
     stem = _scene_stem(scene, name_files=name_files)
     glb_path = destination / f"{stem}.glb"
-    exported = trimesh.Scene(base_frame="uw2_map")
+    exported = trimesh.Scene(base_frame=f"{scene.game}_map")
     material_cache: dict[str, object] = {}
     used_names: dict[str, int] = {}
     for part, owner in iter_scene_parts(scene):
@@ -387,8 +392,8 @@ def export_map_scene(
         node_name = _unique_name(part.name, used_names)
         mesh.metadata.update(
             {
-                "uw2_kind": "architecture" if owner is None else owner.kind,
-                "uw2_object": None if owner is None else owner.name,
+                f"{scene.game}_kind": "architecture" if owner is None else owner.kind,
+                f"{scene.game}_object": None if owner is None else owner.name,
             }
         )
         exported.add_geometry(mesh, geom_name=node_name, node_name=node_name)
@@ -398,7 +403,7 @@ def export_map_scene(
 
 
 def render_stacked_worlds(
-    source: str | Path,
+    source: Source,
     output: str | Path,
     *,
     worlds: Iterable[str] | None = None,
@@ -445,9 +450,9 @@ def render_stacked_worlds(
     if stack_gap <= 0:
         raise UW2SceneError("stack gap must be positive")
 
-    levels = load_levels(source, range(MAP_SLOT_COUNT))
+    levels = load_levels(source, level_slots(source))
     if not levels:
-        raise UW2SceneError("no populated UU2 map slots found")
+        raise UW2SceneError("LEV.ARK has no levels")
     wanted = {slugify(value) for value in worlds or []}
     grouped: dict[str, list[dict]] = {}
     for level in sorted(levels, key=lambda item: int(item["slot_index"])):
@@ -482,7 +487,7 @@ def render_stacked_worlds(
         stem = f"stack_{world_slug}_{first_slot:03d}_{last_slot:03d}"
         written.extend(render_scene_views(scene, destination, stem=stem, **options))
     if not written:
-        raise UW2SceneError(f"no UU2 worlds matched: {sorted(wanted)}")
+        raise UW2SceneError(f"no worlds matched: {sorted(wanted)}")
     return written
 
 
@@ -504,6 +509,7 @@ def _stack_level_scenes(
         slot=int(levels[0]["slot_index"]),
         level_name=levels[0].get("world_name"),
         region=(0, 0, 63, 63),
+        game=levels[0].get("game", "uw2"),
     )
     for depth, level in enumerate(levels):
         scene = build_level_scene(
@@ -1056,7 +1062,8 @@ def _scene_bounds(scene: UW2Scene) -> tuple[float, float, float, float, float, f
 
 def _scene_stem(scene: UW2Scene, *, name_files: bool = False) -> str:
     x1, y1, x2, y2 = scene.region
-    stem = f"uw2_slot_{scene.slot:03d}"
+    numbered = "slot" if scene.game == "uw2" else "level"
+    stem = f"{scene.game}_{numbered}_{scene.slot:03d}"
     if name_files and scene.level_name:
         stem = f"{stem}_{slugify(scene.level_name)}"
     return f"{stem}_x{x1}-{x2}_y{y1}-{y2}_3d"

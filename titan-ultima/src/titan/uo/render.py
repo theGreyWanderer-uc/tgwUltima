@@ -11,10 +11,12 @@ rules and stretched-land lighting follow ClassicUO (BSD-2;
 from __future__ import annotations
 
 __all__ = [
+    "MulIndexReader",
     "UOArtSource",
     "UOHueTable",
     "UOMapRenderer",
     "UOTexmapSource",
+    "color16_image",
 ]
 
 from dataclasses import dataclass
@@ -29,10 +31,11 @@ from PIL import Image
 from titan.uo.hue import UOHuesFile
 from titan.uo.map import BLOCK_BYTES, UOMap
 from titan.uo.tiledata import UOTileData
-from titan.uo.uop import UOPArchive, hash_uop_path
+from titan.uo.uop import UOPArchive
 
 HALF_TILE = 22
 TILE = 44
+_ART_ENTRIES = 0x14000  # land below 0x4000, then items
 Z_STEP = 4
 Z_PAD = 128 * Z_STEP  # reach of a signed-byte altitude
 ART_PAD = 512  # allowance for tall or wide static art beyond its cell
@@ -96,11 +99,18 @@ _COLOR16_RGB = np.stack(
 )
 
 
+def color16_image(pixels: np.ndarray) -> Image.Image:
+    """16-bit art as an RGBA image; colour 0 is transparent."""
+    alpha = np.where(pixels == 0, 0, 255).astype(np.uint8)
+    return Image.fromarray(np.dstack([_COLOR16_RGB[pixels], alpha]), "RGBA")
+
+
 class UOArtSource:
     """Lazily decoded land and static art as ``uint16`` arrays (0 = transparent)."""
 
-    def __init__(self, reader) -> None:
+    def __init__(self, reader, has=None) -> None:
         self._reader = reader
+        self._has = has or (lambda index: reader(index) is not None)
         self._land: dict[int, np.ndarray | None] = {}
         self._static: dict[int, np.ndarray | None] = {}
 
@@ -110,19 +120,27 @@ class UOArtSource:
         uop = client / "artLegacyMUL.uop"
         if uop.is_file():
             archive = UOPArchive(uop)
+            entries = archive.numbered("build/artlegacymul", ".tga", _ART_ENTRIES)
 
             def read_uop(index: int) -> bytes | None:
-                entry = archive.entries_by_hash.get(
-                    hash_uop_path(f"build/artlegacymul/{index:08d}.tga")
-                )
+                entry = entries.get(index)
                 return None if entry is None else archive.read_entry(entry)
 
-            return cls(read_uop)
+            return cls(read_uop, entries.__contains__)
 
         mul, idx = client / "art.mul", client / "artidx.mul"
         if mul.is_file() and idx.is_file():
-            return cls(_MulIndexReader(mul, idx))
+            reader = MulIndexReader(mul, idx)
+            return cls(reader, reader.has)
         raise FileNotFoundError("artLegacyMUL.uop or art.mul/artidx.mul not found")
+
+    def static_ids(self) -> list[int]:
+        """The items that have art."""
+        return [tile_id for tile_id in range(0x10000) if self._has(0x4000 + tile_id)]
+
+    def land_ids(self) -> list[int]:
+        """The land tiles that have art."""
+        return [tile_id for tile_id in range(0x4000) if self._has(tile_id)]
 
     def land(self, tile_id: int) -> np.ndarray | None:
         if tile_id not in self._land:
@@ -153,8 +171,11 @@ class UOArtSource:
         if table_end > len(data):
             return None
         words = np.frombuffer(data, dtype="<u2", count=len(data) // 2)
-        row_offsets = words[4 : 4 + height]
+        row_offsets = words[4 : 4 + height].astype(np.int64)
         base = table_end // 2
+        if len(words) - base > 0x10000:
+            # The offsets are 16-bit: art of over 128 KB starts again at 0 and goes on.
+            row_offsets += 0x10000 * np.cumsum(np.diff(row_offsets, prepend=0) < 0)
         pixels = np.zeros((height, width), dtype=np.uint16)
         for y in range(height):
             pos = base + int(row_offsets[y])
@@ -177,7 +198,7 @@ class UOTexmapSource:
     """Lazily read ``texmaps.mul`` land textures as square ``uint16`` arrays."""
 
     def __init__(self, mul: Path, idx: Path) -> None:
-        self._reader = _MulIndexReader(mul, idx)
+        self._reader = MulIndexReader(mul, idx)
         self._cache: dict[int, np.ndarray | None] = {}
 
     @classmethod
@@ -187,6 +208,10 @@ class UOTexmapSource:
         if mul.is_file() and idx.is_file():
             return cls(mul, idx)
         return None
+
+    def ids(self) -> list[int]:
+        """The textures there are."""
+        return [index for index in range(len(self._reader)) if self._reader.has(index)]
 
     def get(self, texture_id: int) -> np.ndarray | None:
         if texture_id not in self._cache:
@@ -202,7 +227,7 @@ class UOTexmapSource:
         return self._cache[texture_id]
 
 
-class _MulIndexReader:
+class MulIndexReader:
     """Read single entries from an IDX/MUL pair on demand."""
 
     def __init__(self, mul: Path, idx: Path) -> None:
@@ -210,15 +235,34 @@ class _MulIndexReader:
         self._mul = mul
         self._size = mul.stat().st_size
 
-    def __call__(self, index: int) -> bytes | None:
+    def __len__(self) -> int:
+        """Places for entries, used or not."""
+        return len(self._index) // 12
+
+    def _place(self, index: int) -> tuple[int, int] | None:
         if index < 0 or (index + 1) * 12 > len(self._index):
             return None
         lookup, length, _extra = struct.unpack_from("<III", self._index, index * 12)
         if lookup == 0xFFFFFFFF or length == 0 or lookup + length > self._size:
             return None
+        return lookup, length
+
+    def has(self, index: int) -> bool:
+        return self._place(index) is not None
+
+    def extra(self, index: int) -> int:
+        """The number beside the entry's place; what it means depends on the file."""
+        if not self.has(index):
+            return 0
+        return struct.unpack_from("<I", self._index, index * 12 + 8)[0]
+
+    def __call__(self, index: int) -> bytes | None:
+        place = self._place(index)
+        if place is None:
+            return None
         with self._mul.open("rb") as stream:
-            stream.seek(lookup)
-            return stream.read(length)
+            stream.seek(place[0])
+            return stream.read(place[1])
 
 
 class UOHueTable:

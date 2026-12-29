@@ -7,7 +7,7 @@ __all__ = ["palette_export_cmd", "xformpal_export_cmd"]
 import os
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 import typer
 from PIL import Image, ImageDraw
@@ -15,39 +15,63 @@ from PIL import Image, ImageDraw
 from titan.flex import FlexArchive
 from titan.u8.palette import U8Palette
 from titan.u8.xformpal import U8_XFORM_PALETTE as _U8_XFORM_PAL
+from titan._config import current_output
 from titan._meta import meta
+
+PaletteEffect = Literal[
+    "normal",
+    "greyscale",
+    "no-red",
+    "rain-storm",
+    "fire-storm",
+    "saturate",
+    "gbr-shift",
+    "brg-shift",
+    "all",
+]
+"""``titan.u8.palette_browser.U8_PALETTE_EFFECT_KEYS``, and all of them."""
 
 
 def cmd_palette_export(args: SimpleNamespace) -> int:
-    """Export a U8 palette as a PNG swatch image."""
+    """Export a U8 palette, or what the game turns it into, as PNG swatches."""
+    from titan.u8.palette_browser import U8_PALETTE_EFFECT_KEYS, U8PaletteSource
+
     filepath = args.file
     if not os.path.isfile(filepath):
         raise FileNotFoundError(f"File not found: {filepath}")
 
-    pal = U8Palette.from_file(filepath)
-
-    outdir = args.output or "."
+    effect = getattr(args, "effect", None) or "normal"
+    effects = U8_PALETTE_EFFECT_KEYS if effect == "all" else (effect,)
+    base = Path(filepath).stem
+    outdir = current_output(args.output)
     os.makedirs(outdir, exist_ok=True)
 
-    base = Path(filepath).stem
-    out_path = os.path.join(outdir, f"{base}_palette.png")
-    img = pal.to_pil_image(swatch_size=16)
-    img.save(out_path)
-    print(f"Palette swatch saved: {out_path}  (256 colors, 16x16 grid)")
+    for name in effects:
+        if name == "normal":
+            pal = U8Palette.from_file(filepath)
+            tag = f"{base}_palette"
+        else:
+            index = U8_PALETTE_EFFECT_KEYS.index(name)
+            pal = U8PaletteSource.load(Path(filepath)).palette(index)
+            tag = f"{base}_{name}_palette"
+        out_path = os.path.join(outdir, f"{tag}.png")
+        pal.to_pil_image(swatch_size=16).save(out_path)
+        print(f"Palette swatch saved: {out_path}  (256 colors, 16x16 grid)")
 
-    txt_path = os.path.join(outdir, f"{base}_palette.txt")
-    with open(txt_path, "w") as f:
-        f.write(f"# Palette from {filepath}\n")
-        f.write("# Index  R    G    B    Hex\n")
-        for i, (r, g, b) in enumerate(pal.colors):
-            f.write(f"{i:3d}    {r:3d}  {g:3d}  {b:3d}  #{r:02X}{g:02X}{b:02X}\n")
-    print(f"Palette text dump: {txt_path}")
+        txt_path = os.path.join(outdir, f"{tag}.txt")
+        with open(txt_path, "w") as f:
+            f.write(f"# Palette from {filepath}")
+            f.write("\n" if name == "normal" else f", effect: {name}\n")
+            f.write("# Index  R    G    B    Hex\n")
+            for i, (r, g, b) in enumerate(pal.colors):
+                f.write(f"{i:3d}    {r:3d}  {g:3d}  {b:3d}  #{r:02X}{g:02X}{b:02X}\n")
+        print(f"Palette text dump: {txt_path}")
     return 0
 
 
 def cmd_xformpal_export(args: SimpleNamespace) -> int:
     """Export the U8 transform palette as a labelled PNG swatch + text dump."""
-    outdir = args.output or "."
+    outdir = current_output(args.output)
     os.makedirs(outdir, exist_ok=True)
 
     cell = 48
@@ -111,7 +135,8 @@ def cmd_xformpal_export(args: SimpleNamespace) -> int:
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "palette"},
     resources={"file": "palette"},
@@ -122,13 +147,24 @@ def palette_export_cmd(
         Optional[str],
         typer.Option("-o", "--output-dir", help="Output directory"),
     ] = None,
+    effect: Annotated[
+        PaletteEffect,
+        typer.Option(
+            "--effect",
+            help="What the game turns the palette into for a storm, a flash and so on; "
+            "all writes every one",
+        ),
+    ] = "normal",
 ) -> None:
     """Export a U8 palette (.pal) as PNG swatch + text dump."""
-    raise SystemExit(cmd_palette_export(SimpleNamespace(file=file, output=output)))
+    raise SystemExit(
+        cmd_palette_export(SimpleNamespace(file=file, output=output, effect=effect))
+    )
 
 
 @meta(
-    category="palettes",
+    subject="palettes",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "file": "install-file"},
     resources={"file": "xformpal"},

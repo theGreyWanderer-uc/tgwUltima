@@ -62,11 +62,10 @@ __all__ = ["U9Book", "U9Books", "U9BooksError"]
 import os
 import re
 import struct
-
 from dataclasses import dataclass
 
-from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 from titan.errors import InvalidDataError
+from titan.u9.flx_archive import U9FlxArchive, U9FlxArchiveError
 
 ENCODING = "latin-1"
 MARKUP_PREFIX = "`"

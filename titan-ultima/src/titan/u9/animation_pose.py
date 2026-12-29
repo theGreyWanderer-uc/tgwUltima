@@ -16,9 +16,9 @@ __all__ = ["U9AnimationPoseError", "U9AnimationPoseResult", "pose_model"]
 
 from dataclasses import dataclass, replace
 
+from titan.errors import TitanError
 from titan.u9.animation import U9Animation, U9AnimationFrame
 from titan.u9.model import U9Model
-from titan.errors import TitanError
 
 Vec3 = tuple[float, float, float]
 

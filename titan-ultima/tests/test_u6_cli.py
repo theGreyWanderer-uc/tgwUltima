@@ -268,7 +268,9 @@ class TileflagCliTests(unittest.TestCase):
 
 class PaletteCliTests(unittest.TestCase):
     def test_missing_file(self):
-        rc = _status(cmd_palette_export, SimpleNamespace(file="/nope", output=None))
+        rc = _status(
+            cmd_palette_export, SimpleNamespace(file="/nope", index=None, output=None)
+        )
         self.assertEqual(rc, EXIT_CODES["file-not-found"])
 
     def test_exports_successfully(self):
@@ -277,7 +279,9 @@ class PaletteCliTests(unittest.TestCase):
             with open(path, "wb") as f:
                 f.write(bytes(1024))
             outdir = os.path.join(tmp, "out")
-            rc = cmd_palette_export(SimpleNamespace(file=path, output=outdir))
+            rc = cmd_palette_export(
+                SimpleNamespace(file=path, index=None, output=outdir)
+            )
             self.assertEqual(rc, 0)
             self.assertTrue(os.path.isfile(os.path.join(outdir, "U6PAL_palette.png")))
             self.assertTrue(os.path.isfile(os.path.join(outdir, "U6PAL_palette.txt")))

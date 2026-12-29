@@ -31,7 +31,6 @@ from titan.u9.process_data._base import (
     _validate_object_reference_index,
 )
 
-
 CLOCK_ANIMATION_PROCESS_VERSION = 0
 CLOCK_ANIMATION_PROCESS_STATE = struct.Struct("<if")
 NPC_ACTIVITY_PROCESS_VERSION = 2

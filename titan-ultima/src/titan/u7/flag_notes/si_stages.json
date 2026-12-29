@@ -1,0 +1,141 @@
+{
+  "format": "titan-u7-story-stages",
+  "version": 1,
+  "game": "u7-si",
+  "description": "How far the story of Serpent Isle can be, by its global flags. Each stage has those before it; an optional one isn't in those after it. On: the flags it turns on, in an order the scripts allow. Off: those the story has turned off again by then. Left off: flags the story has turned on by then, but with which somebody no longer hands over what you need. Missing: what the flags alone don't bring. A stage that isn't playable is for seeing what people say: from the crossing to Moonshade on, most scenes that turn on a flag also move people or hand over things, so there the flags left off before are on, too.",
+  "stages": [
+    {
+      "title": "A Knight of Monitor",
+      "about": "The storm has taken your companions. You have passed the Test of Knighthood, been healed of the poison in your tattoo, and sat at the banquet.",
+      "on": [50, 169, 170, 181, 127, 51, 128, 78, 192, 59, 60, 47, 130, 74, 197, 125, 62, 152, 194, 53, 118, 338, 419, 421, 336, 90, 145, 191, 121, 72],
+      "left_off": {"6": "The storm still has to part you from your companions, and to swap your belongings.", "126": "Cellia still gives you your wolf cloak, if you have brought her the wolf from the Test."},
+      "missing": "The tattoo and the wolf from the Test aren't there, and nobody has joined you or gone anywhere. If you are poisoned, you still are, but any healer can cure you now."
+    },
+    {
+      "title": "Cantra is missing",
+      "about": "Harnna has told you that her daughter is gone, and her crystal ball has shown you Cantra with Batlin.",
+      "on": [149, 140],
+      "left_off": {"91": "Harnna still gives you Cantra's practice sword, which the Hound of Doskar needs to find her.", "205": "Lord Marsten still gives you the key to Iolo's cell.", "120": "Iolo still has to be freed, and then joins you."}
+    },
+    {
+      "title": "The traitors of Monitor",
+      "about": "You have been in the Goblins' camp and unmasked Simon as one of them, and the letters have shown that Marsten and Spektor are traitors.",
+      "on": [200, 69, 95, 68, 70, 44, 147, 148, 56, 146],
+      "left_off": {"205": "Marsten won't give you the key to Iolo's cell any more, but Brendann does.", "120": "Iolo still has to be freed, and then joins you: ask Brendann for the key."},
+      "missing": "Simon, Marsten, Spektor and Pomdirgun are where they were. The Helm of Courage is still in the Goblins' camp, and you need it later, in the Realm of Dreams."
+    },
+    {
+      "title": "Lady Yelinda invites you",
+      "about": "The people of Fawn know you, and Jorvin has told you that Lady Yelinda wants to see you. The trial still lies ahead.",
+      "on": [334, 332, 434, 435, 349, 398, 399, 438, 347, 348],
+      "left_off": {"420": "Alyssand still gives you the gauntlets that came to her in place of her ring.", "396": "On the docks of Fawn, a magic storm still brings Iolo his lute.", "395": "Olon still asks Iolo for a song.", "400": "Iolo still sings for Olon. With this on, his lute wouldn't come any more.", "437": "Lady Yelinda still receives you, once Iolo is with you, and gives him her necklace. Then the trial begins."},
+      "missing": "The Goblins in the Pikemen's tower at Fawn are still there. Kalen is still alive, and attacks you in Fawn once Iolo has sung."
+    },
+    {
+      "title": "The trial in Fawn is over",
+      "about": "One of your companions was accused of blasphemy. By night you have made the Oracle call the trial corrupt, and that has ended it.",
+      "on": [437, 391, 424, 422, 367, 368, 370],
+      "off": [369, 371],
+      "missing": "Lady Yelinda's necklace for Iolo isn't there, but later the Hound of Doskar can follow his lute just as well. Voldin is still alive, and Kylista isn't in jail."
+    },
+    {
+      "title": "Captain Hawk's fine",
+      "about": "Captain Hawk could sail you to Moonshade, but the Pikemen hold him in the Bull Tower until somebody pays his fine.",
+      "on": [461, 462],
+      "left_off": {"485": "Selina still offers to lead you to lost gold, and gives you the key to the place.", "465": "The Pikeman still gives you the key to Hawk's cell when you pay the fine."}
+    },
+    {
+      "title": "The crossing to Moonshade",
+      "about": "You have paid Captain Hawk's fine with the lost gold, and he has sailed you to Moonshade.",
+      "playable": false,
+      "on": [3, 6, 706, 707, 674, 126, 205, 120, 91, 420, 396, 395, 400, 485, 488, 486, 465, 460],
+      "off": [459],
+      "missing": "You, Hawk, Flindo, Kane and the parrot Ale are still on the mainland, and Hawk no longer offers to sail. What you are given from here on isn't there either, such as the serpent jawbone, which takes you through the serpent gates. The game can't be finished from here."
+    },
+    {
+      "title": "The Mad Mage's serpent jawbone",
+      "about": "You have been to Filbercio's banquet, found the friend Rotoluncia had taken, and helped Erstam, the Mad Mage, with his experiment. The serpent jawbone is his thanks.",
+      "playable": false,
+      "on": [215, 233, 303, 304, 217, 220, 232, 221, 234, 235, 236, 447, 446, 449, 439, 444, 440, 443, 457, 445, 450, 451, 452],
+      "off": [218]
+    },
+    {
+      "title": "Out of the Mountains of Freedom",
+      "about": "Fedabiblio has given you a spellbook for three Mandrake Roots. Then Filbercio caught you with Frigidazzi and sent you to prison, and you got out of it with Stefano.",
+      "playable": false,
+      "on": [222, 619, 622, 620, 621, 219, 293, 226, 571, 564, 570, 569, 331],
+      "off": [207]
+    },
+    {
+      "title": "Edrin is himself again",
+      "about": "With Gustacio's experiment you have turned the parrot Ale back into his brother Edrin. You have the Mirror of Truth, and Julia's key to the Catacombs.",
+      "playable": false,
+      "on": [254, 284, 289, 290, 291, 227, 228, 240, 296, 242, 285, 230, 229, 729, 237, 224]
+    },
+    {
+      "title": "The Test of Purity",
+      "about": "In Furnace you have stood firm against three false friends, and Zhelkas has given you the Serpent Ring.",
+      "playable": false,
+      "on": [510, 730, 506, 507, 496, 497, 498, 491, 515, 492, 516, 499, 500, 501, 502, 503, 504, 493, 517, 519]
+    },
+    {
+      "title": "The Realm of Dreams",
+      "about": "Rabindrinath is beaten, and Siranush and Edrin are together.",
+      "playable": false,
+      "on": [526, 527, 528, 731, 529]
+    },
+    {
+      "title": "The Hound finds Cantra",
+      "about": "Draygan is beaten, and the Forest Master has given you the whistle that calls the Hound of Doskar. It has led you to Cantra in Shamino's Castle, but Batlin got away.",
+      "playable": false,
+      "on": [701, 697, 698, 704, 703, 699, 0, 738, 605],
+      "off": [702, 700]
+    },
+    {
+      "title": "On Batlin's trail in the North",
+      "about": "You have saved Yenani's daughter, found your way through Skullcrusher and the City of Order, and fought Selina on the way to the Wall of Lights.",
+      "playable": false,
+      "on": [612, 608, 613, 584, 572, 206, 573, 592, 589, 594, 593, 590],
+      "off": [591]
+    },
+    {
+      "title": "The Banes break free",
+      "about": "Batlin's plan at the Wall of Lights has gone wrong. He is dead, and the three Banes have taken Dupre, Iolo and Shamino and laid the towns in ruins.",
+      "playable": false,
+      "on": [4, 732],
+      "missing": "Batlin is still alive, and your companions are still themselves. Nobody who dies or comes back to life in the story from here on has done so."
+    },
+    {
+      "title": "Gwenno lives again",
+      "about": "You have freed Gwenno's body from the ice with the Gwani horn, and the monks have brought her back to life. You also have the water that heals her mind.",
+      "playable": false,
+      "on": [609, 611, 606, 737, 607, 610, 733, 615, 241, 246, 628, 617, 544],
+      "off": [618]
+    },
+    {
+      "title": "The Banes are trapped",
+      "about": "You have learned how to trap souls and beaten the three Banes in the Castle of the White Dragon. Iolo and Gwenno have found each other again.",
+      "playable": false,
+      "on": [310, 301, 255, 616, 557, 211, 212, 213, 629],
+      "off": [556]
+    },
+    {
+      "title": "Dupre's sacrifice",
+      "about": "Xenka is back on Monk Isle, and the dead Hierophants have spoken to you. Dupre has gone into the crematorium in your place.",
+      "playable": false,
+      "on": [624, 588, 633, 632, 555, 505, 96, 97]
+    },
+    {
+      "title": "The Chaos Serpent is whole",
+      "about": "You have restored the Chaos Serpent at the Wall of Lights, and Xenka has given you the Serpent Sword.",
+      "playable": false,
+      "on": [587, 574, 575, 576, 577, 578, 586, 630]
+    },
+    {
+      "title": "At the end of Sunrise Isle",
+      "about": "Lady Yelinda is healed. The three Blackrock Serpents are in their places on Sunrise Isle, and the statue of the Earth Serpent asks you to strike it with the Serpent Sword.",
+      "playable": false,
+      "on": [530, 676, 677, 683, 684, 685, 686, 687, 688, 681, 682, 741, 689, 678, 679, 680, 696, 740, 739]
+    }
+  ]
+}

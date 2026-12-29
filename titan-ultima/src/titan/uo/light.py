@@ -8,6 +8,9 @@ from PIL import Image
 
 from titan.uo.indexed import UOIndexEntry
 
+_LEVELS = [value if value <= 0x1F else ~value & 0x1F for value in range(256)]
+"""How bright each stored byte is, 0 to 31; the ones above 31 count down."""
+
 
 class UOLightDecoder:
     """Decode UO light entries into grayscale RGBA images."""
@@ -23,16 +26,7 @@ class UOLightDecoder:
         if len(data) < width * height:
             return None
 
-        image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        offset = 0
-        for y in range(height):
-            for x in range(width):
-                value = data[offset]
-                offset += 1
-                if value > 0x1F:
-                    value = (~value) & 0x1F
-                gray = value << 3
-                alpha = 255 if value else 0
-                image.putpixel((x, y), (gray, gray, gray, alpha))
-
-        return image
+        levels = Image.frombytes("L", (width, height), data[: width * height])
+        gray = levels.point([level << 3 for level in _LEVELS])
+        alpha = levels.point([255 if level else 0 for level in _LEVELS])
+        return Image.merge("RGBA", (gray, gray, gray, alpha))

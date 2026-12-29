@@ -1,15 +1,25 @@
-"""Ultima Online ASCII font support."""
+"""Ultima Online's fonts: ``fonts.mul``, ten of them with 224 characters in colour, and
+``unifont.mul``, ``unifont1.mul`` and so on, each one font with characters of all of Unicode's
+first plane, without a colour.
+
+A Unicode font starts with 65,536 offsets of four bytes, 0 for a character it doesn't have. At
+the offset are four bytes: how far right of the pen and how far below the top of the line the
+character starts (signed), its width and its height. Then come its rows, one bit for each
+pixel, filled up to whole bytes, the leftmost pixel in the highest bit.
+"""
 
 from __future__ import annotations
 
-__all__ = ["UOAsciiFont", "UOAsciiFonts", "UOFontGlyph"]
+__all__ = ["UOAsciiFont", "UOAsciiFonts", "UOFontGlyph", "UOUnicodeFont"]
 
 from dataclasses import dataclass
 from pathlib import Path
 import struct
 
+import numpy as np
 from PIL import Image
 
+from titan.errors import InvalidDataError
 from titan.uo.art import color16_to_rgba
 
 _FIRST_CHAR = 0x20
@@ -127,3 +137,49 @@ class UOAsciiFonts:
             fonts.append(UOAsciiFont(font_index, header, glyphs))
 
         return cls(fonts)
+
+
+class UOUnicodeFont:
+    """A ``unifont*.mul`` file."""
+
+    _COUNT = 0x10000
+
+    def __init__(self, data: bytes) -> None:
+        if len(data) < 4 * self._COUNT:
+            raise InvalidDataError(
+                f"font data too short: {len(data)} bytes, need {4 * self._COUNT}"
+            )
+        self._data = data
+        offsets = np.frombuffer(data, "<i4", count=self._COUNT)
+        # Some files have offsets of characters that aren't there at the end of the file.
+        there = (offsets > 0) & (offsets <= len(data) - 4)
+        self._offsets = dict(
+            zip(np.flatnonzero(there).tolist(), offsets[there].tolist())
+        )
+
+    @classmethod
+    def from_file(cls, path: str | Path) -> UOUnicodeFont:
+        return cls(Path(path).read_bytes())
+
+    @property
+    def codes(self) -> list[int]:
+        """The characters it has."""
+        return list(self._offsets)
+
+    def metrics(self, code: int) -> tuple[int, int, int, int]:
+        """How far right of the pen and below the top of the line *code* starts, and its width
+        and height."""
+        x, y, width, height = struct.unpack_from(
+            "<bbBB", self._data, self._offsets[code]
+        )
+        return x, y, width, height
+
+    def glyph_array(self, code: int) -> np.ndarray:
+        """The character *code*, 1 where its ink is."""
+        _, _, width, height = self.metrics(code)
+        stride = (width + 7) // 8
+        start = self._offsets[code] + 4
+        if start + stride * height > len(self._data):
+            raise InvalidDataError(f"character {code} lies outside the file")
+        rows = np.frombuffer(self._data, np.uint8, stride * height, start)
+        return np.unpackbits(rows.reshape(height, stride), axis=1)[:, :width]

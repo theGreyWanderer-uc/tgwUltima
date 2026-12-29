@@ -22,23 +22,9 @@ from typing import Annotated, Optional
 
 import typer
 
-from titan.u9.asset_reports import U9AssetReportError, write_dynamic_report
-from titan.u9.animation import U9Animation, U9AnimationError, U9Animations
-from titan.u9.animation_model_report import (
-    ANIMATION_MODEL_REPORT_COLUMNS,
-    U9AnimationModelReportError,
-    build_animation_model_report,
-)
-from titan.u9.animation_library_plan import (
-    U9AnimationLibraryPlanError,
-    build_animation_library_plan,
-    write_animation_library_plan,
-)
-from titan.u9.animation_pose import U9AnimationPoseError, pose_model
-from titan.u9.animation_selection import (
-    U9AnimationSelectionError,
-    resolve_animation_selector,
-)
+from titan._config import export_output
+from titan._meta import meta
+from titan.errors import exit_code
 from titan.u9.animated_model_bundle import (
     DEFAULT_ANIMATED_MODEL_SCALE,
     U9AnimatedModelBundleError,
@@ -48,24 +34,38 @@ from titan.u9.animated_model_set import (
     U9AnimatedModelSetError,
     export_animated_model_set,
 )
+from titan.u9.animation import U9Animation, U9AnimationError, U9Animations
+from titan.u9.animation_labels import U9AnimationLabels, parse_animation_source_hints
+from titan.u9.animation_library_plan import (
+    U9AnimationLibraryPlanError,
+    build_animation_library_plan,
+    write_animation_library_plan,
+)
+from titan.u9.animation_model_report import (
+    ANIMATION_MODEL_REPORT_COLUMNS,
+    U9AnimationModelReportError,
+    build_animation_model_report,
+)
+from titan.u9.animation_pose import U9AnimationPoseError, pose_model
+from titan.u9.animation_selection import (
+    U9AnimationSelectionError,
+    resolve_animation_selector,
+)
+from titan.u9.asset_reports import U9AssetReportError, write_dynamic_report
 from titan.u9.avatar_animation_library import (
     U9AvatarAnimationLibraryError,
     export_avatar_animation_library,
 )
+from titan.u9.cli import _common
 from titan.u9.flx_archive import U9FlxArchiveError
 from titan.u9.mesh_export import export_obj, export_stl
 from titan.u9.model import U9ModelError
-from titan.u9.animation_labels import U9AnimationLabels, parse_animation_source_hints
 from titan.u9.node_registry import U9NodeRegistry, U9NodeRegistryError
 from titan.u9.planned_animation_library_export import (
     U9PlannedAnimationLibraryExportError,
     export_planned_animation_libraries,
     parse_actor_model_library_spec,
 )
-from titan.u9.cli import _common
-from titan._meta import meta
-from titan._config import export_output
-from titan.errors import exit_code
 
 
 def _load_animations(filepath: str) -> Optional[U9Animations]:
@@ -672,7 +672,7 @@ def cmd_avatar_animation_library_export(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="models", results=("text",))
+@meta(subject="animations", action="view", results=("text",))
 def animation_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/anim.flx")],
     limit: Annotated[
@@ -684,7 +684,7 @@ def animation_list_cmd(
     raise SystemExit(cmd_animation_list(SimpleNamespace(file=file, limit=limit)))
 
 
-@meta(category="models", results=("text",))
+@meta(subject="animations", action="view", results=("text",))
 def animation_show_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/anim.flx")],
     id: Annotated[int, typer.Argument(help="Animation ID (the FLX entry index)")],
@@ -711,7 +711,8 @@ def animation_show_cmd(
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="view",
     results=("json",),
     params={"output": "output-file", "diagnostics": "output-file"},
 )
@@ -779,7 +780,8 @@ def animation_library_plan_cmd(
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette", "plan": "input-file"},
 )
@@ -858,7 +860,9 @@ def animation_library_export_cmd(
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="view",
+    advanced=True,
     results=("json", "table"),
     params={"fmt": "format", "output": "output-file"},
 )
@@ -920,7 +924,8 @@ def animation_model_report_cmd(
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -976,7 +981,8 @@ def animation_pose_export_cmd(
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -1038,7 +1044,8 @@ def animation_bundle_export_cmd(
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -1109,7 +1116,8 @@ def animation_set_export_cmd(
 
 
 @meta(
-    category="models",
+    subject="animations",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )

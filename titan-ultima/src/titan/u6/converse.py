@@ -52,12 +52,13 @@ no boundary/truncation errors, and the resulting instruction streams
 show the expected ``ASK``/``KEYWORDS``/``ANSWER``/``JUMP`` conversation-
 loop shape throughout.
 
-The known-variable annotations below are likewise validated against every
-real script: ``PARTYLIVE`` alone is correctly annotated 74 times (almost
-always an ``IF ... VAR 23 VAR LE`` "does the party have enough living
-members" check), plus real hits for ``PARTYALL``, ``KARMA``, ``HP``, and
-``PLAYER_NAME`` -- the last one correctly resolved through ``SVAR``
-rather than ``VAR``, confirming the per-opcode table selection works.
+Values come before the operator that uses them: ``IF 0 VAR 23 VAR LE`` checks
+variable 0 against variable 23, how many of the party are alive. The
+known-variable annotations below are likewise validated against every real
+script: ``PARTYLIVE`` alone is read 409 times (almost always in such a loop
+over the party), and there are real hits for ``WORKTYPE``, ``SEX``, ``KARMA``,
+``GARGF``, ``PARTYALL``, ``QUESTF`` and, through ``SVAR`` rather than ``VAR``,
+``PLAYER_NAME``, ``NPC_NAME`` and ``YSTRING``.
 
 A handful of control opcodes (0xc8, 0xbc, 0xdf, 0xfa) appear in real
 scripts but have no name anywhere in Nuvie's source -- not in
@@ -65,7 +66,9 @@ scripts but have no name anywhere in Nuvie's source -- not in
 Structural disassembly is unaffected (``is_ctrl()`` classifies them
 correctly regardless of whether a friendly name is known), but
 :attr:`U6ConverseInstruction.name` falls back to ``UNKNOWN_0x..`` for
-these. Left unnamed rather than guessed.
+these. In Ultima VI's scripts they all are bytes of a table (prices, and
+numbers of things), not instructions, which the game's program confirms
+(``seg_1703.c`` of the public project ``u6-decompiled``).
 
 ``VAR``/``SVAR`` (0xb2/0xb3) read/write one of a small table of global
 variables by number -- ``KNOWN_INT_VARIABLES``/``KNOWN_STR_VARIABLES``
@@ -82,7 +85,7 @@ numeric mappings beyond what ``Converse.h`` already gives directly.
 Slots 0x17 and 0x19 mean different things depending on whether they're
 read as an integer (``PARTYLIVE``/``HP``) or a string (``NPC_NAME``/
 ``PLAYER_NAME``) -- :func:`format_instructions` picks the right table
-from which opcode (``VAR`` vs ``SVAR``) precedes the index. Every other
+from which opcode (``VAR`` vs ``SVAR``) follows the index. Every other
 variable number (most of them, in practice) is a per-script *local*
 variable the NPC's own script declares -- these have no fixed global
 name in any source and are rendered as plain numbers, same as before.
@@ -215,8 +218,8 @@ KNOWN_INT_VARIABLES: dict[int, str] = {
     0x10: "SEX",  # avatar gender: 0=male, 1=female
     0x14: "KARMA",  # avatar's karma
     0x15: "GARGF",  # 1 = player knows Gargish
-    0x17: "PARTYLIVE",  # number of people (living) following the avatar
-    0x18: "PARTYALL",  # number of people (total) following the avatar
+    0x17: "PARTYLIVE",  # party members in sight, without the one who talks
+    0x18: "PARTYALL",  # party members, without the one who talks
     0x19: "HP",  # avatar's health
     0x1A: "QUESTF",  # 0 = "Thou art not upon a sacred quest!"
     0x20: "WORKTYPE",  # NPC's current schedule activity
@@ -407,25 +410,18 @@ def disassemble(data: bytes) -> list[U6ConverseInstruction | U6ConverseTextRun]:
 
 
 def _format_operands(operands: list[U6ConverseOperand]) -> str:
-    """Render an operand list, annotating a VAR/SVAR's variable-index operand with its
-    known name (see KNOWN_INT_VARIABLES/KNOWN_STR_VARIABLES) when it's one of the small
-    set of global slots Nuvie's Converse.h names -- most variable numbers are per-script
-    locals with no fixed global name, and are left as plain numbers."""
+    """Render an operand list. The number before a VAR/SVAR says which variable; it gets its
+    known name (see KNOWN_INT_VARIABLES/KNOWN_STR_VARIABLES) when it's one of the small set of
+    global slots Nuvie's Converse.h names -- most variable numbers are per-script locals with
+    no fixed global name, and are left as plain numbers."""
+    tables = {_OP_VAR: KNOWN_INT_VARIABLES, _OP_SVAR: KNOWN_STR_VARIABLES}
     parts: list[str] = []
-    pending_table: dict[int, str] | None = None
-    for op in operands:
+    for op, following in zip(operands, [*operands[1:], None]):
         text = repr(op)
-        if pending_table is not None and not op.is_op:
-            name = pending_table.get(op.value)
+        if not op.is_op and following is not None and following.is_op:
+            name = tables.get(following.value, {}).get(op.value)
             if name:
                 text = f"{text} ; {name}"
-            pending_table = None
-        elif op.is_op and op.value == _OP_VAR:
-            pending_table = KNOWN_INT_VARIABLES
-        elif op.is_op and op.value == _OP_SVAR:
-            pending_table = KNOWN_STR_VARIABLES
-        else:
-            pending_table = None
         parts.append(text)
     return " ".join(parts)
 

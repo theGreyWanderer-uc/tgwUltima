@@ -28,12 +28,16 @@ from typing import Annotated, Optional
 import typer
 from PIL import Image
 
+from titan._config import DEFAULT_OUTPUT, export_output
+from titan._meta import configured_install, meta
+from titan.errors import exit_code
 from titan.u9.asset_reports import (
     TEXTURE_REPORT_COLUMNS,
     U9AssetReportError,
     build_texture_frame_report,
     write_dynamic_report,
 )
+from titan.u9.cli import _common
 from titan.u9.flx_archive import U9FlxArchive
 from titan.u9.flx_writer import repack
 from titan.u9.icon import icon_entry_indices
@@ -48,10 +52,6 @@ from titan.u9.texture_export import (
     export_texture_archives,
 )
 from titan.u9.texture_writer import U9TextureWriteError, frame_encoding, replace_frames
-from titan.u9.cli import _common
-from titan._meta import configured_install, meta
-from titan._config import DEFAULT_OUTPUT, export_output
-from titan.errors import exit_code
 
 
 def print_texture_export_progress(
@@ -592,7 +592,7 @@ def cmd_texture_import(args: SimpleNamespace) -> int:
     return 0
 
 
-@meta(category="graphics", results=("text",))
+@meta(subject="tiles", action="view", results=("text",))
 def texture_info_cmd(
     textures: Annotated[
         str,
@@ -609,7 +609,8 @@ def texture_info_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="tiles",
+    action="view",
     results=("json", "table"),
     params={"fmt": "format", "output": "output-file"},
 )
@@ -671,7 +672,8 @@ def texture_frame_report_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="tiles",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -720,7 +722,8 @@ def texture_export_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="tiles",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -785,7 +788,7 @@ def texture_export_all_cmd(
     )
 
 
-@meta(category="graphics", results=("text",))
+@meta(subject="sprites", action="view", results=("text",))
 def icon_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to static/sappear.flx")],
     textures: Annotated[
@@ -805,7 +808,8 @@ def icon_list_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -850,7 +854,8 @@ def icon_export_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="sprites",
+    action="export",
     results=("files",),
     params={"output": "output-dir", "palette": "palette"},
 )
@@ -887,7 +892,7 @@ def icon_export_all_cmd(
     )
 
 
-@meta(category="graphics", results=("text",))
+@meta(subject="tiles", action="view", results=("text",))
 def sdinfo_list_cmd(
     file: Annotated[
         str,
@@ -907,7 +912,7 @@ def sdinfo_list_cmd(
     )
 
 
-@meta(category="graphics", results=("text",))
+@meta(subject="tiles", action="view", results=("text",))
 def sdinfo_show_cmd(
     file: Annotated[str, typer.Argument(help="Path to a static/sdInfo*.flx table")],
     index: Annotated[
@@ -919,7 +924,7 @@ def sdinfo_show_cmd(
     raise SystemExit(cmd_sdinfo_show(SimpleNamespace(file=file, index=index)))
 
 
-@meta(category="graphics", results=("text",))
+@meta(subject="tiles", action="check", results=("text",))
 def sdinfo_verify_cmd(
     file: Annotated[str, typer.Argument(help="Path to a static/sdInfo*.flx table")],
     textures: Annotated[
@@ -931,7 +936,8 @@ def sdinfo_verify_cmd(
 
 
 @meta(
-    category="graphics",
+    subject="tiles",
+    action="edit",
     results=("file",),
     params={
         "output": "output-file",

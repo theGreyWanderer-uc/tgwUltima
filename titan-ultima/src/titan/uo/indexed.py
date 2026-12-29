@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import struct
 
-from titan.uo.uop import UOPArchive, hash_uop_path
+from titan.uo.uop import UOPArchive
 
 
 @dataclass(frozen=True)
@@ -71,11 +71,11 @@ class UOIndexedFile:
         start = 0 if range_start is None else range_start
         end = entry_count if range_end is None else min(range_end, entry_count)
 
+        found = archive.numbered(f"build/{stem}", extension, end)
         for entry_id in range(start, end):
             if max_entries is not None and len(entries) >= max_entries:
                 break
-            virtual_path = f"build/{stem}/{entry_id:08d}{extension}"
-            entry = archive.entries_by_hash.get(hash_uop_path(virtual_path))
+            entry = found.get(entry_id)
             if entry is None:
                 continue
 

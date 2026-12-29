@@ -253,8 +253,8 @@ class FlexArchive:
         # Read record count
         count = struct.unpack_from("<I", data, FLEX_COUNT_OFFSET)[0]
         table_end = FLEX_TABLE_OFFSET + count * FLEX_RECORD_ENTRY_SIZE
-        if strict and table_end > len(data):
-            raise InvalidDataError("Flex record table is truncated")
+        if table_end > len(data):
+            raise InvalidDataError(f"Flex record table is truncated: {filepath}")
 
         # Read unknown field
         archive.unknown_field = struct.unpack_from("<I", data, FLEX_UNK_OFFSET)[0]
@@ -297,6 +297,8 @@ class FlexArchive:
         )
         archive.comment = cls._decode_comment(data[:FLEX_HEADER_SIZE])
         count = struct.unpack_from("<I", data, FLEX_COUNT_OFFSET)[0]
+        if FLEX_TABLE_OFFSET + count * FLEX_RECORD_ENTRY_SIZE > len(data):
+            raise InvalidDataError("Flex record table is truncated")
         archive.unknown_field = struct.unpack_from("<I", data, FLEX_UNK_OFFSET)[0]
         archive.records = []
         for i in range(count):
@@ -347,9 +349,12 @@ class FlexArchive:
           entries (each name padded with NUL).  Names map to records 1..N.
         * **MUSIC.FLX style** — record 0 is a text playlist where each
           non-comment line starts with a filename.  Names map to records 1..N.
+
+        Only U8 archives have one. In a U7 ``SHAPES.VGA`` record 0 is ground tiles,
+        whose pixels can all fall in the range of letters (Serpent Isle's do).
         """
         self.record_names = [""] * len(self.records)
-        if not self.records or not self.records[0]:
+        if not self.records or not self.records[0] or self.archive_format == "u7":
             return
 
         rec0 = self.records[0]
@@ -473,6 +478,33 @@ class FlexArchive:
 
             extracted += 1
         return extracted
+
+    def write_manifest(
+        self, target: str | os.PathLike[str], source: str | os.PathLike[str]
+    ) -> None:
+        """Write the ``_manifest.txt`` that ``flex-create`` rebuilds this archive from:
+        its header, and which extracted file fills which record."""
+        flex_name = os.path.basename(source)
+        with open(target, "w") as mf:
+            mf.write("# TITAN Flex Manifest\n")
+            mf.write(f"# Source: {os.path.abspath(source)}\n")
+            mf.write(f"# Records: {len(self.records)}\n")
+            mf.write(f"# Comment: {self.comment}\n")
+            mf.write(f"# Unknown field: 0x{self.unknown_field:08X}\n")
+            mf.write(f"# Format: {self.archive_format}\n")
+            if self._source_header is not None:
+                mf.write(f"# Header: {self._source_header.hex()}\n")
+            mf.write("#\n")
+            mf.write("# Index | Size | Filename | Name\n")
+            for i, record in enumerate(self.records):
+                rec_name = self.get_record_name(i)
+                if record:
+                    ext = get_extension_for_flex(flex_name, record)
+                    safe = self._safe_filename(rec_name) if rec_name else ""
+                    stem = f"{i:04d}_{safe}" if safe else f"{i:04d}"
+                    mf.write(f"{i}|{len(record)}|{stem}{ext}|{rec_name}\n")
+                else:
+                    mf.write(f"{i}|0||{rec_name}\n")
 
     @staticmethod
     def _write_record_metadata(

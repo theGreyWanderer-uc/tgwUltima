@@ -19,9 +19,9 @@ from typing import Annotated, Optional
 
 import typer
 
+from titan._meta import meta
 from titan.u9.flx_archive import U9FlxArchive
 from titan.u9.flx_writer import repack, repack_equivalent, write_flx
-from titan._meta import meta
 
 
 def cmd_flx_list(args: SimpleNamespace) -> int:
@@ -183,7 +183,7 @@ def cmd_flx_repack(args: SimpleNamespace) -> int:
     return 0 if (equivalent or replacements) else 1
 
 
-@meta(category="archives", results=("text",))
+@meta(subject="archives", action="view", results=("text",))
 def flx_list_cmd(
     file: Annotated[str, typer.Argument(help="Path to a U9 .flx/.FLX file")],
 ) -> None:
@@ -191,7 +191,12 @@ def flx_list_cmd(
     raise SystemExit(cmd_flx_list(SimpleNamespace(file=file)))
 
 
-@meta(category="archives", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="archives",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def flx_extract_cmd(
     file: Annotated[str, typer.Argument(help="Path to a U9 .flx/.FLX file")],
     index: Annotated[int, typer.Argument(help="Entry index to extract")],
@@ -206,7 +211,12 @@ def flx_extract_cmd(
     )
 
 
-@meta(category="archives", results=("files",), params={"output": "output-dir"})
+@meta(
+    subject="archives",
+    action="export",
+    results=("files",),
+    params={"output": "output-dir"},
+)
 def flx_extract_all_cmd(
     file: Annotated[str, typer.Argument(help="Path to a U9 .flx/.FLX file")],
     output: Annotated[
@@ -221,7 +231,8 @@ def flx_extract_all_cmd(
 
 
 @meta(
-    category="archives",
+    subject="archives",
+    action="create",
     results=("file",),
     params={"output": "output-file", "directory": "input-dir"},
 )
@@ -252,7 +263,8 @@ def flx_pack_cmd(
 
 
 @meta(
-    category="archives",
+    subject="archives",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "replace": "input-dir"},
 )

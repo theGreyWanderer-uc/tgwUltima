@@ -460,7 +460,8 @@ def browse_u8_map_session(
 
 
 @meta(
-    category="world",
+    subject="maps",
+    action="browse",
     results=("files",),
     params={
         "output": "output-dir",

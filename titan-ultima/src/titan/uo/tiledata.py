@@ -6,6 +6,7 @@ __all__ = ["UOLandTile", "UOStaticTile", "UOTileData"]
 
 from dataclasses import dataclass
 from pathlib import Path
+import re
 import struct
 from titan.errors import InvalidDataError
 
@@ -59,6 +60,10 @@ _FLAG_NAMES = (
 )
 
 
+_PLURAL = re.compile(r"%[^%/]*(?:/([^%]*))?(?:%|$)")
+"""What a name has for the plural and, after a slash, for the singular."""
+
+
 @dataclass(frozen=True)
 class UOLandTile:
     """One land record from tiledata.mul."""
@@ -91,6 +96,12 @@ class UOStaticTile:
     value: int
     height: int
     name: str
+    """As the file has it, with its marks for the plural: ``"loa%ves/f% of bread"``."""
+
+    @property
+    def singular(self) -> str:
+        """What one of it is called: ``"loaf of bread"``."""
+        return _PLURAL.sub(lambda mark: mark[1] or "", self.name).strip()
 
     @property
     def flag_names(self) -> tuple[str, ...]:

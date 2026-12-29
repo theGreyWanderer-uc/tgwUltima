@@ -29,7 +29,8 @@ from titan.errors import exit_code
 
 
 @meta(
-    category="characters",
+    subject="npcs",
+    action="view",
     results=("json",),
     params={"output": "output-file", "file": "input-file"},
 )
@@ -95,7 +96,8 @@ def actor_headers_cmd(
 
 
 @meta(
-    category="characters",
+    subject="npcs",
+    action="edit",
     results=("file",),
     params={"output": "output-file", "file": "input-file"},
 )

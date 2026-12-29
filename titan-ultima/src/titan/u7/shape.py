@@ -367,6 +367,17 @@ class U7Shape:
             data = f.read()
         return cls.from_data(data)
 
+    @classmethod
+    def from_frame(cls, data: bytes) -> U7Shape:
+        """A shape of the one frame *data* is, without a shape's size and table of frames.
+        Ultima VI's ``.SHP`` and ``.PTR`` files store their pictures this way."""
+        from titan.u7.shape_validation import validate_u7_frame_data
+
+        validate_u7_frame_data(data)
+        shape = cls()
+        shape.frames.append(cls._decode_rle_frame(data, 0, len(data)))
+        return shape
+
     # ------------------------------------------------------------------
     # Internal: tile detection
     # ------------------------------------------------------------------

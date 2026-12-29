@@ -24,6 +24,7 @@ from titan.u7.cli import (
     shapes,
     palettes,
     audio,
+    flags,
     fonts,
     maps,
     world,
@@ -33,6 +34,12 @@ from titan.u7.cli import (
     places,
     saves,
 )
+from titan._cli_archives import add_archive_commands
+from titan._cli_pictures import add_picture_commands
+from titan._cli_placed import add_placed_commands
+from titan._cli_sounds import add_sound_commands
+from titan._cli_texts import add_text_commands
+from titan._cli_animations import add_animation_commands
 from titan._cli_aliases import alias_group
 
 u7_app = typer.Typer(
@@ -100,6 +107,7 @@ u7_app.command("npc-equipment")(npcs.npc_equipment_cmd)
 u7_app.command("save-list")(saves.save_list_cmd)
 u7_app.command("save-extract")(saves.save_extract_cmd)
 u7_app.command("gflag-dump")(saves.gflag_dump_cmd)
+u7_app.command("flags-set")(flags.flags_set_cmd)
 u7_app.command("save-info")(saves.save_info_cmd)
 u7_app.command("save-npcs")(saves.save_npcs_cmd)
 u7_app.command("save-schedules")(saves.save_schedules_cmd)
@@ -108,3 +116,10 @@ u7_app.command("map-inventory")(maps.map_inventory_cmd)
 u7_app.command("world-query")(world.world_query_cmd)
 u7_app.command("container-browse")(world.container_browse_cmd)
 u7_app.command("egg-query")(world.egg_query_cmd)
+
+add_archive_commands(u7_app, "u7bg", "u7si")
+add_picture_commands(u7_app, "u7bg", "u7si")
+add_sound_commands(u7_app, "u7bg", "u7si")
+add_placed_commands(u7_app, "u7bg", "u7si")
+add_text_commands(u7_app, "u7bg", "u7si")
+add_animation_commands(u7_app, "u7bg", "u7si")

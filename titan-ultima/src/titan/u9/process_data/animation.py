@@ -25,7 +25,6 @@ from titan.u9.process_data._base import (
     _validate_object_reference_index,
 )
 
-
 ANIMATION_CONTROLLER_VERSION_BITS = 0x3F99999A
 ANIMATION_TRACK_VERSION_BITS = 0x3F800000
 ANIMATION_TRACK_TIMING_STATE = struct.Struct("<fiiiififiiB")

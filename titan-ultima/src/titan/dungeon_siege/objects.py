@@ -7,14 +7,21 @@ the model, its textures and size, and can inherit any of them from another.
 
 from __future__ import annotations
 
-__all__ = ["SCENERY_FILES", "PlacedObject", "TemplateSet", "read_objects"]
+__all__ = [
+    "SCENERY_FILES",
+    "PlacedObject",
+    "TemplateSet",
+    "is_thing_model",
+    "read_objects",
+]
 
+import re
 from dataclasses import dataclass
-from typing import Iterable, Optional
+from typing import Iterable, Iterator, Optional
 
 import numpy as np
 
-from titan.dungeon_siege.gas import parse_gas
+from titan.dungeon_siege.gas import GasSection, parse_gas
 from titan.dungeon_siege.rotation import rotation
 from titan.dungeon_siege.tank import TankSet
 
@@ -25,9 +32,18 @@ SCENERY_FILES = (
     "inventory",
     "special",
     "generator",
+    "actor",
 )
-"""Object files with things that stand still. The others are people and monsters
-(``actor``), and triggers, effects and commands that have nothing to show."""
+"""Object files with things that stand still. ``actor`` is mostly people and monsters, but
+Lazarus has its chests there. The other files are triggers, effects and commands, which have
+nothing to show."""
+_THING_MODEL = re.compile(r"m_(?:[a-z]+_)?i_")
+
+
+def is_thing_model(model: str) -> bool:
+    """Whether the model is of a thing (``m_i_glb_chest-03``, ``m_uvl_i_hatch``), not of a
+    person, an animal or a monster (``m_c_gah_fg_pos_1``)."""
+    return _THING_MODEL.match(model.lower()) is not None
 
 
 @dataclass(frozen=True)
@@ -52,29 +68,61 @@ class TemplateSet:
     def __init__(self, files: TankSet) -> None:
         self._own: dict[str, dict[str, str]] = {}
         self._full: dict[str, dict[str, str]] = {}
+        self._inventories: dict[str, GasSection] = {}
+        self._files: dict[str, str] = {}
         for path in files:
             if path.startswith("world/contentdb/templates/") and path.endswith(".gas"):
                 for item in parse_gas(files.read(path)).sections(type="template"):
                     self._own[item.name.lower()] = item.flatten()
+                    self._files[item.name.lower()] = path
+                    inventory = item.section("inventory")
+                    if inventory is not None:
+                        self._inventories[item.name.lower()] = inventory
 
     def __contains__(self, name: str) -> bool:
         return name.lower() in self._own
+
+    def __iter__(self) -> Iterator[str]:
+        """Every template's name, in lower case."""
+        return iter(self._own)
 
     def get(self, name: str) -> dict[str, str]:
         """The template's values by path (``"aspect:model"``), inherited ones
         included; empty when there is no such template."""
         name = name.lower()
         if name not in self._full:
-            chain: list[str] = []
-            parent = name
-            while parent in self._own and parent not in chain:
-                chain.append(parent)
-                parent = self._own[parent].get("specializes", "").lower()
             values: dict[str, str] = {}
-            for part in reversed(chain):
+            for part in reversed(self._chain(name)):
                 values.update(self._own[part])
             self._full[name] = values
         return self._full[name]
+
+    def own(self, name: str) -> dict[str, str]:
+        """The values the template gives itself, without those it inherits."""
+        return self._own.get(name.lower(), {})
+
+    def file(self, name: str) -> str:
+        """The file in the tanks that has the template."""
+        return self._files[name.lower()]
+
+    def inventory(self, name: str, part: str) -> Optional[GasSection]:
+        """The ``[inventory] { [part] }`` of the template, or of the nearest one it is made
+        from that has one. Several things may go by one key there (``il_main``), of
+        which :meth:`get` only has the last."""
+        for template in self._chain(name.lower()):
+            section = self._inventories.get(template)
+            found = section.section(part) if section else None
+            if found is not None:
+                return found
+        return None
+
+    def _chain(self, name: str) -> list[str]:
+        """The template and those it is made from, itself first."""
+        chain: list[str] = []
+        while name in self._own and name not in chain:
+            chain.append(name)
+            name = self._own[name].get("specializes", "").lower()
+        return chain
 
 
 def read_objects(
@@ -92,7 +140,7 @@ def read_objects(
         for item in parse_gas(files.read(path)).children:
             values = {**templates.get(item.type), **item.flatten()}
             placed = _placed(item.name, item.type.lower(), values)
-            if placed is not None:
+            if placed is not None and (kind != "actor" or is_thing_model(placed.model)):
                 found.append(placed)
     return found
 

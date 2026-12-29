@@ -51,11 +51,13 @@ def decode_uw2_block(data: bytes) -> bytes:
                     rel += 0x1000
 
                 for _ in range(count):
-                    if rel < 0 or rel >= len(out):
+                    if rel >= len(out):
                         raise InvalidDataError(
                             f"UU2 back-reference index out of range: rel={rel}, out={len(out)}"
                         )
-                    out.append(out[rel])
+                    # The window starts out as zeros, and the game's packer uses that
+                    # (LEV.ARK block 318 reaches one byte before the start).
+                    out.append(out[rel] if rel >= 0 else 0)
                     rel += 1
 
             control >>= 1

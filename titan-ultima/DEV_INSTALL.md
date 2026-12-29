@@ -55,7 +55,7 @@ python -m ruff format --check .   # drop --check to reformat
 python -m pytest -q
 ```
 
-This installs TITAN and all its dependencies (NumPy, Pillow, Typer, tomli)
+This installs TITAN and all its dependencies (NumPy, Pillow, PyAV, Typer, tomli)
 in one step. The `-e` flag means edits to the source code take effect
 immediately without reinstalling.
 
@@ -161,7 +161,7 @@ CI validates that these files are present in the wheel.
 If you just want to run the CLI without installing:
 
 ```powershell
-pip install numpy pillow typer
+pip install numpy pillow typer av
 python -m titan --version
 ```
 

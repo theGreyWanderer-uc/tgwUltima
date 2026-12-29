@@ -15,7 +15,7 @@ class UW2PaletteTests(unittest.TestCase):
 
         palette = UW2Palette.from_data(first + second, index=1)
 
-        self.assertEqual(palette.colors[1], (4, 124, 252))
+        self.assertEqual(palette.colors[1], (4, 125, 255))
         self.assertEqual(len(palette.flattened_rgb()), 768)
 
     def test_rejects_out_of_range_palette(self) -> None:

@@ -35,8 +35,9 @@ _BLOCK_SOUND = 0x01
 _BLOCK_CONTINUE = 0x02
 _BLOCK_SILENCE = 0x03
 
-# ADPCM constants
-_ADPCM_SCALE_MAP = [-2, -1, 0, 0, 1, 1, 1, 1]
+_ADPCM_LARGEST_SCALE = 3
+_ADPCM_SCALE_UP = 5
+"""From this size on, a step makes the next ones coarser; a step of 0 makes them finer."""
 
 
 def _fudge_rate(raw_rate: int) -> int:
@@ -54,21 +55,28 @@ class VocDecoder:
     """Decode Creative Voice File (.voc) to raw unsigned 8-bit PCM."""
 
     # ------------------------------------------------------------------
-    # ADPCM 4-bit decoder (matches Exult VocAudioSample.cc)
+    # ADPCM 4-bit decoder (as a Sound Blaster does it)
     # ------------------------------------------------------------------
 
     @staticmethod
     def _decode_adpcm_sample(
         nibble: int, reference: int, scale: int
     ) -> tuple[int, int, int]:
-        """Decode one 4-bit ADPCM sample, returning (sample, ref, scale)."""
-        delta = (nibble & 0x07) << scale
+        """Decode one 4-bit ADPCM sample, returning (sample, ref, scale).
+
+        The card adds half a step to the size a sample gives, like DOSBox's table for it.
+        Exult's rule (scales 2 to 6, no half) overshoots until the sound is clipped.
+        """
+        size = nibble & 0x07
+        delta = (size << scale) + (1 << scale >> 1)
         if nibble & 0x08:
             reference = max(0x00, reference - delta)
         else:
             reference = min(0xFF, reference + delta)
-        scale += _ADPCM_SCALE_MAP[nibble & 0x07]
-        scale = max(2, min(6, scale))
+        if size >= _ADPCM_SCALE_UP:
+            scale = min(_ADPCM_LARGEST_SCALE, scale + 1)
+        elif size == 0:
+            scale = max(0, scale - 1)
         return reference, reference, scale
 
     @classmethod
@@ -90,7 +98,7 @@ class VocDecoder:
 
         if reference < 0:
             if not data:
-                return out, 0, 2
+                return out, 0, 0
             reference = data[0]
             offset = 1
 
@@ -134,7 +142,7 @@ class VocDecoder:
         # ADPCM state persists across type-2 continuation blocks
         compression = 0
         adpcm_ref = -1
-        adpcm_scale = 2
+        adpcm_scale = 0
 
         while pos < len(data):
             block_type = data[pos]
@@ -161,7 +169,7 @@ class VocDecoder:
 
                 # Reset ADPCM state for new sound block
                 adpcm_ref = -1
-                adpcm_scale = 2
+                adpcm_scale = 0
 
                 if compression == 0:
                     # Uncompressed 8-bit unsigned PCM
