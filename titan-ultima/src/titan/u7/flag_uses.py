@@ -15,6 +15,7 @@ from __future__ import annotations
 __all__ = [
     "FlagName",
     "FlagUse",
+    "find_callers",
     "find_flag_uses",
     "flag_towns",
     "read_flag_names",
@@ -24,10 +25,11 @@ __all__ = [
 
 import json
 import re
+import struct
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Iterator, Mapping, Optional
+from typing import Any, Collection, Iterator, Mapping, Optional
 
 from titan.archives import open_archive
 from titan.placed import StoryStage
@@ -182,6 +184,26 @@ def find_flag_uses(
             elif item != number:
                 callers[item].add(number)
     return uses, {number: frozenset(by) for number, by in callers.items()}
+
+
+def find_callers(
+    world: U7UsecodeWorld, functions: Collection[int]
+) -> Mapping[int, frozenset[int]]:
+    """For each of *functions* that others call, those; as :func:`find_flag_uses` has them,
+    but faster for a few."""
+    callers: dict[int, set[int]] = defaultdict(set)
+    calls = [struct.pack("<H", function & 0xFFFF) for function in functions]
+    for number, definition in sorted(world.definitions.items()):
+        record, data = definition.record, definition.stream.data
+        start, end = record.code_offset, record.code_offset + record.code_size
+        if not any(function in record.externs for function in functions) and all(
+            data.find(call, start, end) < 0 for call in calls
+        ):
+            continue
+        for item in _walk(definition):
+            if isinstance(item, int) and item in functions and item != number:
+                callers[item].add(number)
+    return {number: frozenset(by) for number, by in callers.items()}
 
 
 def _walk(definition: U7UsecodeDefinition) -> Iterator[FlagUse | int]:

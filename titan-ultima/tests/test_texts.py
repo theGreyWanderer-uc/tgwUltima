@@ -15,6 +15,7 @@ import typer.main
 from tests.md_fixtures import martian_library, resource_library
 from tests.script_fixtures import u7_function, u8_class, u8_engine, u8_text
 from tests.test_archives import _flex
+from tests.test_dungeon_siege import make_tank
 from tests.test_palette_list import workspace as workspace
 from tests.test_people import _configured as _install
 from tests.test_pictures import _lzw, _tiledata
@@ -52,9 +53,13 @@ from titan.texts import (
     text_data,
     text_rows,
 )
+from titan.u5laz.lazarus import GAME_FILES
 from titan.u7.archive_targets import ArchiveTarget
-from titan.u7.placed_list import World
+from titan.u7.flag_uses import find_callers, find_flag_uses
+from titan.u7.function_names import flavor_usecode
+from titan.u7.placed_list import World, flavor_world
 from titan.u7.text_list import _portrait_names
+from titan.u7.usecode import _UCSYMTBL_MAGIC
 from titan.u7.world import WorldQueryParams
 from titan.u8.credits import decrypt_credit_text
 from titan.u9.flx_writer import write_flx
@@ -323,6 +328,12 @@ def _texts_install(
         templates += '[t:template,n:ale] { [common] { screen_name = "Ale"; } }\n'
         told = {name: text.encode() for name, text in scripts.items()}
         lazarus = _lazarus(workspace, templates, art=told)
+        krug = '[t:template,n:krug] { [common] { screen_name = "Krug"; } }'
+        theirs = {
+            "world/contentdb/templates/regular/krug.gas": krug.encode(),
+            "world/global/skrits/walk.skrit": b"void Walk$() { }",
+        }
+        make_tank(base / GAME_FILES["logic"][0], theirs)
         config_path = workspace / "titan.toml"
         config_path.write_text(tomli_w.dumps({game_id: lazarus}), encoding="utf-8")
         config = _config.load_config(str(config_path))
@@ -419,12 +430,14 @@ WRITTEN: dict[str, dict[str, list[tuple[int, str, str]]]] = {
     "u5laz": {
         "books:books": [(0, 'The "Tale"', "")],
         "text:objects": [(0, "Ale", "ale"), (1, "Ann", "ann_npc")],
+        "text:dungeon-siege": [(2, "Krug", "krug")],
         "conversations:people": [(0, "Ann", "ann_npc")],
         "scripts:skrit": [
             (0, "conversation_ann_npc", f"{_GLOBAL}/conversations"),
             (1, "convo_guard", f"{_GLOBAL}/conversations"),
             (2, "lore_laz-tale", f"{_GLOBAL}/lorebooks"),
         ],
+        "scripts:dungeon-siege": [(3, "walk", f"{_GLOBAL}/skrits")],
     },
     "u6": {
         "books:books": [(0, "THE tale The end.", "")],
@@ -675,6 +688,132 @@ def test_a_mods_texts_go_into_a_folder_of_their_own(
         assert result.exit_code == 0, result.output
         file = json.loads(results.read_text(encoding="utf-8"))["outputs"][-1]
         assert Path(file).parent.as_posix().endswith(inside)
+
+
+def _modded(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[dict, _meta.Flavor, _meta.Flavor, Path]:
+    """The Black Gate, a mod of it, and the empty folder for the mod's files. Bob talks too."""
+    _, config, base = _texts_install("u7bg", workspace, monkeypatch)
+    static = workspace / "game" / "STATIC" / "USECODE"
+    bob = u7_function(0x402, ANN, (0x90A, 0x9FF))
+    static.write_bytes(static.read_bytes() + bob)
+    patch = workspace / "game" / "mods" / "keys" / "patch"
+    patch.mkdir(parents=True)
+    mod = _meta.ModInfo("keys", "Keys", "mod", True, {"patch": patch})
+    monkeypatch.setattr("titan.u7.mods.list_mods", lambda config, game_id: [mod])
+    args = {**base.args, "mod": "keys"}
+    modded = replace(base, key="mod:keys", kind="mod", engine="exult", args=args)
+    return config, base, modded, patch
+
+
+def _listed(
+    flavor: _meta.Flavor, config: dict, subject: str
+) -> dict[str, tuple[str, list[int]]]:
+    return {
+        info.key: (info.title, [entry.index for entry in info.open().entries])
+        for info in _meta.list_texts(flavor, config, subject=subject)
+    }
+
+
+def test_a_mods_conversations_and_scripts_are_apart_from_the_games(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, base, modded, patch = _modded(workspace, monkeypatch)
+    talks = {"people": ("Conversations", [0x401, 0x402])}
+    scripts = {"usecode": ("Usecode", [BREAD, 0x401, 0x402, 0x9FF])}
+    # A mod without scripts of its own has the game's.
+    for flavor in (base, modded):
+        assert _listed(flavor, config, "conversations") == talks
+        assert _listed(flavor, config, "scripts") == scripts
+    changed = ANN.replace("Hail, stranger", "Hail, friend")
+    (patch / "usecode").write_bytes(
+        u7_function(0x401, changed, (0x90A, 0x9FF))
+        + u7_function(0x403, ANN, (0x90A, 0x9FF))
+    )
+    assert _listed(modded, config, "conversations") == {
+        "people": ("Conversations", [0x401, 0x403]),
+        "unchanged": ("From The Black Gate", [0x402]),
+    }
+    assert _listed(modded, config, "scripts") == {
+        "usecode": ("Usecode", [0x401, 0x403]),
+        "unchanged": ("From The Black Gate", [BREAD, 0x402, 0x9FF]),
+    }
+    assert _listed(base, config, "conversations") == talks
+    own, left = _meta.list_texts(modded, config, subject="conversations")
+    assert own.path == patch / "usecode"
+    assert left.path == workspace / "game" / "STATIC" / "USECODE"
+    assert "Hail, friend" in own.open().read(0x401).plain
+    # An Exult game is all its own.
+    game = replace(modded, kind="exult-game")
+    assert _listed(game, config, "conversations") == {
+        "people": ("Conversations", [0x401, 0x402, 0x403])
+    }
+
+
+def test_a_mods_books_are_apart_from_the_games(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, base, modded, patch = _modded(workspace, monkeypatch)
+    games = _listed(base, config, "books")
+    assert games["books"] == ("Books", [2]) and len(games) == 5
+    more = """out:
+        push 0
+        pushi 3
+        cmpeq
+        jne end
+        addsi "Mine."
+        say
+    end:
+        ret"""
+    (patch / "usecode").write_bytes(
+        u7_function(BREAD, BOOK.replace("out:\n    ret", more))
+    )
+    # The mod's function has the game's book too. Of signs and the like it has none.
+    assert _listed(modded, config, "books") == {
+        "books": ("Books", [3]),
+        "unchanged": ("From The Black Gate", [2]),
+    }
+    own, left = _meta.list_texts(modded, config, subject="books")
+    assert own.open().read(3).plain == "Mine." and "Changed by the mod" in own.notes
+    assert [entry.note for entry in left.open().entries] == ["book"]
+    # A mod that writes nothing has the game's.
+    (patch / "usecode").write_bytes(u7_function(BREAD, BOOK) + u7_function(0x403, ANN))
+    assert _listed(modded, config, "books") == games
+    assert {info.path for info in _meta.list_texts(modded, config, "books")} == {
+        workspace / "game" / "STATIC" / "USECODE"
+    }
+
+
+def test_a_mods_damaged_scripts_dont_hide_its_other_texts(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, _, modded, patch = _modded(workspace, monkeypatch)
+    (patch / "usecode").write_bytes(_UCSYMTBL_MAGIC + b"\xff" * 8)
+    sets = _meta.list_texts(modded, config)
+    assert [info.key for info in sets if info.subject == "conversations"] == ["people"]
+    for info in sets:
+        if info.subject == "text":
+            info.open()
+        else:
+            with pytest.raises(InvalidDataError):
+                info.open()
+
+
+def test_who_calls_a_few_functions(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The quick way finds what reading all of the scripts does."""
+    _, config, flavor = _texts_install("u7bg", workspace, monkeypatch)
+    world = flavor_world(flavor, config)
+    assert world is not None
+    usecode = flavor_usecode(world)
+    callers = find_flag_uses(usecode)[1]
+    assert callers[0x9FF] == {0x401}
+    for functions in ([0x9FF], [0x90A, 0x9FF], [BREAD], list(callers)):
+        assert find_callers(usecode, functions) == {
+            number: callers[number] for number in functions if number in callers
+        }
 
 
 def test_a_mods_own_portraits_have_no_names(tmp_path: Path) -> None:

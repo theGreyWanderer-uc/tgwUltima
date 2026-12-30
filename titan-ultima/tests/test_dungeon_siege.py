@@ -304,6 +304,18 @@ def test_the_higher_priority_tank_wins_whatever_the_order(tmp_path: Path) -> Non
             assert "c" not in files
 
 
+def test_between_equal_tanks_the_first_wins(tmp_path: Path) -> None:
+    one = make_tank(tmp_path / "one.dsres", {"a": b"one", "b": b"one"}, priority=0x4000)
+    two = make_tank(tmp_path / "two.dsres", {"a": b"two", "c": b"two"}, priority=0x4000)
+    base = make_tank(tmp_path / "base.dsres", {"a": b"base"})
+    for paths, first in (([base, one, two], one), ([two, base, one], two)):
+        with TankSet(paths) as files:
+            owner = files.owner("a")
+            assert owner is not None and owner.path == first
+            assert files.read("a").decode() == first.stem
+            assert (files.read("b"), files.read("c")) == (b"one", b"two")
+
+
 def test_gas_survives_missing_braces() -> None:
     root = parse_gas('[t:region,n:a] { title = "x; y"; [inner] { n = 3; }')
     region = root.section(type="region")

@@ -123,7 +123,7 @@ if TYPE_CHECKING:
     from titan.placed import FlagWriter, PlacedSet
     from titan.texts import TextSet
 
-CONTRACT = 60
+CONTRACT = 63
 """Version of the front-end contract: this module, ``titan._config``, ``titan._results``,
 ``titan.errors`` exit codes, ``titan._version``'s update check and the ``@meta`` tags.
 
@@ -1959,9 +1959,10 @@ def text_command(game_id: str, subject: str = "books") -> Optional[tuple[str, ..
 def list_texts(
     flavor: Flavor, config: Optional[dict] = None, subject: Optional[str] = None
 ) -> list[TextSetInfo]:
-    """The sets of texts *flavor* has, or those of one *subject*, the most useful first; only
-    whether their files are there is looked at. ``[]`` when the game lists none, or its files
-    aren't there."""
+    """The sets of texts *flavor* has, or those of one *subject*, the most useful first; a
+    mod's own come before what is left of the game's (``"unchanged"``). Only whether their files
+    are there is looked at, and in the scripts of an Ultima VII mod what kinds of books it has.
+    ``[]`` when the game lists none, or its files aren't there."""
     game = get_game(flavor.game_id)
     if game is None or game.texts is None:
         return []

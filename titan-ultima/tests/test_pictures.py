@@ -1020,7 +1020,10 @@ def test_a_picture_in_pieces_is_put_together(
 ) -> None:
     pictures = _frames("u5laz", "introduction", workspace, monkeypatch)
     alone, whole = pictures.pictures
-    assert (alone.note, whole.note) == ("From Lazarus", "01_the_oak, 12 pieces")
+    assert (alone.note, whole.note) == (
+        "From Lazarus",
+        "From Lazarus, 01_the_oak, 12 pieces",
+    )
     [frame] = pictures.frames(whole.index)
     pixels = np.asarray(frame.image)
     # Four pieces across and three down, each the right way up.

@@ -727,10 +727,30 @@ def test_a_mods_flags(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         entries = _sets(flavor, config, save)["global"].entries
         return {entry.index: entry.name for entry in entries}
 
+    def towns() -> tuple[tuple[str, ...], dict[int, object]]:
+        flags = _sets(flavor, config, save)["global"]
+        numbers = [entry.index for entry in flags.entries]
+        return flags.towns, {
+            n: thing.details.get("town") for n in numbers for thing in flags.read(n)
+        }
+
+    in_game = _sets(base, config, save)["global"].towns
+    assert in_game == flag_towns("bg")
     (patch / "usecode").write_bytes(_function(0x901, b"\x13\x43\x07\0\x25"))
     assert names() == {
         5: "Met Iolo", 6: "Set by Function 0900", 7: "Set by Function 0901", 9: "Flag 9",
     }  # fmt: skip
+    # It tells another story: its own flags are first, then what is left of the game's.
+    left = "From The Black Gate"
+    assert towns() == (
+        ("My Mod", left), {7: "My Mod", 9: "My Mod", 5: left, 6: left},
+    )  # fmt: skip
+    assert list(towns()[1]) == [7, 9, 5, 6]
+    # What the game calls a flag is no name for what such a mod does with it.
+    own_use = _function(0x902, b"\x42\5\0\x25")
+    (patch / "usecode").write_bytes(own_use)
+    assert names()[5] == "Checked by Function 0902" and towns()[1][5] == "My Mod"
+    (patch / "usecode").write_bytes(_function(0x901, b"\x13\x43\x07\0\x25") + own_use)
     stages = [
         StoryStage("Met", "", {5: True}, {}),
         StoryStage("More", "", {5: True, 6: False}, {}),
@@ -739,6 +759,11 @@ def test_a_mods_flags(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "titan.u7.story_list.read_story_stages", lambda game: tuple(stages)
     )
     assert _sets(flavor, config, save)["global"].stages == tuple(stages)
+    # With the game's story, the game's flags stay where they are.
+    assert names()[5] == "Met Iolo"
+    listed, of = towns()
+    assert listed == ("My Mod", *in_game)
+    assert (list(of)[0], of[7], of[5] in in_game) == (7, "My Mod", True)
     # Now it's somebody else's.
     others = _function(0x400, b"\x25") + _function(0x900, b"\x13\x43\7\0\x25")
     (patch / "usecode").write_bytes(others + _function(0x902, b"\x42\5\0\x25"))

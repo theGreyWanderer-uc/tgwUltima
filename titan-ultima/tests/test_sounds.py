@@ -733,9 +733,14 @@ def test_a_mods_sounds(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None
     assert sets["effects"].notes == ("sqsfxbg.flx", "Recorded for Exult")
     assert sets["effects-blaster"].notes == ("jmsfx.flx", "With changes from My Mod")
     assert found("effects-blaster")[0] == (1, "Bow Twang", 1.0, "From My Mod")
-    assert [key for key in sets if key.startswith("mod-")] == [
-        "mod-intro", "mod-sfx", "mod-music",
-    ]  # fmt: skip
+    # They come before the game's.
+    for subject, first in {
+        "sounds": ["mod-intro", "mod-sfx", "speech"],
+        "music": ["mod-music", "music"],
+    }.items():
+        keys = [info.key for info in _meta.list_sounds(flavor, config, subject)]
+        assert keys[: len(first)] == first
+        assert not any(key.startswith("mod-") for key in keys[len(first) :])
     assert sets["mod-sfx"].title == "Sound effects, My Mod"
     assert found("mod-sfx") == [(175, "175.wav", 0.5, "")]
     assert found("mod-intro") == [(0, "pagan.voc", 0.5, "")]

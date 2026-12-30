@@ -6,6 +6,25 @@ work for the next release.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Ultima VII mods come first in their own lists:** a mod's conversations, books, signs and scripts
+  are no longer mixed with those of the game it is made for. The usual sets (`--mod ... people`,
+  `books`, ...) have what the mod changes or adds, and the new set `unchanged` what it leaves as it
+  is in The Black Gate or Serpent Isle.
+- **Flags of Ultima VII mods:** a mod's own flags are listed first, under the mod's name. A mod that
+  tells a story of its own no longer has names from the game's story on its flags.
+- **Music and sounds of Ultima VII mods:** the recordings a mod brings are listed before the game's.
+- Books and signs of Ultima VII open faster.
+- **Ultima V: Lazarus comes before Dungeon Siege in its lists:** the names of things and the scripts of
+  Dungeon Siege, which Lazarus runs on, are in a set of their own, `dungeon-siege`. A 3D model that
+  both games use has Lazarus's names first: "Orc" before "Krug Scout". The 28 kinds of things
+  Lazarus has changed are among its own objects, and its introduction and endings are marked as its own.
+
+---
+
 ## [0.8.1]
 
 This release adds Ultima I to V for DOS and the remake Ultima V: Lazarus. It also gives

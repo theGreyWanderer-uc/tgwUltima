@@ -40,6 +40,7 @@ from titan.dungeon_siege.world import (
     spread_groups,
 )
 from titan.errors import InstallNotFoundError, InvalidDataError
+from titan.u5laz.lazarus import own_tanks
 
 LAYERS = {"overworld": "ow-", "underworld": "uw-"}
 """Layer -> how its regions' names start."""
@@ -61,12 +62,12 @@ _SHOWN_SEA = 40.0
 """How many of those metres the picture shows: the rest hides where they end."""
 _TANKS = (
     "logic",
-    "terrain",
     "objects",
-    "britannia_logic",
+    "terrain",
     "britannia_art",
-    "lazarus_logic",
+    "britannia_logic",
     "lazarus_art",
+    "lazarus_logic",
     "map",
 )
 LAYER_PIXELS_PER_METRE = 6.0
@@ -106,6 +107,7 @@ class LazarusMap:
                 "`titan u5laz lazarus-check` lists what it needs"
             )
         self.files = TankSet(install.resources[key] for key in _TANKS)
+        self._own = own_tanks(install.resources)
         try:
             self.map = SiegeMap(self.files, "lazarus")
         except InvalidDataError:
@@ -117,6 +119,11 @@ class LazarusMap:
 
     def __exit__(self, *_exc: object) -> None:
         self.files.close()
+
+    def is_own(self, path: str) -> bool:
+        """Whether the file at *path* is Lazarus's, and not Dungeon Siege's."""
+        tank = self.files.owner(path)
+        return tank is not None and tank.path in self._own
 
     def regions(self) -> list[RegionInfo]:
         """Every region, in number order."""

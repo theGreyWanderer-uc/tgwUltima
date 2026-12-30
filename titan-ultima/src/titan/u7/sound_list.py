@@ -378,6 +378,9 @@ def list_sounds(flavor: Flavor, config: dict) -> list[SoundSetInfo]:
             )
         )
     if layered:
-        for info in _mod_sets(target.patch, flavor.title):
-            (music if info.subject == "music" else sounds).append(info)
+        added = _mod_sets(target.patch, flavor.title)
+        for sets, subject in ((sounds, "sounds"), (music, "music")):
+            # What a mod brings itself is before what it has of the game.
+            at = 0 if mod else len(sets)
+            sets[at:at] = [info for info in added if info.subject == subject]
     return [*sounds, *music]

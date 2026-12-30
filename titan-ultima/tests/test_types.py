@@ -59,7 +59,7 @@ from titan.errors import InvalidDataError, TitanError
 from titan.flex import FlexArchive
 from titan.md.weapons import MD_WEAPONS
 from titan.placed import Thing, thing_rows
-from titan.u5laz.lazarus import LAZARUS_FILES
+from titan.u5laz.lazarus import GAME_FILES, LAZARUS_FILES
 from titan.u6.weapons import U6_WEAPONS
 from titan.u9.flx_writer import write_flx
 from titan.uw2.strings import GameStrings
@@ -105,18 +105,28 @@ _LAZARUS = """
 
 
 def _more_of_lazarus(workspace: Path) -> None:
-    """Templates of the mod's own and of Dungeon Siege's, and a picture of the sword."""
+    """Templates of the mod's own and of Dungeon Siege's, of which it has replaced the well,
+    and a picture of the sword."""
     folder = workspace / "lazarus" / "resources"
     templates = "world/contentdb/templates/"
     rock = '[t:template,n:rock] { [common] { screen_name = "Rock"; } }'
+    well = '[t:template,n:well] { [common] { screen_name = "%s"; } }'
+    make_tank(
+        workspace / "game" / GAME_FILES["logic"][0],
+        {
+            templates + "regular/rocks.gas": rock.encode(),
+            templates + "regular/wells.gas": (well % "Well").encode(),
+            templates + "veteran/rocks.gas": rock.replace("rock", "2w_rock").encode(),
+        },
+    )
     make_tank(
         folder / LAZARUS_FILES["lazarus_logic"],
         {
             templates + "lazarus/things.gas": _LAZARUS.encode(),
             templates + "lazarus/dev/test.gas": rock.replace("rock", "test").encode(),
-            templates + "regular/rocks.gas": rock.encode(),
-            templates + "veteran/rocks.gas": rock.replace("rock", "2w_rock").encode(),
+            templates + "regular/wells.gas": (well % "Dry Well").encode(),
         },
+        priority=1,
     )
     icon = "art/bitmaps/uvl/gui/inventory/b_gui_blade.raw"
     make_tank(folder / LAZARUS_FILES["lazarus_art"], {icon: make_raw()})
@@ -348,7 +358,10 @@ _ITEMS = [SWORD, FIST, ARROW, BOW, SHIRT, GOBLIN, SACK, SACK + 1, TORCH, TORCH +
 _ITEMS += [APPLE, WATER, KEY, 0x10F, DOOR, 0x181, 0x187, 0x18B, 0x1A2]
 SETS: dict[str, list[tuple[str, str, list[int]]]] = {
     # game: the sets, the picture set that shows them, and the numbers of their lines
-    "u5laz": [("objects", "items", [1, 6, 7, 11]), ("dungeon-siege", "items", [14])],
+    "u5laz": [
+        ("objects", "items", [1, 6, 7, 11, 16]),
+        ("dungeon-siege", "items", [14]),
+    ],
     "u6": [*_TILES, ("spells", "", NUMBERS)],
     "md": _TILES,
     **{
@@ -394,6 +407,7 @@ KNOWN: dict[str, dict[tuple[str, int], tuple[str, str, dict]]] = {
         ("objects", 1): (
             "Cure", "spell of circle 2", {"mana": 3, "incantation": "An Nox"},
         ),
+        ("objects", 16): ("Dry Well", "", {"template": "well"}),
         ("dungeon-siege", 14): ("Rock", "", {"template": "rock"}),
     },
     "u6": {
@@ -775,7 +789,13 @@ KNOWN["md"] = {
         "junk", "armour, 2 protection", {"protection": 2, "warmth": 1, "damage": None},
     ),
 }  # fmt: skip
-WITHOUT_PICTURE = {("u5laz", 1), ("u5laz", 6), ("u5laz", 7), ("u5laz", 14)}
+WITHOUT_PICTURE = {
+    ("u5laz", 1),
+    ("u5laz", 6),
+    ("u5laz", 7),
+    ("u5laz", 14),
+    ("u5laz", 16),
+}
 WITHOUT_PICTURE |= {("u6", _FIREBALL), ("u6", _HEAL)}
 WITHOUT_PICTURE |= {(game, n) for game in COUNT for n in (2, 40, 52, 68)}
 WITHOUT_PICTURE |= {("u8", n) for n in (16, 20, 539, 540, 816, 821)}

@@ -1354,7 +1354,7 @@ Ultima VI, VII, Martian Dreams and the first Underworld have the music device ma
 effects; there is no recording of them in the game. For Ultima VII titan lists the recordings Exult
 plays instead: `effects` as an MT-32 makes them, `effects-blaster` as a Sound Blaster does. These
 and `recorded` come from Exult's data folder (`[exult.paths]` in `titan.toml`). A mod's own
-folders of recordings are sets called `mod-sfx`, `mod-music` and so on.
+folders of recordings are sets called `mod-sfx`, `mod-music` and so on, before the game's.
 
 Songs written for an AdLib card (`music-adlib`, all of `u6`) come out as MIDI files with the same
 notes, not with that card's sound.
@@ -1579,7 +1579,7 @@ What **kinds of things** a game has and what holds for all of a kind, wherever t
 
 | Group | Sets of types | Sets of places | Notes |
 |-------|---------------|----------------|-------|
-| `u5laz` (Lazarus) | `objects`, `dungeon-siege` | `places` | Types are the templates that show a name in the game. Places are those the makers named, and where a new game starts; they are only told by region |
+| `u5laz` (Lazarus) | `objects`, `dungeon-siege` | `places` | Types are the templates that show a name in the game: Lazarus's own, with those it has in place of Dungeon Siege's, and the others of Dungeon Siege. Places are those the makers named, and where a new game starts; they are only told by region |
 | `u6`, `md` | `objects`, `tiles`, `spells` (`u6`) | – | From `TILEFLAG`; ten of a light thing, such as gold, weigh as much as it says there. What weapons and armour do is read from the install's `GAME.EXE`: a blow does anything from 1 to its `damage`, less anything from 1 to the `protection` of all the other one wears. `warmth` (`md`) helps against the cold. The spells are in `GAME.EXE` alone: casting one takes its `mana` and at least the level of its `circle`. `range` counts squares, `lasts` the game's minutes. The more someone has of what a spell is `resisted_by`, and the less intelligent the caster, the more often they resist |
 | `uw1`, `uw2` | `objects`, `spells` | – | From `COMOBJ.DAT` and `OBJECTS.DAT`, with the states a thing can be in, from ruined to new. The spells' runes are read from the install's `UW.EXE` or `UW2.EXE`. Casting one from the rune bag takes its `mana` and the level it `needs`, and may fail, less often the higher the Casting skill. Only three spells can last at a time; those that do have the icon the game shows meanwhile, from the gumps `icons`. A creature that resists magic shrugs it off one time in three, two in three or always. In Britannia (`uw2`) only the first three circles work. A few spells have no runes: in `uw1` only creatures and things cast them, in `uw2` nobody does |
 | `u7` | `objects`, `ground`, `spells` | `towns`, `buildings`, `dungeons` (Black Gate), `zones` (Serpent Isle) | A mod's types replace the game's. Of a mod's map no places are known. A spell's words of power are read from `USECODE`, its picture is a page of the spellbook, from the gumps `windows`, and what it throws is in `WEAPONS.DAT`. Casting one takes its `mana`, one of each of its `reagents` and the level it `needs`. `range` counts squares, `lasts` the game's minutes. What a mod has a script of its own for has `changed`: its words of power are the mod's, all else is what the game's own spell does |
@@ -1655,7 +1655,7 @@ titan reads. They only show; nothing in a save is changed. [`u7 flags-set`](#u7-
 |-------|---------------|--------------------------|-------|
 | `u6` | `talk`, `quest` | Eight for each person: 8 times their number, and the flag. `Iolo: met` is the first of a person's | Which words one has to say, from the conversations. `quest` has the two the game keeps elsewhere. `about` says what the game's program does with the few it looks at itself |
 | `md` | `talk` | As in `u6` | Also those only the game's program uses. `about` says when the program turns a flag on, what it does then, and what switching it doesn't do |
-| `u7` | `global` | From Exult's lists (`exult_bg.flx`, `exult_si.flx`) and a mod's `autonotes.txt`; else after who sets it | With the note Exult's notebook has for it, the scripts of the game or mod, the `person` it is about, its `town`, and what it does in the story (`about`), from titan's own notes. `--save` also takes an original `GAMEnn.U7` |
+| `u7` | `global` | From Exult's lists (`exult_bg.flx`, `exult_si.flx`) and a mod's `autonotes.txt`; else after who sets it | With the note Exult's notebook has for it, the scripts of the game or mod, the `person` it is about, its `town`, and what it does in the story (`about`), from titan's own notes. A mod's own flags come first, with the mod as their `town`; in a mod with another story than the game's, the rest are `From The Black Gate` or `From Serpent Isle`. `--save` also takes an original `GAMEnn.U7` |
 | `u8` | `global` | The names in the game's scripts | Some hold a number, not just on or off (`highest`) |
 | `u9` | `global` | After the object whose trigger sets it. The eight shrines have names | What a new game starts with isn't in a file, so only a save's have a value |
 
@@ -1732,11 +1732,11 @@ a game without one of the four has no commands for it.
 
 | Group | Books & signs | Names & game text | Conversations | Scripts |
 |-------|---------------|-------------------|---------------|---------|
-| `u5laz` | `books` | `objects` | `people` | `skrit`: the source files as they are |
+| `u5laz` | `books` | `objects`; `dungeon-siege` | `people` | `skrit`: the source files as they are; `dungeon-siege` |
 | `u6` | `books` | `objects` | `people` | |
 | `md` | `books` | `objects`, `scenes` | `people` | |
 | `uw1`, `uw2` | `books`, `signs` | `objects`, `textures`, `messages`, `menus`, `conditions`, `spells`, `talk`, `events`, `debug`, `scenes` | `people` | `people`: the conversations' programs |
-| `u7` | `books`, `scrolls`, `signs`, `plaques`, `graves` (`bg`) | `objects`, `variants`, `messages` | `people` | `usecode` |
+| `u7` | `books`, `scrolls`, `signs`, `plaques`, `graves` (`bg`); `unchanged` | `objects`, `variants`, `messages` | `people`; `unchanged` | `usecode`; `unchanged` |
 | `u8` | `books`, `scrolls`, `plaques`, `graves` | `objects`, `credits`, `quotes` | `people` | `usecode` |
 | `uo` | | `messages` (also `messages-deu`, ...), `objects`, `ground`, `skills`, `words`, `interface` | | |
 | `u9` | `books` (also `books-de`, ...) | `objects`, `messages` | `people` | `triggers` |
@@ -1745,6 +1745,14 @@ Ultima VII's and VIII's books and conversations are in their scripts, so titan f
 to find them. Ultima Online's are the server's. What leads to what in Ultima IX's conversations is
 in the program itself: titan shows a person's lines in the order the game stores them, with who says
 each one where `text.dat` tells.
+
+With an Ultima VII mod that has scripts of its own, the sets have what the mod changes or adds, and
+`unchanged` has what is still the game's: Exult keeps it, but a mod with a story of its own may not
+use it. A mod has only the sets of books it has something for (`signs`, but no `graves`), and one that
+writes nothing has the game's, without `unchanged`.
+
+Lazarus runs on Dungeon Siege and uses some of its things and scripts. Those are in `dungeon-siege`,
+and `objects` and `skrit` have Lazarus's own. A number means the same thing in both sets.
 
 How a conversation reads:
 
@@ -1835,7 +1843,8 @@ the `u5laz`, `uw1`, `uw2` and `u9` groups; the other games have none. They need 
 
 Ultima IX's models have the numbers the game uses. Dungeon Siege's have only names, so titan
 numbers those of a set by name; the name in the list is what the game calls the thing, then the
-model's own.
+model's own. Lazarus uses many of Dungeon Siege's models for something else: its names come first
+("Orc, Orc General, Krug Scout and 10 more").
 
 ---
 

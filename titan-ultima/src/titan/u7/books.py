@@ -8,13 +8,13 @@ their shape's, with more texts in it; those come after the shape's here, from nu
 
 from __future__ import annotations
 
-__all__ = ["MORE", "BookKind", "read_books"]
+__all__ = ["MORE", "BookKind", "Reading", "read_books", "text_there"]
 
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Callable, Mapping
+from typing import Callable
 
-from titan.u7.flag_uses import find_flag_uses
+from titan.u7.flag_uses import find_callers
 from titan.u7.function_names import function_shape
 from titan.u7.usecode_analysis import U7UsecodeWorld
 from titan.u7.usecode_run import Shown, UsecodeRunner
@@ -38,6 +38,7 @@ class Reading:
     """``*`` starts a page, a new line a line."""
     function: int
     quality: int
+    shape: int
 
 
 @dataclass
@@ -96,9 +97,9 @@ def read_books(
         name = name_of(shape) or f"shape {shape}"
         kind = kinds.setdefault(name, BookKind(name))
         kind.shapes.append(shape)
-        _add(kind, function, _readings(runner, function, shape))
+        _add(kind, function, shape, _readings(runner, function, shape))
     if others:
-        callers: Mapping[int, frozenset[int]] = find_flag_uses(usecode)[1]
+        callers = find_callers(usecode, others)
         books = max(
             (k for k in kinds.values() if "book" in k.name.casefold()),
             key=lambda k: len(k.texts),
@@ -110,11 +111,18 @@ def read_books(
             if kind is None:
                 kind = books = kinds.setdefault("book", BookKind("book"))
             shape = kind.shapes[0] if kind.shapes else 0
-            _add(kind, function, _readings(runner, function, shape))
+            _add(kind, function, shape, _readings(runner, function, shape))
     return [kind for kind in kinds.values() if kind.texts]
 
 
-def _add(kind: BookKind, function: int, shown: Mapping[int, Shown]) -> None:
+def text_there(runner: UsecodeRunner, reading: Reading) -> str:
+    """What a thing with *reading* says by the functions *runner* has, which can be those of the
+    game without its mod; ``""`` for nothing."""
+    shown = runner.run(reading.function, reading.shape, reading.quality)
+    return _plain(shown) if shown else ""
+
+
+def _add(kind: BookKind, function: int, shape: int, shown: dict[int, Shown]) -> None:
     """Add what *function* shows to *kind*, but for what is there already."""
     there = {reading.text for reading in kind.texts.values()}
     functions = {reading.function for reading in kind.texts.values()}
@@ -122,4 +130,4 @@ def _add(kind: BookKind, function: int, shown: Mapping[int, Shown]) -> None:
     for quality, what in shown.items():
         text = _plain(what)
         if text.replace("*", "").strip() and (text not in there or not first):
-            kind.texts[first + quality] = Reading(text, function, quality)
+            kind.texts[first + quality] = Reading(text, function, quality, shape)
