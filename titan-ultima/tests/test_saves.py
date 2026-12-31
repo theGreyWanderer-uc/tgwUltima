@@ -80,7 +80,7 @@ def test_u8_save_browse_accepts_a_slot(
     assert seen["compare"] == saves / "U8SAVE.000"
 
 
-@pytest.mark.parametrize("game", ["u6", "md"])
+@pytest.mark.parametrize("game", ["u6", "se", "md"])
 def test_dos_games_list_their_savegame_folder(tmp_path: Path, game: str) -> None:
     config = {game: {"game": {"base": tmp_path.as_posix()}}}
     assert _meta.list_saves(game, config) == []
@@ -91,6 +91,21 @@ def test_dos_games_list_their_savegame_folder(tmp_path: Path, game: str) -> None
     assert save.path == tmp_path / "SAVEGAME" and save.slot == str(save.path)
     assert _meta.resolve_save(game, save.slot, config) == save.path
     assert _meta.resolve_save(game, None, config) is None
+
+
+@pytest.mark.parametrize("game, inside", [("se", "SAVAGE"), ("md", "MARTIAN")])
+def test_the_base_can_be_the_folder_the_game_is_in(
+    tmp_path: Path, game: str, inside: str
+) -> None:
+    config = {game: {"game": {"base": tmp_path.as_posix()}}}
+    save = tmp_path / inside / "SAVEGAME"
+    kept = tmp_path / "cloud_saves" / inside / "SAVEGAME"
+    for folder in (save, kept):
+        folder.mkdir(parents=True)
+        (folder / "OBJLIST").write_bytes(b"")
+    assert [found.path for found in _meta.list_saves(game, config)] == [kept, save]
+    config[game]["paths"] = {"savegame": save.as_posix()}
+    assert [found.path for found in _meta.list_saves(game, config)] == [kept, save]
 
 
 def test_u9_lists_archives_and_keeps_unreadable_ones(tmp_path: Path) -> None:

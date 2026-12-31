@@ -1,5 +1,5 @@
 """The kinds of creatures of a game with Ultima VI's engine: the ``monsters`` of
-:mod:`titan.u6.people_list` and of Martian Dreams' module like it.
+:mod:`titan.u6.people_list` and of the modules like it of Martian Dreams and Savage Empire.
 
 How strong they are and what they may have with them is in ``GAME.EXE`` (:mod:`titan.u6.monsters`);
 where they stand and which eggs bring them, in the files of a new game. People are among them,
@@ -41,13 +41,13 @@ _CERTAIN = 255
 
 @dataclass(frozen=True)
 class EngineMonsters:
-    """What differs between the two games."""
+    """What differs between the games."""
 
     tables: MonsterTables
     traits: Callable[[MonsterKind, Mapping[int, str]], Mapping[str, object]]
     """What is special about a kind, given the names of the spells."""
-    experience: Callable[[MonsterKind], int]
-    """What killing one is worth."""
+    experience: Callable[[MonsterKind], Optional[int]]
+    """What killing one is worth; ``None`` if nobody gets anything for it."""
     gaits: Mapping[int, tuple[Gait, ...]]
     immortal: Collection[int]
     """Those that no blow kills, by their objects."""
@@ -57,6 +57,8 @@ class EngineMonsters:
     left_out: Collection[int] = ()
     names: Mapping[str, str] = field(default_factory=dict)
     """What to call those whose own name says nothing in a list."""
+    always_has: Mapping[int, tuple[tuple[int, int], ...]] = field(default_factory=dict)
+    """What a creature always has with it, by its object: other objects, and how many."""
 
 
 def monster_things(
@@ -115,7 +117,20 @@ def monster_things(
                     brought_by=brought[kind] or None,
                     maps=[t for n, t in enumerate(titles) if n in where.get(kind, ())],
                 ),
-                contents=tuple(_belongings(monster, name_of, find)),
+                contents=(
+                    *(
+                        Thing(
+                            obj_n,
+                            name_of(obj_n),
+                            frame=0,
+                            note="always" if amount == 1 else f"always {amount}",
+                            details=words(amount=amount if amount > 1 else None),
+                            picture=find(obj_n, 0),
+                        )
+                        for obj_n, amount in game.always_has.get(kind, ())
+                    ),
+                    *_belongings(monster, name_of, find),
+                ),
                 picture=find(kind, frame),
             ),
         )

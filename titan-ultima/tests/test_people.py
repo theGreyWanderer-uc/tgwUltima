@@ -12,13 +12,21 @@ from pathlib import Path
 import pytest
 import typer.main
 
-from tests.md_fixtures import initial_martian_objlist, martian_library, resource_library
+from tests.engine_fixtures import (
+    EGGS,
+    ENGINE_GAMES,
+    FIRST_TALK,
+    engine_folder,
+    new_objlist,
+    packed_file,
+)
+from tests.md_fixtures import martian_library
 from tests.moving_fixtures import u8_moves
 from tests.script_fixtures import u8_class, u8_engine, u8_text
 from tests.test_archives import _library
 from tests.test_dos_program import dos_program, packed_program
 from tests.test_palette_list import workspace as workspace
-from tests.test_pictures import _lzw, _psd, _u7_file, _u7_shape, _u8_shape
+from tests.test_pictures import _psd, _u7_file, _u7_shape, _u8_shape
 from tests.test_placed import BREAD, CHEST, GOBLIN, KEY, WALL, _lazarus, _options, _run
 from tests.test_placed import _configured as _placed_install
 from tests.test_placed import _ireg, _ireg_holding, _u6_block, _u6_object, _u7_start
@@ -41,6 +49,7 @@ from titan.cli import app
 from titan.errors import TitanError
 from titan.md.monster_list import MD_TABLES
 from titan.placed import PlacedSet, Thing, numbered, thing_rows
+from titan.se.monster_list import SE_TABLES
 from titan.u6.actor import OFFSET_HP, OFFSET_STATUS_FLAGS, OFFSET_STRENGTH
 from titan.u6.monsters import U6_TABLES
 from titan.u9.flx_writer import write_flx
@@ -50,6 +59,7 @@ LISTED = {
     "u5laz": SUBJECTS,
     "u6": SUBJECTS,
     "md": SUBJECTS,
+    "se": SUBJECTS,
     "uw1": ("npcs", "monsters"),
     "uw2": ("npcs", "monsters"),
     "u7bg": SUBJECTS,
@@ -116,11 +126,12 @@ _DRAGON = {
 }  # fmt: skip
 
 
-def _tile_people(folder: Path, *, martian: bool) -> None:
-    wrap = resource_library if martian else _lzw
-    egg = 466 if martian else 335
-    state = initial_martian_objlist() if martian else bytearray(0x1C72)
-    actors = _actors(state)
+_TABLES = {"u6": U6_TABLES, "md": MD_TABLES, "se": SE_TABLES}
+
+
+def _tile_people(folder: Path, game_id: str) -> None:
+    egg = EGGS[game_id]
+    actors = _actors(new_objlist(game_id))
     # What somebody carries is in the block of the map they started on.
     surface = _u6_block(
         _u6_object(5, 0, 1, status=0x10), _u6_object(300, 500, 4, status=1),
@@ -129,21 +140,23 @@ def _tile_people(folder: Path, *, martian: bool) -> None:
         _u6_object(302, 502, egg, quality=100), _u6_object(0, 0, 2, inside=4),
     )  # fmt: skip
     below = _u6_block() * 5 + actors
-    (folder / "LZOBJBLK").write_bytes(wrap(surface + _u6_block() * 63))
-    (folder / "LZDNGBLK").write_bytes(wrap(below))
-    (folder / "SAVEGAME" / "OBJLIST").write_bytes(
-        _actors(initial_martian_objlist() if martian else bytearray(0x1C72))
-    )
+    for name, data in (("LZOBJBLK", surface + _u6_block() * 63), ("LZDNGBLK", below)):
+        (folder / name).write_bytes(packed_file(game_id, data))
+    (folder / "SAVEGAME" / "OBJLIST").write_bytes(actors)
     day = [_make_entry(20, 0, 0x91, 11, 21, 0), _make_entry(6, 0, 0x8F, 10, 20, 0)]
     (folder / "SCHEDULE").write_bytes(_make_schedule(256, {5: day}))
-    image = creatures(MD_TABLES if martian else U6_TABLES, {9: _DRAGON})
-    program = dos_program(image) if martian else packed_program(image)
+    image = creatures(_TABLES[game_id], {9: _DRAGON})
+    program = packed_program(image) if game_id == "u6" else dos_program(image)
     (folder / "GAME.EXE").write_bytes(program)
     talk = {0: b"\xff\5Iolo_Arbalest\xf1\xf2"}
-    if martian:
-        (folder / "TALK.LZC").write_bytes(martian_library(list(talk.values())))
-        faces: list[bytes | None] = [None] * 5 + [_u7_shape(5)]
-        (folder / "MDFACES.LZC").write_bytes(martian_library(faces))
+    if game_id != "u6":
+        before = [None] * (5 - FIRST_TALK[game_id]) if game_id == "se" else []
+        talks = martian_library([*before, *talk.values()])
+        (folder / "TALK.LZC").write_bytes(talks)
+        # The Avatar's is number 1 in Martian Dreams, 0 in Savage Empire.
+        name, first = ("MDFACES.LZC", 0) if game_id == "md" else ("FACES.LZC", 1)
+        faces = martian_library([*[None] * (5 - first), _u7_shape(5)])
+        (folder / name).write_bytes(faces)
         return
     (folder / "CONVERSE.A").write_bytes(_library(talk, sized=False))
     (folder / "PORTRAIT.A").write_bytes(
@@ -364,9 +377,8 @@ def _configured(
         return config_path, config, _meta.list_flavors(game_id, config)[0]
     config_path, config, flavor = _placed_install(game_id, workspace, monkeypatch)
     base = workspace / "game"
-    if game_id in ("u6", "md"):
-        martian = game_id == "md"
-        _tile_people(base / "MARTIAN" if martian else base, martian=martian)
+    if game_id in ENGINE_GAMES:
+        _tile_people(engine_folder(base, game_id), game_id)
     elif game_id in ("uw1", "uw2"):
         data = base / "DATA"
         (data / "OBJECTS.DAT").write_bytes(_creatures())
@@ -456,6 +468,13 @@ LINES = {
         ("npcs", "people"): [
             (1, "Avatar", "junk", (0, 0, 0)), (2, "Spector", "junk", (1, 0, 0)),
             (3, "Nellie Bly", "junk", (2, 0, 0)), *IOLO,
+        ],
+        ("schedules", "people"): [(5, "Iolo Arbalest", "sleep, wander", None)],
+        ("monsters", "monsters"): CREATURES,
+    },
+    "se": {
+        ("npcs", "people"): [
+            (1, "Avatar", "junk", (0, 0, 0)), *IOLO, (9, "Triolo", "junk", (1, 0, 0)),
         ],
         ("schedules", "people"): [(5, "Iolo Arbalest", "sleep, wander", None)],
         ("monsters", "monsters"): CREATURES,
@@ -591,6 +610,18 @@ KNOWN = {
             "", None, (2, 0),
         ),
     },
+    "se": {
+        ("npcs", "people", 9): Known({"in_party": True}, "surface"),
+        ("npcs", "people", 5): Known(SWORDSMAN, "surface", ["sword"], (1, 0), (4, 0)),
+        ("schedules", "people", 5): Known(
+            {"map": "Surface"}, "surface", ["20:00 sleep", "06:00 wander"], (1, 0), (4, 0)
+        ),
+        ("monsters", "monsters", 9): Known(
+            {"flies": True, "experience": 70, "standing_there": 1, "brought_by": 2,
+             "maps": "Surface, Underground level 0"},
+            "", None, (2, 0),
+        ),
+    },
     "uw1": {
         ("npcs", "people", 1006): Known(
             {"map": "Level 1", **SHAK}, "level:1", None, (GOBLIN, 0), (1, 0)
@@ -655,6 +686,7 @@ STEPS = {
     "u5laz": [("06:55", None, "region:doom1"), ("20:00", None, "region:doom1")],
     "u6": [("20:00", (11, 21, 0), "surface"), ("06:00", (10, 20, 0), "surface")],
     "md": [("20:00", (11, 21, 0), "surface"), ("06:00", (10, 20, 0), "surface")],
+    "se": [("20:00", (11, 21, 0), "surface"), ("06:00", (10, 20, 0), "surface")],
     "u7bg": [("06:00", (301, 401, 1), "0"), ("12:00", (300, 400, 1), "0")],
     "u7si": [("06:00", (301, 401, 1), "0"), ("12:00", (300, 400, 1), "0")],
     # A walk to a marker, and one to a marker there isn't.
@@ -720,7 +752,8 @@ def test_how_often_a_monster_has_something(
 @pytest.mark.parametrize(
     ("game_id", "save"),
     [
-        ("u6", "SAVEGAME"), ("md", "MARTIAN/SAVEGAME"), ("u7bg", "../exult00bg.sav"),
+        ("u6", "SAVEGAME"), ("md", "MARTIAN/SAVEGAME"), ("se", "SAVAGE/SAVEGAME"),
+        ("u7bg", "../exult00bg.sav"),
         ("u8", "ENGLISH/U8SAVE.001"), ("u9", "u9game1.sav"),
     ],
 )  # fmt: skip
@@ -782,6 +815,7 @@ def test_a_mods_people(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None
         ("u6", "SCHEDULE", ["npcs", "monsters"]),
         ("u6", "GAME.EXE", ["npcs", "schedules"]),
         ("md", "MARTIAN/LZOBJBLK", []),
+        ("se", "SAVAGE/SCHEDULE", ["npcs", "monsters"]),
         ("uw1", "DATA/OBJECTS.DAT", ["npcs", "npcs"]),
         ("uw2", "DATA/LEV.ARK", []),
         ("u7bg", "STATIC/MONSTERS.DAT", ["npcs", "schedules"]),
@@ -808,6 +842,7 @@ def test_people_without_the_files_that_name_them(
     for game_id, gone, where, line in (
         ("u6", ["CONVERSE.A", "PORTRAIT.A"], ("npcs", "people"), (5, "sword", None)),
         ("md", ["MARTIAN/TALK.LZC"], ("npcs", "people"), (5, "sword", (5, 0))),
+        ("se", ["SAVAGE/TALK.LZC"], ("npcs", "people"), (5, "sword", (4, 0))),
         ("uw1", ["DATA/STRINGS.PAK"], ("monsters", "monsters"), (GOBLIN, "#70", None)),
         ("uw2", ["DATA/CHARHEAD.GR"], ("npcs", "people"), (6, "Shak", None)),
         ("u7bg", ["STATIC/FACES.VGA"], ("npcs", "people"), (0, "Iolo", None)),
@@ -830,6 +865,7 @@ def test_people_without_the_files_that_name_them(
         ("u6", "SCHEDULE", b"short", "schedules"),
         ("u6", "GAME.EXE", b"short", "monsters"),
         ("md", "MARTIAN/GAME.EXE", dos_program(bytes(500)), "monsters"),
+        ("se", "SAVAGE/LZDNGBLK", b"short", "npcs"),
         ("uw1", "DATA/OBJECTS.DAT", b"short", "monsters"),
         ("u7bg", "STATIC/MONSTERS.DAT", b"\5short", "monsters"),
         ("u8", "ENGLISH/SAVEGAME/U8SAVE.000", b"short", "npcs"),

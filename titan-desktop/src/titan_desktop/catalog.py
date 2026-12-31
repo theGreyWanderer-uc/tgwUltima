@@ -163,7 +163,15 @@ _CARDS: tuple[_Card, ...] = (
         "#2FA36B",
         blurb="Tiles, maps, libraries, conversations, books and saves.",
     ),
-    _Card("se", "Savage Empire", "Worlds of Ultima", "SE", 1990, "#6FA83A"),
+    _Card(
+        "se",
+        "Savage Empire",
+        "Worlds of Ultima",
+        "SE",
+        1990,
+        "#6FA83A",
+        blurb="Maps of the valley and its caves, people, creatures, conversations, pictures and music.",
+    ),
     _Card(
         "md",
         "Martian Dreams",

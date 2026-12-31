@@ -7,6 +7,7 @@ import pytest
 
 from titan.md.palette import build_martian_palette
 from titan.protocols import Palette
+from titan.se.palette import build_savage_palette
 from titan.u6.palette import U6Palette
 from titan.u7.palette import U7Palette
 from titan.u8.palette import U8Palette, U8PaletteError
@@ -17,6 +18,7 @@ from titan.uw2.palette import UW2Palette
 PALETTES = {
     "u6": lambda: U6Palette(),
     "md": lambda: build_martian_palette(U6Palette()),
+    "se": lambda: build_savage_palette(U6Palette()),
     "u7": lambda: U7Palette(),
     "u8": lambda: U8Palette(),
     "u9": lambda: U9Palette.parse(bytes(EXPECTED_SIZE)),

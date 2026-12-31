@@ -12,7 +12,7 @@ from titan._meta import SaveInfo
 
 
 def list_saves(config: dict) -> list[SaveInfo]:
-    return list_folder_save(config, "md")
+    return list_folder_save(config, "md", "MARTIAN")
 
 
 def resolve_save(value: Optional[str], config: dict) -> Optional[Path]:

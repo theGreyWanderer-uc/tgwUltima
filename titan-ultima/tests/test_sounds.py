@@ -45,8 +45,8 @@ from titan.u7.sound import VocDecoder
 from titan.u9.flx_writer import write_flx
 from titan.uw2.strings import GameStrings
 
-GAMES = ["u5laz", "u6", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
-WITHOUT_SOUNDS = ("u6", "md")
+GAMES = ["u5laz", "u6", "se", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
+WITHOUT_SOUNDS = ("u6", "md", "se")
 
 RATE = 8000
 WAV = wav_file(b"\x80" * 4000, RATE).data
@@ -271,6 +271,11 @@ def _configured(
         (folder / "MDD_MUS.LZC").write_bytes(martian_library([TITLED]))
         own = b"\1" + b"Frog      ".ljust(246, b"\1") + bytes([0x58 + 1])
         (folder / "MD.TIM").write_bytes(martian_library([own]))
+    elif game_id == "se":
+        folder = base / "SAVAGE"
+        (folder / "MUSIC.LZC").write_bytes(martian_library([SONG, None, TITLED]))
+        own = b"\1" + b"Frog      ".ljust(246, b"\1") + bytes([0x58 + 1])
+        (folder / "SAVAGE.TIM").write_bytes(martian_library([own]))
     elif game_id in ("uw1", "uw2"):
         (base / "CUTS").mkdir()
         folder = base / "SOUND"
@@ -414,6 +419,10 @@ SETS: dict[str, dict[str, dict[str, list[tuple[int, str, float, str]]]]] = {
             "music": [(0, "", 0.5, ""), (2, "Dawn", 0.5, "")],
             "introduction": [(0, "", 0.5, "")],
         },
+    },
+    "se": {
+        "sounds": {},
+        "music": {"music": [(0, "", 0.5, ""), (2, "3.21 Dawn", 0.5, "")]},
     },
     "uw1": {
         "sounds": {
@@ -579,7 +588,9 @@ def test_a_games_sets_all_have_keys_and_titles_of_their_own(
             assert len({info.title for info in sets}) == len(sets)
 
 
-@pytest.mark.parametrize("game_id, key", [("u7bg", "music"), ("md", "music")])
+@pytest.mark.parametrize(
+    "game_id, key", [("u7bg", "music"), ("md", "music"), ("se", "music")]
+)
 def test_a_games_own_timbres_choose_the_instrument(
     game_id: str, key: str, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

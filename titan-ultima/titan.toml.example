@@ -112,6 +112,22 @@ savegame  = "cloud_saves/SAVEGAME"
 # savegame   = "SAVEGAME"
 # objlist    = "SAVEGAME/OBJLIST"
 #
+# [se.game]
+# # Detected by `titan setup`; accepts SAVAGE itself or the folder it is in.
+# base = "C:/Path/To/The Savage Empire/SAVAGE"
+#
+# [se.paths]
+# # Resource inventory written by setup; relative to [se.game].base.
+# palette  = "SEPAL"
+# lzmap    = "LZMAP"
+# chunks   = "CHUNKS"
+# maptiles = "MAPTILES.VGA"
+# objtiles = "OBJTILES.VGA"
+# talk     = "TALK.LZC"
+# look     = "LOOK.LZC"
+# savegame = "SAVEGAME"
+# objlist  = "SAVEGAME/OBJLIST"
+#
 # [md.game]
 # # Detected by `titan setup`; accepts MARTIAN itself or its installation parent.
 # base = "C:/Path/To/Martian Dreams/MARTIAN"

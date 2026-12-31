@@ -8,6 +8,14 @@ work for the next release.
 
 ## [Unreleased]
 
+### New game
+
+- **The Savage Empire** (`titan se`), the first of the Worlds of Ultima: draw the valley and its caves with
+  everything and everyone on them, see who lives there and what they do all day, read all the
+  conversations, and look at creatures, portraits, animations and story pictures. The music, the
+  weapons and armour, the eggs and what they bring, saves and story flags are there too.
+  `titan setup` finds the game, from GOG or anywhere else.
+
 ### Fixed
 
 - **Ultima VII mods come first in their own lists:** a mod's conversations, books, signs and scripts
@@ -18,6 +26,9 @@ work for the next release.
   tells a story of its own no longer has names from the game's story on its flags.
 - **Music and sounds of Ultima VII mods:** the recordings a mod brings are listed before the game's.
 - Books and signs of Ultima VII open faster.
+- **Martian Dreams' objects** no longer have a second "cabinet" and "broken strap" (467 and 491),
+  which the game doesn't use.
+- **Martian Dreams' saves** are also found when titan is set to the folder that `MARTIAN` is in.
 - **Ultima V: Lazarus comes before Dungeon Siege in its lists:** the names of things and the scripts of
   Dungeon Siege, which Lazarus runs on, are in a set of their own, `dungeon-siege`. A 3D model that
   both games use has Lazarus's names first: "Orc" before "Krug Scout". The 28 kinds of things

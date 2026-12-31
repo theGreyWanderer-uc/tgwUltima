@@ -12,7 +12,7 @@ __all__ = ["list_people"]
 from pathlib import Path
 from typing import Optional
 
-from titan._archive_list import install_of
+from titan._archive_list import files, install_of
 from titan._meta import Flavor, PlacedSetInfo
 from titan.md.actor import martian_faces, parse_martian_actors
 from titan.md.game_profile import MD_PROFILE, resolve_martian_directory
@@ -21,6 +21,7 @@ from titan.md.map_list import list_maps
 from titan.md.monster_list import MD_MONSTERS
 from titan.md.references import MARTIAN_ACTIVITIES, read_martian_names
 from titan.u6.people_list import EnginePeople, engine_people
+from titan.u6.picture_list import speaker_names
 
 
 def _party(objlist: bytes) -> dict[int, str]:
@@ -46,7 +47,7 @@ def list_people(
             lambda: read_martian_names(root),
             parse_martian_actors,
             _party,
-            ("TALK.LZC",),
+            lambda: speaker_names(files(root, "TALK.LZC")),
             ("MDFACES.LZC",),
             0,
             MARTIAN_ACTIVITIES,

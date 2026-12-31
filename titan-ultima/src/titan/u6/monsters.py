@@ -1,10 +1,10 @@
-"""The kinds of creatures in the programs of Ultima VI and Martian Dreams: how strong each is
+"""The kinds of creatures in the programs with Ultima VI's engine: how strong each is
 when it comes, whose side it's on, what is special about it, and what it may have with it.
 
 No file but ``GAME.EXE`` has this. The tables stand one after the other there, first the
 object number of each kind, and titan finds them by how that one begins. Where each table is
-and what the flags mean is from the public projects ``u6-decompiled`` and ``u6md-decompiled``;
-no code or text is from there, and the numbers are read from the player's own file.
+and what the flags mean is from the public projects ``u6-decompiled``, ``u6md-decompiled`` and
+``u6se-decompiled``; no code or text is from there, and the numbers are read from the player's own file.
 
 Example::
 

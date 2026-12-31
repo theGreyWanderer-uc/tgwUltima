@@ -1,4 +1,4 @@
-"""The weapons and armour in the programs of Ultima VI and Martian Dreams
+"""The weapons and armour in the programs of Ultima VI, Martian Dreams and Savage Empire
 (titan.u6.weapons), and what the lists say of them (titan.u6.type_list). The lists
 themselves are in test_types.py."""
 
@@ -11,6 +11,7 @@ import pytest
 
 from titan.errors import InvalidDataError
 from titan.md.weapons import MD_WEAPONS
+from titan.se.weapons import SE_WEAPONS
 from titan.u6.type_list import _fights
 from titan.u6.weapons import U6_WEAPONS, EngineWeapons, Weapons, read_weapons
 
@@ -34,12 +35,12 @@ def arms(game: EngineWeapons, **known: Mapping[int, int]) -> bytes:
     return image + bytes(5)
 
 
-@pytest.mark.parametrize("game", [U6_WEAPONS, MD_WEAPONS])
+@pytest.mark.parametrize("game", [U6_WEAPONS, MD_WEAPONS, SE_WEAPONS])
 def test_the_tables_of_a_program(game: EngineWeapons) -> None:
     known = {
         "damage": {0x29: 15, 0x1FF: 255},
         "reach": {0x29: 4},
-        "protection": {3: 1, 0x1FE: 10},
+        "protection": {n: n % 9 for n in game.protection.first[-2:]},
         "warmth": {1: 2},
         "loaded_with": {0x29: 0x39, 0x2A: -2},
     }
@@ -51,7 +52,7 @@ def test_the_tables_of_a_program(game: EngineWeapons) -> None:
     assert found.damage[game.damage.first[1]] in (0, 15)
 
 
-@pytest.mark.parametrize("game", [U6_WEAPONS, MD_WEAPONS])
+@pytest.mark.parametrize("game", [U6_WEAPONS, MD_WEAPONS, SE_WEAPONS])
 def test_a_program_with_other_weapons(game: EngineWeapons) -> None:
     image = arms(game)
     with pytest.raises(InvalidDataError, match="another version"):
@@ -62,9 +63,16 @@ def test_a_program_with_other_weapons(game: EngineWeapons) -> None:
         read_weapons(image[: end + last.skipped + 3], game)
 
 
-NAMES = {0x37: "arrow", 0x38: "bolt", 0x39: "pistol round", 0x3A: "shotgun shell"}
+NAMES = {
+    0x2D: "bullet",
+    0x37: "arrow",
+    0x38: "bolt",
+    0x39: "pistol round",
+    0x3A: "shotgun shell",
+}
 SWORD, CLUB, GLASS, CANNON, OIL, POWDER = 0x2B, 0x22, 0x30, 0xDD, 0x53, 0x5B
 PISTOL, SHOTGUN, COMBINE, HEAT_RAY, BELT = 0x29, 0x2B, 0x2D, 0xF0, 0x5A
+RIFLE, GRENADE, SHIELD = 0x1F, 0x89, 0x0D
 
 
 @pytest.mark.parametrize(
@@ -111,12 +119,28 @@ PISTOL, SHOTGUN, COMBINE, HEAT_RAY, BELT = 0x29, 0x2B, 0x2D, 0xF0, 0x5A
         }),
         (MD_WEAPONS, 0x28, 0, "weapon, 1 damage", {"ammunition": []}),
         (MD_WEAPONS, BELT, 0, "", {"warmth": 12, "worn": "body"}),
+        # Its blows never miss, whatever the program works out first.
+        (SE_WEAPONS, RIFLE, 0, "weapon, 1 to 20 damage", {
+            "ammunition": ["bullet"], "range": 6, "hits_by": None, "worn": "two hands",
+        }),
+        (SE_WEAPONS, 0x2D, 0, "ammunition", {}),
+        (SE_WEAPONS, GRENADE, 0, "weapon", {
+            "thrown": True, "special": "explodes: 1 to 20 damage to all around",
+        }),
+        (SE_WEAPONS, SHIELD, 0, "armour, 3 protection", {"worn": "left hand"}),
     ],
 )  # fmt: skip
 def test_what_is_said_of_them(
     game: EngineWeapons, number: int, tile: int, note: str, said: dict
 ) -> None:
     dreams = game is MD_WEAPONS
+    savage = Weapons(
+        damage={RIFLE: 20, GRENADE: 0},
+        reach={RIFLE: 6},
+        protection={SHIELD: 3},
+        warmth={},
+        loaded_with={},
+    )
     weapons = (
         Weapons(
             damage={0x28: 1, PISTOL: 15, SHOTGUN: 20, COMBINE: 30, HEAT_RAY: 20},
@@ -136,6 +160,8 @@ def test_what_is_said_of_them(
             loaded_with={},
         )
     )  # fmt: skip
+    if game is SE_WEAPONS:
+        weapons = savage
     notes, facts = _fights(number, tile, weapons, game, NAMES.__getitem__)
     assert ", ".join(filter(None, notes)) == note
     assert {name: facts.get(name) for name in said} == said
@@ -144,7 +170,7 @@ def test_what_is_said_of_them(
 def test_every_weapon_has_words_that_fit_its_game() -> None:
     """Where something special is said, it's of something in the tables."""
     assert {*U6_WEAPONS.ammunition} == {0x29, 0x2A, 0x32, 0x36}
-    for game in (U6_WEAPONS, MD_WEAPONS):
+    for game in (U6_WEAPONS, MD_WEAPONS, SE_WEAPONS):
         for facts in game.facts.values():
             assert facts.keys() <= {
                 "always_hits", "hits_by", "special", "thrown", "comes_back", "range",

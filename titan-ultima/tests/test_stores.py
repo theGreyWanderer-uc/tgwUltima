@@ -194,6 +194,8 @@ def test_every_game_with_installs_is_in_the_catalogue() -> None:
         ("Ultima Underworld II: Labyrinth of Worlds", {"uw2"}),
         ("Ultima™ 6: The False Prophet", {"u6"}),
         ("Worlds of Ultima: Martian Dreams", {"md"}),
+        ("Worlds of Ultima™: The Savage Empire", {"se"}),
+        ("The Savage Empire", {"se"}),
         ("Ultima™ 8 Gold Edition", {"u8"}),
         ("Ultima Online", {"uo"}),
         ("Dungeon Siege", {"u5laz"}),

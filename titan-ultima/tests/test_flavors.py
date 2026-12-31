@@ -366,6 +366,17 @@ def test_u6_and_md_maps_are_the_surface_and_five_levels(workspace) -> None:
     ]
     assert maps[3].args == {"full": "false", "dungeon": "2"}
 
+    se = workspace / "se" / "SAVAGE"
+    se.mkdir(parents=True)
+    for name in ("SEPAL", "CHUNKS", "MAPTILES.VGA", "LZMAP"):
+        (se / name).write_bytes(b"\0")
+    config = {"se": {"game": {"base": str(se.parent)}}}
+    maps = _meta.list_maps(_only_flavor("se", config), config)
+    # Nobody gets to the other two levels.
+    assert [m.title for m in maps] == ["Surface"] + [
+        f"Underground level {n}" for n in range(3)
+    ]
+
 
 def test_uw2_maps_are_the_populated_lev_ark_slots(workspace) -> None:
     import struct

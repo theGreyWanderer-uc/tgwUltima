@@ -3,7 +3,7 @@
 The files say which tiles are pictures of the same thing at other times (``ANIMDATA``) and
 which colours move. How a creature walks is in the program: its object has a few frames for
 each side, north first and on clockwise, and a large creature is several objects next to each
-other. Martian Dreams works the same way and uses :func:`engine_animations` too.
+other. Martian Dreams and Savage Empire work the same way and use :func:`engine_animations` too.
 
 The game doesn't keep time: it goes on with every turn of its loop. A twentieth of a second
 for one is what Nuvie takes.
@@ -61,6 +61,11 @@ class Part(NamedTuple):
     right: int = 0
     object: int = 0
     """Its object when that isn't the creature's."""
+    along: int = 0
+    """How many squares further south it is, or further east if the creature looks east or west:
+    for a half whose place is the same whichever end the head is at."""
+    still: bool = False
+    """Whether it always has the same frame."""
 
 
 @dataclass(frozen=True)
@@ -213,8 +218,8 @@ def _glows(pixels: np.ndarray) -> bool:
 def _placed(cells: Sequence[Cell], part: Part, side: int) -> Iterator[Cell]:
     ahead_x, ahead_y = _AHEAD[side]
     right_x, right_y = _AHEAD[(side + 1) % 4]
-    x = part.ahead * ahead_x + part.right * right_x
-    y = part.ahead * ahead_y + part.right * right_y
+    x = part.ahead * ahead_x + part.right * right_x + part.along * abs(ahead_x)
+    y = part.ahead * ahead_y + part.right * right_y + part.along * abs(ahead_y)
     for dx, dy, tile in cells:
         yield x + dx, y + dy, tile
 
@@ -223,22 +228,17 @@ def _open_creatures(
     engine: _Engine, creatures: Mapping[int, tuple[Gait, ...]]
 ) -> AnimationSet:
     def cells(number: int, gait: Gait, side: int, frame: int) -> list[Cell]:
-        return [
-            cell
-            for part in gait.parts
-            for cell in _placed(
-                engine.frames[part.object or number][
-                    part.frame + side * gait.stride + frame
-                ],
-                part,
-                side,
-            )
-        ]
+        found: list[Cell] = []
+        for part in gait.parts:
+            which = part.frame + (0 if part.still else side * gait.stride + frame)
+            found += _placed(engine.frames[part.object or number][which], part, side)
+        return found
 
     def complete(number: int, gait: Gait) -> bool:
         most = (3 * gait.stride if gait.stride else 0) + max(gait.frames)
         return all(
-            part.frame + most < len(engine.frames.get(part.object or number, ()))
+            part.frame + (0 if part.still else most)
+            < len(engine.frames.get(part.object or number, ()))
             for part in gait.parts
         )
 

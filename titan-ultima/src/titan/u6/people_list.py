@@ -3,8 +3,8 @@ provider).
 
 The 256 actors are in the save's ``OBJLIST``, or behind the dungeons' objects in ``LZDNGBLK``
 for a new game. Their names are only in their conversations, and what they carry is among the
-objects of the map. ``SCHEDULE`` has their days and isn't part of a save. Martian Dreams works
-the same way and uses :func:`engine_people` too.
+objects of the map. ``SCHEDULE`` has their days and isn't part of a save. Martian Dreams and
+Savage Empire work the same way and use :func:`engine_people` too.
 
 The kinds of monsters are in the program (:mod:`titan.u6.monster_list`).
 """
@@ -44,7 +44,7 @@ _STATES = ("dead", "asleep", "poisoned", "paralyzed", "protected")
 
 @dataclass(frozen=True)
 class EnginePeople:
-    """What differs between the two games with this engine."""
+    """What differs between the games with this engine."""
 
     root: Path
     maps: Sequence[MapInfo]
@@ -53,8 +53,8 @@ class EnginePeople:
     actors: Callable[[bytes], Sequence[U6Actor]]
     party: Callable[[bytes], Mapping[int, str]]
     """The names of those who travel with the Avatar, by their numbers."""
-    talk: Sequence[str]
-    """The files with the conversations."""
+    speakers: Callable[[], Mapping[int, str]]
+    """Reads what people are called, by their numbers, from the conversations."""
     faces: Sequence[str]
     """The files with a portrait of each person."""
     first_face: int
@@ -70,9 +70,6 @@ class EnginePeople:
     magic: bool = True
     """Whether what titan reads as an actor's magic is known to be that."""
 
-    def names(self) -> dict[int, str]:
-        return speaker_names(files(self.root, *self.talk))
-
     def people(self, save: Optional[Path]) -> Iterator[tuple[int, Thing]]:
         if save is not None:
             world = U6WorldObjects.from_savegame(save)
@@ -81,7 +78,7 @@ class EnginePeople:
         look = self.look()
         basetile = read_basetile(self.root / "BASETILE")
         find = object_frame_finder(self.root)
-        names = self.names()
+        names = dict(self.speakers())
         for number, name in self.party(world.objlist_tail).items():
             if name:
                 names[number] = name.replace("_", " ")
@@ -248,7 +245,7 @@ def list_people(
             lambda: U6ObjectNames.from_file(look[0]),
             U6Actors.parse,
             _party,
-            ("CONVERSE.A", "CONVERSE.B"),
+            lambda: speaker_names(files(install.root, "CONVERSE.A", "CONVERSE.B")),
             ("PORTRAIT.A", "PORTRAIT.B", "PORTRAIT.Z"),
             1,
             ACTIVITY_NAMES,

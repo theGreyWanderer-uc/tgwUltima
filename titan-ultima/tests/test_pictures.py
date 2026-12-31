@@ -18,7 +18,8 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from tests.early_fixtures import EARLY, WITH_WINDOWS
-from tests.md_fixtures import martian_library, resource_library
+from tests.engine_fixtures import engine_folder, look_file, packed_file
+from tests.md_fixtures import martian_library
 from tests.moving_fixtures import film, film_record, flic, flic_colors, u7_scenes
 from tests.test_archives import _library, _uw2_ark
 from tests.test_dungeon_siege import make_raw, make_tank
@@ -56,9 +57,9 @@ from titan.u9.flx_writer import write_flx
 from titan.uw2.strings import GameStrings
 
 # Ultima I to V for DOS have their own tests, in test_early_ultimas.py.
-GAMES = ["u5laz", "u6", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
+GAMES = ["u5laz", "u6", "se", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
 WITHOUT_TILES = ["u8"]  # its ground is made of shapes like everything else
-WITH_SCENES = ["u5laz", "u6", "md", "u7bg", "u7si", "uw2"]
+WITH_SCENES = ["u5laz", "u6", "se", "md", "u7bg", "u7si", "uw2"]
 
 
 # -- pictures ---------------------------------------------------------------------------
@@ -328,14 +329,13 @@ def _lzw(data: bytes) -> bytes:
     return struct.pack("<I", len(data)) + _pack_codes([*codes, END_CODE])
 
 
-def _tile_objects(folder: Path, *, martian: bool) -> None:
+def _tile_objects(folder: Path, game_id: str) -> None:
     """2,048 one-coloured tiles. Object 1 is tiles 512-513, object 2 the big one 514-517,
     object 3 unused, and 4 has the rest."""
-    wrap = resource_library if martian else _lzw
     tiles = b"".join(bytes([1 + number % 200]) * 256 for number in range(2048))
-    (folder / "MASKTYPE.VGA").write_bytes(wrap(bytes(2048)))
+    (folder / "MASKTYPE.VGA").write_bytes(packed_file(game_id, bytes(2048)))
     ground = 256 * 256
-    (folder / "MAPTILES.VGA").write_bytes(wrap(tiles[:ground]))
+    (folder / "MAPTILES.VGA").write_bytes(packed_file(game_id, tiles[:ground]))
     (folder / "OBJTILES.VGA").write_bytes(tiles[ground:])
     # Tile 5 stands for the four from 16 on, one after the other.
     (folder / "ANIMDATA").write_bytes(_make_animdata_bytes([(5, 16, 6, 1)]))
@@ -348,7 +348,7 @@ def _tile_objects(folder: Path, *, martian: bool) -> None:
     look = b"".join(
         struct.pack("<H", tile) + name.encode() + b"\0" for tile, name in names.items()
     )
-    (folder / ("LOOK.LZC" if martian else "LOOK.LZD")).write_bytes(wrap(look))
+    (folder / look_file(game_id)).write_bytes(packed_file(game_id, look))
 
 
 _NOTHING = b"*END*\0"
@@ -366,6 +366,17 @@ EVENT = [
     _u7_shape(7, 8),
 ]
 """A ``MIDGAME`` file: two steps, each three lines, a picture and the Avatar twice."""
+SAVAGE_EVENT = [
+    b"The door^opens.\0",
+    _NOTHING,
+    _NOTHING,
+    _u7_shape(5),
+    b"~Free!&\0".replace(b"~", b'"'),
+    _NOTHING,
+    _NOTHING,
+    None,  # as the step before
+]
+"""In Savage Empire a step has one picture, or none, and the first is at the start."""
 
 
 def _noise() -> bytes:
@@ -414,7 +425,7 @@ def _configured(
     config_path, config, _ = _palette_install(game_id, workspace)
     base = workspace / "game"
     if game_id == "u6":
-        _tile_objects(base, martian=False)
+        _tile_objects(base, game_id)
         faces = {0: b"\5" * 3584, 1: b"\6" * 3584}
         (base / "PORTRAIT.A").write_bytes(_library(faces, sized=False))
         (base / "PORTRAIT.B").write_bytes(_library({0: b"\7" * 3584}, sized=False))
@@ -438,8 +449,8 @@ def _configured(
         (base / "INTRO_1.SHP").write_bytes(_lzw(logo))
         (base / "PAPER.BMP").write_bytes(_lzw(struct.pack("<2H", 3, 2) + b"\6" * 6))
     elif game_id == "md":
-        folder = base / "MARTIAN"
-        _tile_objects(folder, martian=True)
+        folder = engine_folder(base, game_id)
+        _tile_objects(folder, game_id)
         (folder / "MDFACES.LZC").write_bytes(
             martian_library([None, _u7_shape(5), _u7_shape(6)])
         )
@@ -460,6 +471,25 @@ def _configured(
         (folder / "TALK.LZC").write_bytes(
             martian_library([b"\xff\2Nellie_Bly\xf1\xf2"])
         )
+    elif game_id == "se":
+        folder = engine_folder(base, game_id)
+        _tile_objects(folder, game_id)
+        for name, shapes in (
+            ("FACES.LZC", [_u7_shape(5), _u7_shape(6), None]),
+            ("SCREEN.LZC", [_u7_shape(1)]),
+            ("BKGRND.LZC", [_u7_shape(2, 3), _u7_shape(4)]),
+            ("SECURSOR.PTR", [_u7_shape(5, 6)]),
+            ("TITLE.LZC", [_u7_shape(5)]),
+            ("INTRO.LZC", [_u7_shape(5, 6)]),
+            ("CREATE.LZC", [_u7_shape(5), _u7_shape(5)]),
+            ("MIDGAME1.LZC", SAVAGE_EVENT),
+            ("MIDGAME3.LZC", [*SAVAGE_EVENT[:3], _u7_shape(7, 8)]),
+            ("ENDGAME.LZC", [_u7_shape(5)]),
+        ):
+            (folder / name).write_bytes(martian_library([*shapes]))
+        # Whose the first two portraits are: person 1 has no conversation.
+        talk = [b"\xff\2Yolaru\xf1\xf2"]
+        (folder / "TALK.LZC").write_bytes(martian_library([*talk]))
     elif game_id in ("uw1", "uw2"):
         data = base / "DATA"
         (data / "OBJECTS.GR").write_bytes(_gr(1, None, 3))
@@ -682,6 +712,25 @@ SETS = {
             "events": [(0, "MIDGAME1.LZC, 4", 1), (1, "MIDGAME1.LZC, 9", 1)]
             + [(2, "MIDGAME1.LZC, 10", 2)],
             "obelisks": [(0, "MDREAM.LZC", 1)],
+            "ending": [(0, "ENDGAME.LZC", 1)],
+        },
+    },
+    "se": {
+        "sprites": {
+            "objects": OBJECTS,
+            "portraits": [(0, "", 1), (1, "Yolaru", 1)],
+        },
+        "tiles": TILES,
+        "gumps": {
+            "windows": [(0, "SCREEN.LZC", 1), (1, "BKGRND.LZC, 0", 2)]
+            + [(2, "BKGRND.LZC, 1", 1)],
+            "pointers": [(0, "", 1), (1, "", 1)],
+        },
+        "scenes": {
+            "title": [(0, "TITLE.LZC", 1)],
+            "introduction": [(0, "INTRO.LZC", 2)],
+            "creation": [(0, "CREATE.LZC, 0", 1), (1, "CREATE.LZC, 1", 1)],
+            "events": [(0, "MIDGAME1.LZC, 3", 1), (1, "MIDGAME3.LZC, 3", 2)],
             "ending": [(0, "ENDGAME.LZC", 1)],
         },
     },
@@ -966,6 +1015,7 @@ def test_pictures_without_the_file_that_names_them(
         ("u6", "creation", {0: _vga(35)}),
         ("u6", "rescue", {0: _vga(37)}),
         ("md", "events", {0: _vga()}),
+        ("se", "events", {0: _vga()}),
         ("u7bg", "introduction", {13: _vga(34), 14: _vga(34), 19: _vga(32)}),
     ],
 )
@@ -995,6 +1045,11 @@ def test_scenes_with_the_palette_of_a_picture_or_a_film(
         ("md", "title", 0, tuple(v * 4 for v in _vga(41)[15:18])),
         ("md", "title", 1, tuple(v * 4 for v in _vga(42)[15:18])),
         ("md", "ending", 0, tuple(v * 4 for v in _vga(42)[15:18])),
+        ("se", "introduction", 0, tuple(v * 4 for v in _vga(43)[15:18])),
+        ("se", "creation", 0, tuple(v * 4 for v in _vga(43)[15:18])),  # the menu
+        ("se", "creation", 1, tuple(v * 4 for v in _vga(44)[15:18])),
+        ("se", "title", 0, tuple(v * 4 for v in _vga(45)[15:18])),
+        ("se", "ending", 0, tuple(v * 4 for v in _vga(44)[15:18])),
         ("u7si", "introduction", 0, (4 * 255 // 63, 0, 255)),  # of film 4
     ):
         folder = workspace / f"{game_id}-{key}-{number}"
@@ -1013,6 +1068,8 @@ def test_what_is_said_at_an_event_goes_with_its_picture(
         'The hatch flies off. "Air!"',
         "The Avatar, as a man and as a woman",
     ]
+    pictures = _frames("se", "events", _again(workspace), monkeypatch).pictures
+    assert [picture.note for picture in pictures] == ["The door opens."] * 2
 
 
 def test_a_picture_in_pieces_is_put_together(

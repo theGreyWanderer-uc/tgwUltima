@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 import typer.main
 
+from tests.engine_fixtures import ENGINE_GAMES, engine_folder
 from tests.test_dos_program import dos_program
 from tests.test_dungeon_siege import make_raw, make_tank
 from tests.test_palette_list import workspace as workspace
@@ -59,6 +60,7 @@ from titan.errors import InvalidDataError, TitanError
 from titan.flex import FlexArchive
 from titan.md.weapons import MD_WEAPONS
 from titan.placed import Thing, thing_rows
+from titan.se.weapons import SE_WEAPONS
 from titan.u5laz.lazarus import GAME_FILES, LAZARUS_FILES
 from titan.u6.weapons import U6_WEAPONS
 from titan.u9.flx_writer import write_flx
@@ -320,18 +322,20 @@ def _configured(
     base = workspace / "game"
     if game_id == "u5laz":
         _more_of_lazarus(workspace)
-    elif game_id in ("u6", "md"):
-        path = (base / "MARTIAN" if game_id == "md" else base) / "TILEFLAG"
+    elif game_id in ENGINE_GAMES:
+        path = engine_folder(base, game_id) / "TILEFLAG"
         flags = bytearray(path.read_bytes())
         flags[0x1000 + 1], flags[0x1000 + 4] = 25, 255  # swords, junk
         flags[512], flags[0x800 + 512], flags[0x1400 + 512] = 2 | 8, 2 | 16, 1
         flags[5] = 1 | 3 << 4
         path.write_bytes(flags)
-        image = (
-            arms(MD_WEAPONS, protection={4: 2}, warmth={1: 3, 4: 1})
-            if game_id == "md"
-            else arms(U6_WEAPONS, damage={4: 9}, protection={1: 2}) + spellbook(_SPELLS)
-        )
+        if game_id == "u6":
+            image = arms(U6_WEAPONS, damage={4: 9}, protection={1: 2})
+            image += spellbook(_SPELLS)
+        elif game_id == "md":
+            image = arms(MD_WEAPONS, protection={4: 2}, warmth={1: 3, 4: 1})
+        else:
+            image = arms(SE_WEAPONS, damage={1: 25, 4: 9}, protection={2: 2})
         path.with_name("GAME.EXE").write_bytes(dos_program(image))
     elif game_id in ("uw1", "uw2"):
         _more_of_the_underworlds(game_id, base / "DATA", monkeypatch)
@@ -364,6 +368,7 @@ SETS: dict[str, list[tuple[str, str, list[int]]]] = {
     ],
     "u6": [*_TILES, ("spells", "", NUMBERS)],
     "md": _TILES,
+    "se": _TILES,
     **{
         game: [("objects", "objects", _ITEMS), ("spells", "icons", list(range(count)))]
         for game, (count, _) in COUNT.items()
@@ -789,6 +794,15 @@ KNOWN["md"] = {
         "junk", "armour, 2 protection", {"protection": 2, "warmth": 1, "damage": None},
     ),
 }  # fmt: skip
+KNOWN["se"] = {
+    **{line: said for line, said in KNOWN["u6"].items() if line[0] == "tiles"},
+    # Object 1 is the magic spear, 2 a shield.
+    ("objects", 1): (
+        "sword", "weapon, 1 to 25 damage, 2.5 stones, gives light",
+        {"damage": "1 to 25", "thrown": True, "hits_by": None, "worn": "right hand"},
+    ),
+    ("objects", 2): ("dragon", "armour, 2 protection", {"protection": 2, "worn": "left hand"}),
+}  # fmt: skip
 WITHOUT_PICTURE = {
     ("u5laz", 1),
     ("u5laz", 6),
@@ -843,6 +857,7 @@ def test_what_a_games_things_are(
         ("u5laz", "../lazarus/resources/Lazarus.dsmap", 0),
         ("u6", "TILEFLAG", 1),  # the spells are in the program
         ("md", "MARTIAN/TILEFLAG", 0),
+        ("se", "SAVAGE/TILEFLAG", 0),
         ("uw1", "DATA/COMOBJ.DAT", 1),
         ("uw2", "DATA/COMOBJ.DAT", 1),
         ("u7bg", "STATIC/SHAPES.VGA", 0),
@@ -890,6 +905,7 @@ def test_types_without_the_files_that_say_more(
     [
         ("u6", "GAME.EXE", 1, "2.5 stones, gives light"),
         ("md", "MARTIAN/GAME.EXE", 4, ""),
+        ("se", "SAVAGE/GAME.EXE", 2, ""),
         ("u8", "ENGLISH/U8.EXE", 540, "weapon"),
         ("u8", "ENGLISH/U8.EXE", 539, "worn: shield"),
         ("u9", "u9.exe", 4773, "can be taken along"),

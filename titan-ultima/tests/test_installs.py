@@ -77,6 +77,13 @@ def _md(root: Path) -> Path:
     return _files(root, names)
 
 
+def _se(root: Path) -> Path:
+    from titan.se.install import SE_RESOURCE_NAMES
+
+    names = [name for key, name in SE_RESOURCE_NAMES.items() if key != "savegame"]
+    return _files(root, names)
+
+
 def _u8(base: Path, lang: str = "ENGLISH") -> Path:
     static = base / lang / "STATIC" if lang else base
     _files(static, ["FIXED.DAT", "U8PAL.PAL", "U8SHAPES.FLX"])
@@ -133,6 +140,7 @@ BUILDERS = {
     **{game_id: _early(game_id) for game_id in ("u1", "u2", "u3", "u4", "u5")},
     "u5laz": _u5laz,
     "u6": _u6,
+    "se": _se,
     "md": _md,
     "uw1": _uw1,
     "uw2": _uw2,
@@ -415,6 +423,7 @@ STANDARD = {
     "u5": "GOG Games/Ultima 5",
     "u5laz": "GOG Games/Dungeon Siege",
     "u6": "GOG Games/Ultima 6",
+    "se": "GOG Games/The Savage Empire/SAVAGE",
     "md": "GOG Games/Martian Dreams/MARTIAN",
     "uw1": "GOG Games/Ultima Underworld 1+2/UW",
     "uw2": "GOG Games/Ultima Underworld 1+2/UW2",

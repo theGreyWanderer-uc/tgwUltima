@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import typer.main
 
+from tests.engine_fixtures import FIRST_TALK, engine_folder
 from tests.md_fixtures import martian_library, resource_library
 from tests.script_fixtures import u7_function, u8_class, u8_engine, u8_text
 from tests.test_archives import _flex
@@ -72,7 +73,7 @@ COMMANDS = {
     "conversations": ("talkset", "--talks"),
     "scripts": ("scriptset", "--scripts"),
 }
-GAMES = ("u5laz", "u6", "md", "uw1", "uw2", "u7bg", "u7si", "u8", "uo", "u9")
+GAMES = ("u5laz", "u6", "se", "md", "uw1", "uw2", "u7bg", "u7si", "u8", "uo", "u9")
 
 
 # -- titan.texts -----------------------------------------------------------------------------
@@ -357,6 +358,13 @@ def _texts_install(
         (folder / "LOOK.LZC").write_bytes(resource_library(names))
         talk: list[bytes | None] = [None] * 5
         (folder / "TALK.LZC").write_bytes(martian_library([*talk, _conversation()]))
+    elif game_id == "se":
+        folder = engine_folder(base, game_id)
+        scene = [b"Once^upon\0", b"*END*\0", b"~a time.&\0".replace(b"~", b'"'), None]
+        (folder / "MIDGAME4.LZC").write_bytes(martian_library([*scene]))
+        (folder / "LOOK.LZC").write_bytes(resource_library(names))
+        talks = [*[None] * (5 - FIRST_TALK[game_id]), _conversation()]
+        (folder / "TALK.LZC").write_bytes(martian_library(talks))
     elif game_id in ("uw1", "uw2"):
         things = [""] * 512
         things[KEY], things[SACK] = "a_key", "a_sack&sacks"
@@ -448,6 +456,11 @@ WRITTEN: dict[str, dict[str, list[tuple[int, str, str]]]] = {
         "books:books": [(0, '"A tale"', "")],
         "text:objects": _LOOK,
         "text:scenes": [(0, "Once upon a time", "")],
+        "conversations:people": [_IOLO],
+    },
+    "se": {
+        "text:objects": _LOOK,
+        "text:scenes": [(4, "The great drum", "")],
         "conversations:people": [_IOLO],
     },
     "uw1": _UW,
@@ -842,6 +855,8 @@ def test_a_mods_own_portraits_have_no_names(tmp_path: Path) -> None:
         ("u6", "CONVERSE.A", {"conversations"}),
         ("md", "MARTIAN/MDPAL", {"books", "text", "conversations"}),
         ("md", "MARTIAN/MDTEXT.LZC", {"books"}),
+        ("se", "SAVAGE/TALK.LZC", {"conversations"}),
+        ("se", "SAVAGE/SEPAL", {"text", "conversations"}),
         ("uw1", "DATA/CNV.ARK", {"conversations", "scripts"}),
         ("uw2", "DATA/STRINGS.PAK", {"books", "text", "conversations", "scripts"}),
         ("u7bg", "STATIC/USECODE", {"books", "conversations", "scripts"}),
@@ -866,6 +881,7 @@ def test_what_is_listed_without_a_file(
     [
         ("u6", "CONVERSE.A", {"conversations:people"}),
         ("md", "MARTIAN/MDTEXT.LZC", {"books:books"}),
+        ("se", "SAVAGE/MIDGAME4.LZC", {"text:scenes"}),
         ("uw1", "DATA/CNV.ARK", {"conversations:people", "scripts:people"}),
         ("u8", "ENGLISH/USECODE/EUSECODE.FLX", {"books:books", "scripts:usecode"}),
         ("uo", "Cliloc.enu", {"text:messages"}),

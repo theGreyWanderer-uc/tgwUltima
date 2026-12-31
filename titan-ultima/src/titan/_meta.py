@@ -123,7 +123,7 @@ if TYPE_CHECKING:
     from titan.placed import FlagWriter, PlacedSet
     from titan.texts import TextSet
 
-CONTRACT = 63
+CONTRACT = 64
 """Version of the front-end contract: this module, ``titan._config``, ``titan._results``,
 ``titan.errors`` exit codes, ``titan._version``'s update check and the ``@meta`` tags.
 
@@ -295,6 +295,20 @@ GAMES: tuple[GameMeta, ...] = (
         story="titan.u6.story_list", writes_flags=True,
         texts="titan.u6.text_list", text_subjects=("books", "text", "conversations"),
         animations="titan.u6.animation_list",
+    ),
+    GameMeta(
+        "se", "se", "se", "dos", "se",
+        install="titan.se.install", saves="titan.se.saves", path_kinds="SE_PATH_KINDS",
+        maps="titan.se.map_list", palettes="titan.se.palette_list",
+        archives="titan.se.archive_list", pictures="titan.se.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.se.font_list", types="titan.se.type_list",
+        sounds="titan.se.sound_list", sound_subjects=("music",),
+        placed="titan.se.placed_list",
+        people="titan.se.people_list",
+        story="titan.se.story_list", writes_flags=True,
+        texts="titan.se.text_list", text_subjects=("text", "conversations"),
+        animations="titan.se.animation_list",
     ),
     GameMeta(
         "md", "md", "md", "dos", "md",

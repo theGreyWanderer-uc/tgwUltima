@@ -1,4 +1,4 @@
-"""A copy of a save of Ultima VI or Martian Dreams in which some story flags are set or cleared.
+"""A copy of a save of a game with Ultima VI's engine in which some story flags are set or cleared.
 
 Each game has one save, the folder ``SAVEGAME``, and its flags are in that folder's ``OBJLIST``.
 A copy is a whole folder of its own beside it (``SAVEGAME.001``) with nothing else changed: the
@@ -16,7 +16,7 @@ __all__ = [
 ]
 
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Callable, Mapping, Sequence
 
 from titan._dos_saves import copy_save, next_folder
 from titan._files import game_file
@@ -31,11 +31,18 @@ ON_QUEST, KNOWS_GARGISH = 0x1A, 0x15
 
 
 def switch_talk_flag(
-    objlist: bytearray, number: int, on: bool, *, table: int = OFFSET_TALK_FLAGS
+    objlist: bytearray,
+    number: int,
+    on: bool,
+    *,
+    tables: Sequence[int] = (OFFSET_TALK_FLAGS,),
 ) -> None:
-    """Set or clear a person's flag: *number* is their own, times eight, and the bit's. *table*
-    is where people's flags are in the game's ``OBJLIST``."""
-    set_talk_flag(objlist, *divmod(number, _BITS), on, table=table)
+    """Set or clear a person's flag: *number* is their own, times how many flags each has, and
+    the flag's. *tables* are where people's flags are in the game's ``OBJLIST``: each table has
+    eight for everyone."""
+    person, flag = divmod(number, _BITS * len(tables))
+    table, bit = divmod(flag, _BITS)
+    set_talk_flag(objlist, person, bit, on, table=tables[table])
 
 
 def switch_game_flag(objlist: bytearray, number: int, on: bool) -> None:

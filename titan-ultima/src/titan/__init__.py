@@ -2,9 +2,9 @@
 TITAN -- Tool for Interpreting and Transforming Archival Nodes.
 
 A Python toolkit for working with Ultima file formats. Each game has its own
-subpackage (``titan.u6``, ``titan.u7``, ``titan.u8``, ``titan.u9``, ``titan.md``,
-``titan.uw1``, ``titan.uw2``, ``titan.uo``, ``titan.u3``); import from the module
-that defines a name. The names re-exported here are the original U8 and U7
+subpackage (``titan.u6``, ``titan.u7``, ``titan.u8``, ``titan.u9``, ``titan.se``,
+``titan.md``, ``titan.uw1``, ``titan.uw2``, ``titan.uo``, ``titan.u3``); import from the
+module that defines a name. The names re-exported here are the original U8 and U7
 set, kept for existing code.
 
 Library usage::
