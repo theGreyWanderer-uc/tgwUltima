@@ -6,33 +6,45 @@ work for the next release.
 
 ---
 
-## [Unreleased]
+## [0.8.2]
+
+This release adds The Savage Empire, and shows a mod's own content before the original game's.
 
 ### New game
 
-- **The Savage Empire** (`titan se`), the first of the Worlds of Ultima: draw the valley and its caves with
-  everything and everyone on them, see who lives there and what they do all day, read all the
-  conversations, and look at creatures, portraits, animations and story pictures. The music, the
-  weapons and armour, the eggs and what they bring, saves and story flags are there too.
-  `titan setup` finds the game, from GOG or anywhere else.
+- **The Savage Empire** (`titan se`), the first of the Worlds of Ultima. Run `titan setup` and titan
+  finds your copy, from GOG or anywhere else. Then you can:
+  - **Explore the Valley of Eodon:** draw the whole valley and its caves, with everything and
+    everyone in them (`titan se map-render --full --objects --actors`).
+  - **Meet its people:** see who lives there and how they spend their day, and read every
+    conversation.
+  - **Look and listen:** creatures and how they move, portraits, story pictures and the music.
+  - **Look things up:** how strong each creature is, what weapons and armour do, what is in your
+    saved game, and what the story remembers.
+
+### Better
+
+- **Mods for Ultima VII show their own work first.** The people, books, signs and story of a mod
+  were mixed with those of the game it is built on, so Ultima 6 v1.3 seemed to have people from The
+  Black Gate. Now you see what the mod's makers wrote, and what is left of the original game is in a
+  list of its own. A mod's own music and sounds come first too.
+- **Ultima V: Lazarus shows its own things first.** What belongs to Dungeon Siege, the game Lazarus
+  runs on, is in a separate list. Creatures have their Lazarus names first: "Orc", not "Krug Scout".
+- **Ultima VII's books and signs** open faster.
 
 ### Fixed
 
-- **Ultima VII mods come first in their own lists:** a mod's conversations, books, signs and scripts
-  are no longer mixed with those of the game it is made for. The usual sets (`--mod ... people`,
-  `books`, ...) have what the mod changes or adds, and the new set `unchanged` what it leaves as it
-  is in The Black Gate or Serpent Isle.
-- **Flags of Ultima VII mods:** a mod's own flags are listed first, under the mod's name. A mod that
-  tells a story of its own no longer has names from the game's story on its flags.
-- **Music and sounds of Ultima VII mods:** the recordings a mod brings are listed before the game's.
-- Books and signs of Ultima VII open faster.
-- **Martian Dreams' objects** no longer have a second "cabinet" and "broken strap" (467 and 491),
-  which the game doesn't use.
-- **Martian Dreams' saves** are also found when titan is set to the folder that `MARTIAN` is in.
-- **Ultima V: Lazarus comes before Dungeon Siege in its lists:** the names of things and the scripts of
-  Dungeon Siege, which Lazarus runs on, are in a set of their own, `dungeon-siege`. A 3D model that
-  both games use has Lazarus's names first: "Orc" before "Krug Scout". The 28 kinds of things
-  Lazarus has changed are among its own objects, and its introduction and endings are marked as its own.
+- **Ultima VII:** the story flags of a mod with a story of its own are no longer named after the
+  original game's story.
+- **Martian Dreams:** titan finds your saved game even if you gave it the folder above `MARTIAN`.
+  A second "cabinet" and "broken strap" that aren't in the game are gone from the lists of objects.
+
+### For scripts and other programs
+
+- For Ultima VII mods, `people`, `usecode` and the sets of books now have only what the mod changes
+  or adds; the rest is in the new set `unchanged`. For Lazarus, `objects` and `skrit` have only its
+  own, and the rest is in `dungeon-siege`, with the same numbers as before.
+- `titan._meta.CONTRACT` is now 64.
 
 ---
 
