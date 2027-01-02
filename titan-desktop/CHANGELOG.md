@@ -5,10 +5,11 @@ Notable user-visible changes in **titan-desktop**, grouped by version. Entries m
 
 ---
 
-## [Unreleased]
+## [0.1.1]
 
-- **Two more games to open:** Akalabeth and The Savage Empire, with titan 0.8.2.
+- **Two more games to open:** Akalabeth and The Savage Empire.
 - From a saved game, the app only offers to open the pages that the game has.
+- It needs `titan-ultima` 0.8.2 or newer, which comes with the update.
 
 ---
 
