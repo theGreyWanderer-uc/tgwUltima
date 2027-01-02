@@ -94,6 +94,14 @@ def _fills(path: tuple[str, ...], command: Any) -> dict[str, str]:
     }
 
 
+def takes_path(param: Any) -> bool:
+    """Whether a command receives *param* as a ``Path``, on any Typer version."""
+    descriptor = getattr(param, "type_descriptor", None)
+    if descriptor is not None:  # typer >= 0.29: parameters have no `type`
+        return descriptor.is_path
+    return type(param.type).__name__ == "TyperPath"
+
+
 def wrap_command(path: tuple[str, ...], command: Any) -> Any:
     """Make *command* fill its omitted install inputs before running (once)."""
     callback = getattr(command, "callback", None)
@@ -103,11 +111,7 @@ def wrap_command(path: tuple[str, ...], command: Any) -> Any:
     if not fills:
         return command
     game_id = _GAME_IDS[path[0]]
-    as_path = {
-        param.name
-        for param in command.params
-        if type(param.type).__name__ == "TyperPath"
-    }
+    as_path = {param.name for param in command.params if takes_path(param)}
 
     @functools.wraps(callback)
     def filled(**kwargs: Any) -> Any:
@@ -123,4 +127,4 @@ def wrap_command(path: tuple[str, ...], command: Any) -> Any:
     return command
 
 
-__all__ = ["FILLED", "configured_path", "wrap_command"]
+__all__ = ["FILLED", "configured_path", "takes_path", "wrap_command"]

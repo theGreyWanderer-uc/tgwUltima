@@ -12,6 +12,7 @@ import typer
 
 import titan
 from titan import _meta
+from titan._input_fill import takes_path
 from titan.cli import app
 
 SRC = Path(titan.__file__).parent
@@ -450,13 +451,16 @@ def _visible_leaves():
 def _path_like(param) -> bool:
     if getattr(param, "is_flag", False):
         return False
-    kind = type(param.type).__name__
-    if kind in _NOT_PATH_TYPES:
+    if takes_path(param):
+        return True
+    descriptor = getattr(param, "type_descriptor", None)
+    if descriptor is not None:  # typer >= 0.29: parameters have no `type`
+        if descriptor.is_choice or descriptor.annotation in (bool, int, float):
+            return False
+    elif type(param.type).__name__ in _NOT_PATH_TYPES:
         return False
-    return (
-        kind == "TyperPath"
-        or param.name in ("file", "gamedir", "game_dir")
-        or bool(_PATH_HELP.search(param.help or ""))
+    return param.name in ("file", "gamedir", "game_dir") or bool(
+        _PATH_HELP.search(param.help or "")
     )
 
 

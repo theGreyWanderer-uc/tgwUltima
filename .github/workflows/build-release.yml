@@ -139,8 +139,11 @@ jobs:
   # ── Titan-Ultima Python package ─────────────────────────────────────
   # Tests on the oldest and newest Python the package claims to support.
   # The build job below covers 3.12.
+  # "newest packages" leaves out the pins and tests what pip gives a user today,
+  # so a new release of Typer, say, that breaks titan shows up here and stops a
+  # release. The merge rule on main goes by job name: the others keep theirs.
   test-titan:
-    name: Test Titan-Ultima (Python ${{ matrix.python-version }})
+    name: Test Titan-Ultima (Python ${{ matrix.python-version }}${{ matrix.packages == 'newest' && ', newest packages' || '' }})
     needs: [pre-release-checks]
     if: >-
       !startsWith(github.ref, 'refs/tags/')
@@ -150,9 +153,14 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ['3.10', '3.13']
+        packages: [pinned]
+        include:
+          - python-version: '3.13'
+            packages: newest
     env:
-      PIP_CONSTRAINT: ${{ github.workspace }}/titan-ultima/constraints/ci.txt
-      PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/titan-ultima/constraints/ci.txt
+      # pip ignores them when empty.
+      PIP_CONSTRAINT: ${{ matrix.packages == 'pinned' && format('{0}/titan-ultima/constraints/ci.txt', github.workspace) || '' }}
+      PIP_BUILD_CONSTRAINT: ${{ matrix.packages == 'pinned' && format('{0}/titan-ultima/constraints/ci.txt', github.workspace) || '' }}
     steps:
       - uses: actions/checkout@v6
 
@@ -164,6 +172,9 @@ jobs:
       - name: Install Titan (editable) for tests
         working-directory: titan-ultima
         run: pip install -e ".[glb,test]"
+
+      - name: List installed packages
+        run: pip list
 
       - name: Run Titan tests
         working-directory: titan-ultima
@@ -256,7 +267,7 @@ jobs:
   # Tested with the titan-ultima of the same commit, so a titan change that
   # breaks the desktop shows up in its own pull request.
   test-desktop:
-    name: Test Titan-Desktop (Python ${{ matrix.python-version }})
+    name: Test Titan-Desktop (Python ${{ matrix.python-version }}${{ matrix.packages == 'newest' && ', newest packages' || '' }})
     needs: [pre-release-checks]
     if: >-
       !startsWith(github.ref, 'refs/tags/')
@@ -266,10 +277,14 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ['3.10', '3.13']
+        packages: [pinned]
+        include:
+          - python-version: '3.13'
+            packages: newest
     env:
       # titan's pins, and the desktop's own for Qt. pip takes both files.
-      PIP_CONSTRAINT: ${{ github.workspace }}/titan-ultima/constraints/ci.txt ${{ github.workspace }}/titan-desktop/constraints/ci.txt
-      PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/titan-ultima/constraints/ci.txt
+      PIP_CONSTRAINT: ${{ matrix.packages == 'pinned' && format('{0}/titan-ultima/constraints/ci.txt {0}/titan-desktop/constraints/ci.txt', github.workspace) || '' }}
+      PIP_BUILD_CONSTRAINT: ${{ matrix.packages == 'pinned' && format('{0}/titan-ultima/constraints/ci.txt', github.workspace) || '' }}
     steps:
       - uses: actions/checkout@v6
 
@@ -287,6 +302,9 @@ jobs:
 
       - name: Install Titan and the desktop (editable) for tests
         run: pip install -e ./titan-ultima -e "./titan-desktop[test]"
+
+      - name: List installed packages
+        run: pip list
 
       - name: Run desktop tests
         working-directory: titan-desktop

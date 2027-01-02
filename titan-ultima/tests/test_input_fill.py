@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated, Optional
 
 import pytest
@@ -11,7 +12,7 @@ from typer.testing import CliRunner
 
 from titan import _meta
 from titan._cli_aliases import alias_group
-from titan._input_fill import FILLED, configured_path
+from titan._input_fill import FILLED, configured_path, takes_path
 from titan._meta import meta
 from titan.errors import ConfigFileError
 
@@ -156,6 +157,26 @@ def test_uo_omitted_client_is_filled_with_the_install_folder(
     config({"uo": {"game": {"base": str(tmp_path)}}})
     CliRunner().invoke(uo_app, ["hue-export"])
     assert seen and seen[0] == str(tmp_path)
+
+
+def test_takes_path_reads_parameters_of_any_typer() -> None:
+    """Typer 0.29 replaced a parameter's ``type`` with a ``type_descriptor``."""
+    import typer.main
+
+    app = typer.Typer()
+
+    @app.command()
+    def command(folder: Optional[Path] = None, name: Optional[str] = None) -> None: ...
+
+    installed = {p.name: takes_path(p) for p in typer.main.get_command(app).params}
+    assert installed["folder"] and not installed["name"]
+
+    # Both shapes, whichever Typer the tests run with.
+    for is_path in (True, False):
+        new = SimpleNamespace(type_descriptor=SimpleNamespace(is_path=is_path))
+        old = SimpleNamespace(type=type("TyperPath" if is_path else "Str", (), {})())
+        assert takes_path(new) is is_path
+        assert takes_path(old) is is_path
 
 
 # --- U8: working folders, and only the map commands are filled -----------------
