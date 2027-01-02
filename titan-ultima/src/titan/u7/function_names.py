@@ -7,11 +7,19 @@ known by who calls it.
 
 from __future__ import annotations
 
-__all__ = ["FunctionNames", "flavor_usecode", "function_shape", "nameless"]
+__all__ = [
+    "FunctionNames",
+    "flavor_usecode",
+    "function_shape",
+    "is_over_the_game",
+    "mod_functions",
+    "nameless",
+]
 
 from typing import Mapping
 
 from titan._archive_list import files
+from titan._meta import Flavor
 from titan._picture_list import listed_names
 from titan.u7.npc_browser import Source, load_session
 from titan.u7.people_list import name_finder
@@ -36,6 +44,26 @@ def flavor_usecode(world: World, patched: bool = True) -> U7UsecodeWorld:
             stream = U7UsecodeFile.from_file(str(path))
             found.add_stream(stream, source=str(path), patch=patch)
     return found
+
+
+def mod_functions(world: World) -> frozenset[int]:
+    """The functions that are a mod's: its new ones, and those it has instead of the game's."""
+    return frozenset(
+        record.func_id
+        for path in files(world.patch, "USECODE")
+        for record in U7UsecodeFile.from_file(str(path)).functions
+    )
+
+
+def is_over_the_game(flavor: Flavor, world: World) -> bool:
+    """Whether *flavor* is a mod with functions of its own over the game's. Exult still has
+    those the mod leaves as they are, though a mod with a story of its own may use none."""
+    static = flavor.install.resources.get("static") if flavor.install else None
+    return (
+        flavor.kind == "mod"
+        and world.static == static  # not a STATIC of the mod's own
+        and bool(files(world.static, "USECODE") and files(world.patch, "USECODE"))
+    )
 
 
 def function_shape(number: int) -> int:

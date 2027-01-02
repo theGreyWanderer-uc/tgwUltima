@@ -6,6 +6,60 @@ work for the next release.
 
 ---
 
+## [0.8.2]
+
+This release adds Akalabeth and The Savage Empire, and shows a mod's own content before the original
+game's.
+
+### New games
+
+- **Akalabeth: World of Doom** (`titan akalabeth`), the game it all began with, in the version for DOS
+  that GOG sells. Run `titan setup` and titan finds your copy. Then you can:
+  - **See the world of your lucky number:** the game makes its world and its dungeon from the number
+    you type for a new character. titan draws both for your saved game or for any number you like
+    (`titan akalabeth map-render --map all --lucky-number 1234`).
+  - **Plan your way down:** where the ladders, chests, traps and hidden doors are on each level, and
+    where the monsters wait.
+  - **Look things up:** how strong each monster is, what the weapons and the magic amulet do, and
+    what is in your saved game.
+  - **Look, listen and read:** the monsters as you meet them, the music, all that Lord British says,
+    and the game's other texts.
+- **The Savage Empire** (`titan se`), the first of the Worlds of Ultima. Run `titan setup` and titan
+  finds your copy, from GOG or anywhere else. Then you can:
+  - **Explore the Valley of Eodon:** draw the whole valley and its caves, with everything and
+    everyone in them (`titan se map-render --full --objects --actors`).
+  - **Meet its people:** see who lives there and how they spend their day, and read every
+    conversation.
+  - **Look and listen:** creatures and how they move, portraits, story pictures and the music.
+  - **Look things up:** how strong each creature is, what weapons and armour do, what is in your
+    saved game, and what the story remembers.
+
+### Better
+
+- **Mods for Ultima VII show their own work first.** The people, books, signs and story of a mod
+  were mixed with those of the game it is built on, so Ultima 6 v1.3 seemed to have people from The
+  Black Gate. Now you see what the mod's makers wrote, and what is left of the original game is in a
+  list of its own. A mod's own music and sounds come first too.
+- **Ultima V: Lazarus shows its own things first.** What belongs to Dungeon Siege, the game Lazarus
+  runs on, is in a separate list. Creatures have their Lazarus names first: "Orc", not "Krug Scout".
+- **Ultima VII's books and signs** open faster.
+
+### Fixed
+
+- **Ultima VII:** the story flags of a mod with a story of its own are no longer named after the
+  original game's story.
+- **Martian Dreams:** titan finds your saved game even if you gave it the folder above `MARTIAN`.
+  A second "cabinet" and "broken strap" that aren't in the game are gone from the lists of objects.
+
+### For scripts and other programs
+
+- For Ultima VII mods, `people`, `usecode` and the sets of books now have only what the mod changes
+  or adds; the rest is in the new set `unchanged`. For Lazarus, `objects` and `skrit` have only its
+  own, and the rest is in `dungeon-siege`, with the same numbers as before.
+- `titan._meta.CONTRACT` is now 65.
+
+---
+
 ## [0.8.1]
 
 This release adds Ultima I to V for DOS and the remake Ultima V: Lazarus. It also gives

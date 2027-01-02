@@ -56,6 +56,9 @@ class CatalogueEntry:
 
 
 CATALOGUE: dict[str, CatalogueEntry] = {
+    "akalabeth": CatalogueEntry(
+        (r"\bakalabeth\b",), frozenset({("gog", "1207666073")})
+    ),
     "u1": CatalogueEntry(
         (r"\bultima ?(i|1)\b", r"^ultima$", r"first age of darkness"),
         frozenset({("gog", "1207662593")}),
@@ -86,6 +89,7 @@ CATALOGUE: dict[str, CatalogueEntry] = {
         frozenset({("steam", "39190")}),
     ),
     "u6": CatalogueEntry((r"\bultima ?(vi|6)\b", r"false prophet")),
+    "se": CatalogueEntry((r"savage empire",), frozenset({("gog", "1207659061")})),
     "md": CatalogueEntry((r"martian dreams",)),
     "uw1": CatalogueEntry(
         (

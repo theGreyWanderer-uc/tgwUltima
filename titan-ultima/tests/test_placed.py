@@ -14,12 +14,13 @@ import pytest
 import typer.main
 from typer.testing import CliRunner
 
-from tests.md_fixtures import pack_position, resource_library
+from tests.engine_fixtures import EGGS, ENGINE_GAMES, engine_folder, packed_file
+from tests.md_fixtures import pack_position
 from tests.test_archives import _uw1_ark, _uw2_ark
 from tests.test_dungeon_siege import make_sno, make_tank, placed, region_files
 from tests.test_palette_list import _configured as _palette_install
 from tests.test_palette_list import workspace as workspace
-from tests.test_pictures import _lzw, _tile_objects, _tiledata, _u7_file
+from tests.test_pictures import _tile_objects, _tiledata, _u7_file
 from tests.test_u5_lazarus import make_game, make_lazarus
 from tests.test_u8_cached_state import item_blocks, save_bytes, state_flex
 from tests.test_u8_map_items import item_bytes, map_flex
@@ -53,7 +54,7 @@ from titan.u9.flx_writer import write_flx
 from titan.uo.tiledata import UOStaticTile
 from titan.uw2.strings import GameStrings
 
-GAMES = ["u5laz", "u6", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
+GAMES = ["u5laz", "u6", "se", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
 VIEWS = {"objects": by_kind, "containers": containers, "eggs": eggs}
 
 
@@ -195,10 +196,10 @@ def _u6_block(*objects: bytes) -> bytes:
     return struct.pack("<H", len(objects)) + b"".join(objects)
 
 
-def _tile_game(folder: Path, *, martian: bool) -> None:
+def _tile_game(folder: Path, game_id: str) -> None:
     """Swords (object 1), dragons (2) and junk (4), and a save where the sword is gone."""
-    _tile_objects(folder, martian=martian)
-    egg = 466 if martian else 335
+    _tile_objects(folder, game_id)
+    egg = EGGS[game_id]
     surface = _u6_block(
         _u6_object(300, 500, 4, frame=1, status=1),
         _u6_object(0, 0, 1, qty=5, inside=0),
@@ -212,8 +213,7 @@ def _tile_game(folder: Path, *, martian: bool) -> None:
     empty = _u6_block()
     objects, below = surface + empty * 63, dungeon + empty * 4 + bytes(0x1C00)
     for name, data in (("LZOBJBLK", objects), ("LZDNGBLK", below)):
-        wrap = resource_library if martian else _lzw
-        (folder / name).write_bytes(wrap(data))
+        (folder / name).write_bytes(packed_file(game_id, data))
     save = folder / "SAVEGAME"
     save.mkdir()
     for row in "ABCDEFGH":
@@ -541,9 +541,8 @@ def _configured(
         return config_path, config, _meta.list_flavors(game_id, config)[0]
     config_path, config, flavor = _palette_install(game_id, workspace)
     base = workspace / "game"
-    if game_id in ("u6", "md"):
-        martian = game_id == "md"
-        _tile_game(base / "MARTIAN" if martian else base, martian=martian)
+    if game_id in ENGINE_GAMES:
+        _tile_game(engine_folder(base, game_id), game_id)
     elif game_id in ("uw1", "uw2"):
         _uw_data(base / "DATA", monkeypatch, game_id == "uw2")
     elif game_id in ("u7bg", "u7si"):
@@ -618,6 +617,13 @@ EXPECTED: dict[str, tuple] = {
         [(466, "egg", 1, ""), *_JUNK],
         _JUNK_HELD,
         _DRAGONS,
+    ),
+    "se": (
+        ["surface", *(f"underground:{level}" for level in range(3))],
+        [(230, "egg", 1, ""), *_JUNK],
+        _JUNK_HELD,
+        # Only people come in the number an egg has.
+        [("egg", "dragon, 75% of the time", (301, 502, 0))],
     ),
     "uw1": (
         [f"level:{level}" for level in range(1, 10)],
@@ -940,15 +946,15 @@ def _objects(flavor: _meta.Flavor, config: dict, save: Path) -> dict[str, dict]:
     return {info.key: _named(info) for info in sets}
 
 
-@pytest.mark.parametrize("game_id", ["u6", "md"])
+@pytest.mark.parametrize("game_id", ENGINE_GAMES)
 def test_a_tile_games_save(
     game_id: str, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, config, flavor = _configured(game_id, workspace, monkeypatch)
-    folder = workspace / "game" / ("MARTIAN" if game_id == "md" else ".")
+    folder = engine_folder(workspace / "game", game_id)
     found = _objects(flavor, config, folder / "SAVEGAME")
     assert found.pop("surface") == {"dragon": 1}
-    assert len(found) == 5 and not any(found.values())
+    assert len(found) == (3 if game_id == "se" else 5) and not any(found.values())
 
 
 def test_an_ultima_7_save(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1028,6 +1034,7 @@ def test_a_mods_maps(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ("u6", "LZOBJBLK", b"\x05\0\0\0" + bytes(9)),
         ("md", "MARTIAN/LZOBJBLK", b"\x05\0\0\0"),
+        ("se", "SAVAGE/LZDNGBLK", b"\x05\0\0\0"),
         ("uw1", "DATA/LEV.ARK", _uw1_ark({0: b"short"})),
         ("u7bg", "STATIC/INITGAME.DAT", b"nothing"),
         ("u8", "ENGLISH/SAVEGAME/U8SAVE.000", b"nothing"),
@@ -1054,6 +1061,7 @@ def test_a_damaged_file(
         ("u6", "LZOBJBLK"),
         ("u6", "BASETILE"),
         ("md", "MARTIAN/LZOBJBLK"),
+        ("se", "SAVAGE/SEPAL"),
         ("uw1", "DATA/LEV.ARK"),
         ("u8", "ENGLISH/STATIC/TYPEFLAG.DAT"),
         ("uo", "statics0.mul"),
@@ -1097,7 +1105,8 @@ def test_things_without_the_files_that_name_them(
 def test_games_that_list_nothing() -> None:
     for subject in VIEWS:
         listed = {g.id for g in _meta.GAMES if _meta.has_placed(g.id, subject)}
-        assert listed == set(GAMES) - ({"uo"} if subject != "objects" else set())
+        alone = {"uo", "akalabeth"} if subject != "objects" else set()
+        assert listed == {"akalabeth", *GAMES} - alone
     assert _meta.placed_command("u3nes") is None
     assert _meta.placed_command("uo", "eggs") is None
     nes = _meta.Flavor("u3nes", "configured", "NES", "install")

@@ -2,7 +2,7 @@
 ones in the tanks of Dungeon Siege and of Lazarus, sorted by the folder they are in.
 
 A model has a name and no number, so a set numbers its own from 0, by name. What the game calls
-a thing comes from the templates that look like it. A piece of ground can wear several sets of
+a thing comes from the templates that look like it, Lazarus's before Dungeon Siege's. A piece of ground can wear several sets of
 textures, of which the first by name is shown.
 """
 
@@ -28,6 +28,7 @@ from titan.dungeon_siege.scene_glb import TextureLibrary
 from titan.dungeon_siege.sno import SnoMesh, parse_sno
 from titan.dungeon_siege.tank import TankSet
 from titan.models import Model, ModelEntry, ModelSet, Surface
+from titan.u5laz.lazarus import own_tanks
 
 _MESHES = "art/meshes/"
 _GROUND = "art/terrain/"
@@ -51,14 +52,13 @@ _UNNAMED = ("[", "need_name")
 """How names start that nobody was to see."""
 _TANKS = (
     "logic",
-    "terrain",
     "objects",
-    "britannia_logic",
+    "terrain",
     "britannia_art",
-    "lazarus_logic",
+    "britannia_logic",
     "lazarus_art",
+    "lazarus_logic",
 )
-_MOD_TANKS = ("britannia_art", "lazarus_art")
 _ANY_SET = "_xxx_"
 """In the name of a texture, what a piece of ground's set of textures goes in place of."""
 
@@ -164,10 +164,12 @@ class SiegeModels:
             self.files = files
             self.templates = TemplateSet(files)
             self.looks = SiegeLooks(files)
-        self._mod = {tanks[name] for name in _MOD_TANKS if name in tanks}
+        self._own = own_tanks(tanks)
         self.users: dict[str, list[str]] = {}
-        """Model -> the templates that look like it."""
-        for template in self.templates:
+        """Model -> the templates that look like it, Lazarus's first."""
+        for template in sorted(
+            self.templates, key=lambda name: not self.is_own(self.templates.file(name))
+        ):
             model = self.templates.get(template).get("aspect:model", "").lower()
             self.users.setdefault(model, []).append(template)
 
@@ -193,9 +195,13 @@ class SiegeModels:
         screen = listed_names(name for name in names if not name.startswith(_UNNAMED))
         return f"{screen} ({_stem(path)})" if screen else _stem(path)
 
-    def note(self, path: str) -> str:
+    def is_own(self, path: str) -> bool:
+        """Whether the file at *path* is Lazarus's, and not Dungeon Siege's."""
         tank = self.files.owner(path)
-        return "From Lazarus" if tank and tank.path in self._mod else ""
+        return tank is not None and tank.path in self._own
+
+    def note(self, path: str) -> str:
+        return "From Lazarus" if self.is_own(path) else ""
 
     def textures(self, path: str, mesh: AspMesh) -> dict[int, str]:
         """What goes in place of textures the model names but no tank has: those of the
@@ -272,7 +278,7 @@ def list_models(flavor: Flavor, config: dict) -> list[ModelSetInfo]:
 
     found = []
     if "objects" in tanks:
-        note = "And Lazarus's own" if set(_MOD_TANKS) & tanks.keys() else ""
+        note = "And Lazarus's own" if own_tanks(tanks) else ""
         found = [
             model_set(
                 key, _TITLES[key], tanks["objects"], partial(things, folders), note

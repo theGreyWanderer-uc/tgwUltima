@@ -62,6 +62,7 @@ def test_group_rewrites_before_parsing_in_process() -> None:
     [
         (["u6", "map-render", "--gamedir", "X", "--help"], "--game-dir"),
         (["md", "map-render", "--savegame", "X", "--help"], "--save"),
+        (["se", "map-render", "--gamedir", "X", "--help"], "--game-dir"),
         (["u8", "map-render", "--nonfixed", "3", "--help"], "--save"),
         (["u7", "map-render", "--gamedat", "X", "--help"], "--save"),
         (["uw1", "texture-info", "--json", "--help"], "--format"),

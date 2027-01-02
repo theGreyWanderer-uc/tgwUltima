@@ -281,7 +281,9 @@ class PlacedSet:
         none."""
         self.towns = tuple(towns)
         """The towns story flags belong to, in the order the story comes to them: the values
-        of ``town`` in their :attr:`Thing.details`. Empty when titan doesn't know."""
+        of ``town`` in their :attr:`Thing.details`. Of a mod, first the mod's title, for the
+        flags that are its own; and if it tells another story than the game, then only one
+        more, for those that are left of the game's. Empty when titan doesn't know."""
         self.talk = talk
         """Reads what people say with each story flag off and on. Takes seconds; ``None``
         when titan can't tell."""

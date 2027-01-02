@@ -14,7 +14,7 @@ import typer.main
 from PIL import Image
 from typer.testing import CliRunner
 
-from tests.md_fixtures import resource_library
+from tests.engine_fixtures import ENGINE_GAMES, engine_folder, look_file, packed_file
 from tests.moving_fixtures import (
     asp_with_bones,
     film,
@@ -45,7 +45,6 @@ from tests.test_palette_list import workspace as workspace
 from tests.test_pictures import (
     GAMES,
     _gr,
-    _lzw,
     _mul,
     _tiledata,
     _tr,
@@ -243,11 +242,14 @@ def _basetile(starts: dict[int, int]) -> bytes:
     return struct.pack("<1024H", *table)
 
 
-def _tiles_that_move(folder: Path, *, martian: bool) -> None:
-    """Object 342 has 16 tiles, 376 (359 in Martian Dreams) 16 more. Tile 519 stands for
-    700 to 703 in turn, and 520 has a colour that moves; both are object 4's."""
-    walker = 359 if martian else 376
-    starts = {0: 0, 1: 512, 2: 514, 4: 518, 342: 600, walker: 616, 500: 632}
+_WALKERS = {"u6": (342, 376), "md": (342, 359), "se": (283, 310)}
+
+
+def _tiles_that_move(folder: Path, game_id: str) -> None:
+    """Two creatures have 16 tiles each. Tile 519 stands for 700 to 703 in turn, and 520 has a
+    colour that moves; both are object 4's."""
+    first, second = _WALKERS[game_id]
+    starts = {0: 0, 1: 512, 2: 514, 4: 518, first: 600, second: 616, 500: 632}
     (folder / "BASETILE").write_bytes(_basetile(starts))
     (folder / "ANIMDATA").write_bytes(
         _make_animdata_bytes([(5, 16, 6, 1), (519, 700, 3, 0)])
@@ -259,8 +261,7 @@ def _tiles_that_move(folder: Path, *, martian: bool) -> None:
     look = b"".join(
         struct.pack("<H", tile) + name.encode() + b"\0" for tile, name in names.items()
     )
-    packed = resource_library(look) if martian else _lzw(look)
-    (folder / ("LOOK.LZC" if martian else "LOOK.LZD")).write_bytes(packed)
+    (folder / look_file(game_id)).write_bytes(packed_file(game_id, look))
 
 
 def _uw_moves(base: Path, game_id: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -524,9 +525,8 @@ def _install(
         monkeypatch.setattr("tests.test_pictures._tanks", _siege)
     config_path, config, flavor = _pictures_install(game_id, workspace, monkeypatch)
     base = workspace / "game"
-    if game_id in ("u6", "md"):
-        martian = game_id == "md"
-        _tiles_that_move(base / "MARTIAN" if martian else base, martian=martian)
+    if game_id in ENGINE_GAMES:
+        _tiles_that_move(engine_folder(base, game_id), game_id)
     elif game_id in ("uw1", "uw2"):
         _uw_moves(base, game_id, monkeypatch)
     elif game_id in ("u7bg", "u7si"):
@@ -601,6 +601,7 @@ SETS: dict[str, dict] = {
     },
     "u6": {"creatures": {(342, "rat"): _WALKER, (376, "guard"): _PERSON}, **_ENGINE},
     "md": {"creatures": {(342, "rat"): _PERSON, (359, "guard"): _WALKER}, **_ENGINE},
+    "se": {"creatures": {(283, "rat"): _WALKER, (310, "guard"): _PERSON}, **_ENGINE},
     "uw1": {
         "creatures": {(64, "goblin"): _CREATURE, (65, "giant rat"): _CREATURE},
         "effects": _EFFECT,
@@ -1129,6 +1130,7 @@ def test_a_mods_animations_go_into_a_folder_of_their_own(
         ("u6", "BASETILE", []),
         ("u6", "ANIMDATA", ["creatures", "things", "ground"]),
         ("md", "MARTIAN/MDPAL", []),
+        ("se", "SAVAGE/SEPAL", []),
         ("uw1", "CRIT/ASSOC.ANM", ["effects", "walls", "floors", "cutscenes"]),
         ("uw1", "DATA/PALS.DAT", []),
         ("uw2", "DATA/ANIMO.GR", ["creatures", "walls", "cutscenes"]),

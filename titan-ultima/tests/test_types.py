@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 import typer.main
 
+from tests.engine_fixtures import ENGINE_GAMES, engine_folder
 from tests.test_dos_program import dos_program
 from tests.test_dungeon_siege import make_raw, make_tank
 from tests.test_palette_list import workspace as workspace
@@ -59,7 +60,8 @@ from titan.errors import InvalidDataError, TitanError
 from titan.flex import FlexArchive
 from titan.md.weapons import MD_WEAPONS
 from titan.placed import Thing, thing_rows
-from titan.u5laz.lazarus import LAZARUS_FILES
+from titan.se.weapons import SE_WEAPONS
+from titan.u5laz.lazarus import GAME_FILES, LAZARUS_FILES
 from titan.u6.weapons import U6_WEAPONS
 from titan.u9.flx_writer import write_flx
 from titan.uw2.strings import GameStrings
@@ -105,18 +107,28 @@ _LAZARUS = """
 
 
 def _more_of_lazarus(workspace: Path) -> None:
-    """Templates of the mod's own and of Dungeon Siege's, and a picture of the sword."""
+    """Templates of the mod's own and of Dungeon Siege's, of which it has replaced the well,
+    and a picture of the sword."""
     folder = workspace / "lazarus" / "resources"
     templates = "world/contentdb/templates/"
     rock = '[t:template,n:rock] { [common] { screen_name = "Rock"; } }'
+    well = '[t:template,n:well] { [common] { screen_name = "%s"; } }'
+    make_tank(
+        workspace / "game" / GAME_FILES["logic"][0],
+        {
+            templates + "regular/rocks.gas": rock.encode(),
+            templates + "regular/wells.gas": (well % "Well").encode(),
+            templates + "veteran/rocks.gas": rock.replace("rock", "2w_rock").encode(),
+        },
+    )
     make_tank(
         folder / LAZARUS_FILES["lazarus_logic"],
         {
             templates + "lazarus/things.gas": _LAZARUS.encode(),
             templates + "lazarus/dev/test.gas": rock.replace("rock", "test").encode(),
-            templates + "regular/rocks.gas": rock.encode(),
-            templates + "veteran/rocks.gas": rock.replace("rock", "2w_rock").encode(),
+            templates + "regular/wells.gas": (well % "Dry Well").encode(),
         },
+        priority=1,
     )
     icon = "art/bitmaps/uvl/gui/inventory/b_gui_blade.raw"
     make_tank(folder / LAZARUS_FILES["lazarus_art"], {icon: make_raw()})
@@ -310,18 +322,20 @@ def _configured(
     base = workspace / "game"
     if game_id == "u5laz":
         _more_of_lazarus(workspace)
-    elif game_id in ("u6", "md"):
-        path = (base / "MARTIAN" if game_id == "md" else base) / "TILEFLAG"
+    elif game_id in ENGINE_GAMES:
+        path = engine_folder(base, game_id) / "TILEFLAG"
         flags = bytearray(path.read_bytes())
         flags[0x1000 + 1], flags[0x1000 + 4] = 25, 255  # swords, junk
         flags[512], flags[0x800 + 512], flags[0x1400 + 512] = 2 | 8, 2 | 16, 1
         flags[5] = 1 | 3 << 4
         path.write_bytes(flags)
-        image = (
-            arms(MD_WEAPONS, protection={4: 2}, warmth={1: 3, 4: 1})
-            if game_id == "md"
-            else arms(U6_WEAPONS, damage={4: 9}, protection={1: 2}) + spellbook(_SPELLS)
-        )
+        if game_id == "u6":
+            image = arms(U6_WEAPONS, damage={4: 9}, protection={1: 2})
+            image += spellbook(_SPELLS)
+        elif game_id == "md":
+            image = arms(MD_WEAPONS, protection={4: 2}, warmth={1: 3, 4: 1})
+        else:
+            image = arms(SE_WEAPONS, damage={1: 25, 4: 9}, protection={2: 2})
         path.with_name("GAME.EXE").write_bytes(dos_program(image))
     elif game_id in ("uw1", "uw2"):
         _more_of_the_underworlds(game_id, base / "DATA", monkeypatch)
@@ -348,9 +362,13 @@ _ITEMS = [SWORD, FIST, ARROW, BOW, SHIRT, GOBLIN, SACK, SACK + 1, TORCH, TORCH +
 _ITEMS += [APPLE, WATER, KEY, 0x10F, DOOR, 0x181, 0x187, 0x18B, 0x1A2]
 SETS: dict[str, list[tuple[str, str, list[int]]]] = {
     # game: the sets, the picture set that shows them, and the numbers of their lines
-    "u5laz": [("objects", "items", [1, 6, 7, 11]), ("dungeon-siege", "items", [14])],
+    "u5laz": [
+        ("objects", "items", [1, 6, 7, 11, 16]),
+        ("dungeon-siege", "items", [14]),
+    ],
     "u6": [*_TILES, ("spells", "", NUMBERS)],
     "md": _TILES,
+    "se": _TILES,
     **{
         game: [("objects", "objects", _ITEMS), ("spells", "icons", list(range(count)))]
         for game, (count, _) in COUNT.items()
@@ -394,6 +412,7 @@ KNOWN: dict[str, dict[tuple[str, int], tuple[str, str, dict]]] = {
         ("objects", 1): (
             "Cure", "spell of circle 2", {"mana": 3, "incantation": "An Nox"},
         ),
+        ("objects", 16): ("Dry Well", "", {"template": "well"}),
         ("dungeon-siege", 14): ("Rock", "", {"template": "rock"}),
     },
     "u6": {
@@ -775,7 +794,22 @@ KNOWN["md"] = {
         "junk", "armour, 2 protection", {"protection": 2, "warmth": 1, "damage": None},
     ),
 }  # fmt: skip
-WITHOUT_PICTURE = {("u5laz", 1), ("u5laz", 6), ("u5laz", 7), ("u5laz", 14)}
+KNOWN["se"] = {
+    **{line: said for line, said in KNOWN["u6"].items() if line[0] == "tiles"},
+    # Object 1 is the magic spear, 2 a shield.
+    ("objects", 1): (
+        "sword", "weapon, 1 to 25 damage, 2.5 stones, gives light",
+        {"damage": "1 to 25", "thrown": True, "hits_by": None, "worn": "right hand"},
+    ),
+    ("objects", 2): ("dragon", "armour, 2 protection", {"protection": 2, "worn": "left hand"}),
+}  # fmt: skip
+WITHOUT_PICTURE = {
+    ("u5laz", 1),
+    ("u5laz", 6),
+    ("u5laz", 7),
+    ("u5laz", 14),
+    ("u5laz", 16),
+}
 WITHOUT_PICTURE |= {("u6", _FIREBALL), ("u6", _HEAL)}
 WITHOUT_PICTURE |= {(game, n) for game in COUNT for n in (2, 40, 52, 68)}
 WITHOUT_PICTURE |= {("u8", n) for n in (16, 20, 539, 540, 816, 821)}
@@ -823,6 +857,7 @@ def test_what_a_games_things_are(
         ("u5laz", "../lazarus/resources/Lazarus.dsmap", 0),
         ("u6", "TILEFLAG", 1),  # the spells are in the program
         ("md", "MARTIAN/TILEFLAG", 0),
+        ("se", "SAVAGE/TILEFLAG", 0),
         ("uw1", "DATA/COMOBJ.DAT", 1),
         ("uw2", "DATA/COMOBJ.DAT", 1),
         ("u7bg", "STATIC/SHAPES.VGA", 0),
@@ -870,6 +905,7 @@ def test_types_without_the_files_that_say_more(
     [
         ("u6", "GAME.EXE", 1, "2.5 stones, gives light"),
         ("md", "MARTIAN/GAME.EXE", 4, ""),
+        ("se", "SAVAGE/GAME.EXE", 2, ""),
         ("u8", "ENGLISH/U8.EXE", 540, "weapon"),
         ("u8", "ENGLISH/U8.EXE", 539, "worn: shield"),
         ("u9", "u9.exe", 4773, "can be taken along"),
@@ -1058,7 +1094,8 @@ def test_ultima_ixs_spells(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def test_every_game_with_types_has_the_commands() -> None:
     root = typer.main.get_command(app)
     for game in _meta.GAMES:
-        assert _meta.has_placed(game.id, "types") == (game.id in GAMES)
+        listed = game.id in GAMES or game.id == "akalabeth"
+        assert _meta.has_placed(game.id, "types") == listed
         commands = root.commands[game.cli_group].commands
         path = _meta.placed_command(game.id, "types")
         assert (path is None) != ("typeset-export" in commands), game.id

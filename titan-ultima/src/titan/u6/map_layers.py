@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
-from titan.u6.object import U6Object
+from titan.u6.object import EGG_OBJ_N, U6Object
 from titan.u6.tileflag import U6TileFlagEntry
 
 __all__ = ["U6ObjectCell", "U6ObjectCellStack", "build_u6_object_stacks"]
@@ -43,6 +43,7 @@ def build_u6_object_stacks(
     bounds: tuple[int, int, int, int] | None = None,
     show_invisible: bool = False,
     num_tiles: int = 2048,
+    egg: int = EGG_OBJ_N,
 ) -> dict[tuple[int, int, int], U6ObjectCellStack]:
     """Build U6 cell stacks; bounds are absolute x/y/width/height, with clipped overflow.
 
@@ -50,13 +51,14 @@ def build_u6_object_stacks(
     equal coordinates. The original per-cell insertion then reverses ordinary
     overlap order. Background takes precedence over the foreground flag.
     In debug visibility mode, hidden objects and the normally suppressed egg
-    marker are included. The static exporter treats the whole region as lit;
+    marker (the first tile of object *egg*) are included. The static exporter treats the
+    whole region as lit;
     viewport visibility, actors, effects and the DOS allocation cap are outside
     this builder's scope.
     """
     stacks: dict[tuple[int, int, int], U6ObjectCellStack] = {}
     bases = tuple(basetile)
-    marker_tile = bases[335] if len(bases) > 335 else -1
+    marker_tile = bases[egg] if len(bases) > egg else -1
     ordered = sorted(enumerate(objects), key=lambda item: (item[1].y, item[1].x))
     for record_index, obj in ordered:
         if not obj.is_on_map or (obj.is_invisible and not show_invisible):

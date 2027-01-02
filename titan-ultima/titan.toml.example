@@ -85,6 +85,10 @@ savegame  = "cloud_saves/SAVEGAME"
 # globs    = "globs/"
 # savegame = "cloud_saves/SAVEGAME"
 #
+# [akalabeth.game]
+# # Detected by `titan setup`; the directory containing AK.EXE and AK.DAT.
+# base = "C:/Program Files (x86)/GOG Galaxy/Games/Akalabeth - World of Doom"
+#
 # [u5laz.game]
 # # Ultima V: Lazarus, detected by `titan setup`: the Dungeon Siege 1 folder.
 # base = "C:/Program Files (x86)/Steam/steamapps/common/Dungeon Siege 1"
@@ -111,6 +115,22 @@ savegame  = "cloud_saves/SAVEGAME"
 # font       = "U6.CH"
 # savegame   = "SAVEGAME"
 # objlist    = "SAVEGAME/OBJLIST"
+#
+# [se.game]
+# # Detected by `titan setup`; accepts SAVAGE itself or the folder it is in.
+# base = "C:/Path/To/The Savage Empire/SAVAGE"
+#
+# [se.paths]
+# # Resource inventory written by setup; relative to [se.game].base.
+# palette  = "SEPAL"
+# lzmap    = "LZMAP"
+# chunks   = "CHUNKS"
+# maptiles = "MAPTILES.VGA"
+# objtiles = "OBJTILES.VGA"
+# talk     = "TALK.LZC"
+# look     = "LOOK.LZC"
+# savegame = "SAVEGAME"
+# objlist  = "SAVEGAME/OBJLIST"
 #
 # [md.game]
 # # Detected by `titan setup`; accepts MARTIAN itself or its installation parent.

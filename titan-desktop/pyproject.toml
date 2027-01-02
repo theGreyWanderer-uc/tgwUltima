@@ -17,7 +17,7 @@ classifiers = ["License :: OSI Approved :: MIT License"]
 # editable titan with a wheel.
 dependencies = [
     "PySide6-Essentials>=6.8,<6.11",
-    "titan-ultima>=0.8.1",
+    "titan-ultima>=0.8.2",
 ]
 
 [project.optional-dependencies]

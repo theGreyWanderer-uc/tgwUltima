@@ -13,6 +13,7 @@ from __future__ import annotations
 
 __all__ = ["Shown", "UsecodeRunner"]
 
+import struct
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable, Literal, Mapping, Optional, Union
@@ -59,6 +60,8 @@ _COMPARE: Mapping[int, Callable[[int, int], int]] = {
     0x18: lambda a, b: a >= b,
     0x19: lambda a, b: a <= b,
 }
+_ASKS = (0x38, 0x39)
+"""The opcodes that call a function of the engine."""
 _LONG = 0x80
 """Added to an opcode whose jump or place is 32 bits long."""
 
@@ -116,9 +119,23 @@ class UsecodeRunner:
         self.world = world
         self.engine = _ENGINE[game]
         self._code: dict[tuple[int, bool], _Code] = {}
+        self._showing = [
+            struct.pack("<BH", opcode, number)
+            for number, what in self.engine.items()
+            if what in ("book", "runes")
+            for opcode in _ASKS
+        ]
 
     def shows(self, function: int) -> bool:
         """Whether *function* itself opens a book or puts up a sign."""
+        found = self.world.get_function(function)
+        if found is None:
+            return False
+        # Few do, and to decode them all takes a second: only those with the bytes of such a call.
+        start, data = found.record.code_offset, found.stream.data
+        end = start + found.record.code_size
+        if all(data.find(call, start, end) < 0 for call in self._showing):
+            return False
         return any(
             self.engine.get(item.intrinsic_id or 0) in ("book", "runes")
             for item in self._function(function).items
@@ -280,7 +297,7 @@ class UsecodeRunner:
                 result = self._call(called, mine, depth + 1, opcode == 0x52)
                 if result is not None:
                     mine.append(result)
-            elif opcode in (0x38, 0x39):
+            elif opcode in _ASKS:
                 asked = [pop() for _ in range(operands[1])]
                 answer = self._ask(operands[0], asked)
                 if opcode == 0x38:

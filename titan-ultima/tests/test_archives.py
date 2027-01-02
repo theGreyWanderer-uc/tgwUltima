@@ -34,7 +34,7 @@ from titan.u7.flex import U7FlexArchive
 from titan.u9.flx_writer import write_flx
 from titan.uw2.compression import decode_uw2_block
 
-GAMES = ["u5laz", "u6", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
+GAMES = ["u5laz", "u6", "se", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
 FILES = {0: b"first", 2: b"the third one", 3: bytes(range(40))}
 """What each made-up archive holds; slot 1 is empty."""
 
@@ -399,6 +399,9 @@ def _configured(
         (base / "BOOK.DAT").write_bytes(_library(sized=False, width=2))
     elif game_id == "md":
         (base / "MARTIAN" / "TALK.LZC").write_bytes(_library())
+    elif game_id == "se":
+        for name in ("TALK.LZC", "MIDGAME2.LZC"):
+            (base / "SAVAGE" / name).write_bytes(_library())
     elif game_id in ("uw1", "uw2"):
         ark = _uw1_ark() if game_id == "uw1" else _uw2_ark()
         (base / "DATA" / "LEV.ARK").write_bytes(ark)
@@ -428,6 +431,11 @@ LISTED = {
         ("converse.a", "library", ("Conversations",)),
     ],
     "md": [("TALK.LZC", "library", ("Conversations",))],
+    "se": [
+        ("SAVAGE.PAL", "library", ("Palettes of the story",)),
+        ("TALK.LZC", "library", ("Conversations",)),
+        ("MIDGAME2.LZC", "library", ("Scene",)),
+    ],
     "uw1": [("DATA/LEV.ARK", "ark", ("Levels",))],
     "uw2": [("DATA/LEV.ARK", "ark", ("Levels",))],
     "u7bg": [
@@ -452,7 +460,8 @@ LISTED["u7si"] = LISTED["u7bg"]
 
 def test_every_game_with_archives_lists_and_extracts_them() -> None:
     root = typer.main.get_command(app)
-    assert [game.id for game in _meta.GAMES if _meta.has_archives(game.id)] == GAMES
+    listed = [game.id for game in _meta.GAMES if _meta.has_archives(game.id)]
+    assert listed == ["akalabeth", *GAMES]
     for game in _meta.GAMES:
         command = _meta.archive_command(game.id)
         if not game.archives:

@@ -1,7 +1,7 @@
 """What the things of Ultima V: Lazarus are (a ``titan._meta.list_placed`` provider).
 
-They're the templates its objects are made from. Lazarus has its own, and as it runs in Dungeon
-Siege, that game's are there too. Templates for people and monsters are left out
+They're the templates its objects are made from. Lazarus has its own, some in place of Dungeon
+Siege's, and as it runs in that game, the others of that game are there too. Templates for people and monsters are left out
 (:mod:`titan.u5laz.people_list` has those), and so are those without a name on the screen, those
 that others are only made from, and Dungeon Siege's copies of its own for playing it a second
 or third time.
@@ -25,8 +25,9 @@ from titan.placed import Thing
 from titan.u5laz.goods import Templates, number, picture_numbers
 from titan.u5laz.maps import LazarusMap
 
-_FOLDERS = ("lazarus", "britannia"), ("regular",)
-"""Below ``world/contentdb/templates``: Lazarus's own templates, and Dungeon Siege's."""
+_FOLDERS = ("lazarus", "britannia", "regular")
+"""Below ``world/contentdb/templates``. Dungeon Siege's are in the last, with those of
+Lazarus that go in their place."""
 _SETS = (("objects", "Objects"), ("dungeon-siege", "Objects of Dungeon Siege"))
 
 
@@ -90,7 +91,8 @@ def _type(
     )
 
 
-def _types(flavor: Flavor, config: dict, folders: tuple[str, ...]) -> Iterator[Thing]:
+def _types(flavor: Flavor, config: dict, own: bool) -> Iterator[Thing]:
+    """Lazarus's things if *own*, else Dungeon Siege's."""
     install = configured_install("u5laz", flavor_config(flavor, config))
     assert install is not None
     icons = picture_numbers(flavor, config, "items")
@@ -98,9 +100,11 @@ def _types(flavor: Flavor, config: dict, folders: tuple[str, ...]) -> Iterator[T
         templates = Templates(lazarus)
         for name, count in templates.numbers.items():
             values = templates.get(name)
-            path = templates.set.file(name).split("/")
+            file = templates.set.file(name)
+            path = file.split("/")
             if (
-                path[3] in folders
+                path[3] in _FOLDERS
+                and lazarus.is_own(file) is own
                 and path[4] not in ("actors", "dev")
                 and values.get("common:screen_name", "").strip()
                 and "actor:alignment" not in values
@@ -123,8 +127,8 @@ def list_types(
             key,
             title,
             path,
-            lambda folders=folders: _types(flavor, config, folders),  # type: ignore[misc]
+            lambda own=own: _types(flavor, config, own),  # type: ignore[misc]
             pictures="items",
         )
-        for (key, title), folders in zip(_SETS, _FOLDERS)
+        for (key, title), own in zip(_SETS, (True, False))
     ]

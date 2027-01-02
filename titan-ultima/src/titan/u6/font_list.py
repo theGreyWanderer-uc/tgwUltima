@@ -1,7 +1,7 @@
 """The fonts an Ultima VI install has (a ``titan._meta.list_pictures`` provider): the letters
 and the runes of ``U6.CH``, and the font the story is told in, ``U6.SET``.
 
-Martian Dreams has the same two sorts of fonts and uses :func:`letters` and
+Martian Dreams and Savage Empire have the same two sorts of fonts and use :func:`letters` and
 :func:`story_letters` too.
 """
 

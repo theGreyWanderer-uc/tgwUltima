@@ -1,12 +1,12 @@
-"""What weapons and armour do in Ultima VI and Martian Dreams: how much harm, how far they
+"""What weapons and armour do in the games with Ultima VI's engine: how much harm, how far they
 reach, how much they protect from, and where they are worn.
 
 No file but ``GAME.EXE`` has the numbers. Each table there is a list of objects with the value
 of each behind it, and titan finds it by how it begins. What the program does with some of them
 only its code says, so that is written down here (:data:`U6_WEAPONS`) and in
-:mod:`titan.md.weapons`. Where the tables are and what the code does is from the public projects
-``u6-decompiled`` and ``u6md-decompiled``; no code or text is from there, and the numbers are
-read from the player's own file.
+:mod:`titan.md.weapons` and :mod:`titan.se.weapons`. Where the tables are and what the code does
+is from the public projects ``u6-decompiled``, ``u6md-decompiled`` and ``u6se-decompiled``; no
+code or text is from there, and the numbers are read from the player's own file.
 
 Example::
 
@@ -54,7 +54,7 @@ class ValueTable:
 
 @dataclass(frozen=True)
 class EngineWeapons:
-    """What differs between the two games."""
+    """What differs between the games."""
 
     damage: ValueTable
     reach: ValueTable
@@ -72,6 +72,8 @@ class EngineWeapons:
     """The most that something does, where the program doesn't use its table for it."""
     facts: Mapping[int, Mapping[str, object]] = field(default_factory=dict)
     """What is special about some, in words. It goes before what the tables say."""
+    can_miss: bool = True
+    """Whether a blow can miss, by the fighter's dexterity or strength."""
 
 
 @dataclass(frozen=True)

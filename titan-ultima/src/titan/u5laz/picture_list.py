@@ -25,12 +25,12 @@ from titan._meta import Flavor, PictureSetInfo
 from titan._picture_list import picture_set
 from titan.dungeon_siege.raw import decode_raw
 from titan.dungeon_siege.scene_glb import texture_uses_alpha
-from titan.dungeon_siege.tank import Tank, TankEntry
+from titan.dungeon_siege.tank import TankSet
 from titan.pictures import ColorTable, Frame, Picture, PictureSet
+from titan.u5laz.lazarus import own_tanks
 
-_TANKS = ("terrain", "objects", "britannia_art", "lazarus_art")
-"""The tanks with textures, the later ones going over the earlier where they agree on a
-name. The last two are the mod's."""
+_TANKS = ("objects", "terrain", "britannia_art", "lazarus_art")
+"""The tanks with textures."""
 _ART = "art/bitmaps/"
 _MOD_FOLDERS = ("britannia", "u6p", "uvl")
 """Folders of the mod's makers, which repeat the game's below them."""
@@ -119,23 +119,18 @@ def _joined(names: Mapping[str, list[str]]) -> dict[str, list[str]]:
 def _open(
     tanks: Mapping[str, Path], key: str, subject: str, folders: tuple[str, ...]
 ) -> PictureSet:
-    indexes: dict[str, dict[str, TankEntry]] = {}
-    owner: dict[str, str] = {}
-    priority: dict[str, int] = {}
-    for name, path in tanks.items():
-        with Tank(path) as tank:
-            indexes[name], priority[name] = tank.entries, tank.priority
-    for name in sorted(tanks, key=lambda name: priority[name]):
-        owner.update(dict.fromkeys(indexes[name], name))
+    with TankSet(tanks.values()) as files:
+        pass  # no tank stays open
+    own = own_tanks(tanks)
     textures = sorted(
         (
             path
-            for path in owner
+            for path in files
             if path.startswith(_ART)
             and path.endswith((".raw", ".psd"))
             and _folder(path) in folders
             # A RAW wins over the PSD it was made from.
-            and not (path.endswith(".psd") and f"{path[:-4]}.raw" in owner)
+            and not (path.endswith(".psd") and f"{path[:-4]}.raw" in files)
         ),
         key=lambda path: (_name(path), path),
     )
@@ -148,23 +143,20 @@ def _open(
             pieces.setdefault(piece[1] if piece else path, []).append(path)
         pictures = list(_joined(pieces).values())
 
-    def read(path: str) -> bytes:
-        name = owner[path]
-        with Tank(tanks[name], indexes[name]) as tank:
-            return tank.read(path)
-
     def texture(path: str) -> Image.Image:
         photoshop = path.endswith(".psd")
         if photoshop:
-            with Image.open(io.BytesIO(read(path))) as layers:
+            with Image.open(io.BytesIO(files.read(path))) as layers:
                 image = layers.convert("RGBA")
         else:
-            image = decode_raw(read(path), path)
+            image = decode_raw(files.read(path), path)
         # The game ignores the ground's alpha unless a file beside it turns it on.
         if key == "ground":
             settings = path[:-4] + ".gas"
             name = _name(path)
-            if settings not in owner or not texture_uses_alpha(read(settings), name):
+            if settings not in files or not texture_uses_alpha(
+                files.read(settings), name
+            ):
                 image.putalpha(255)
         if not photoshop:
             image = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
@@ -198,14 +190,16 @@ def _open(
     def picture(number: int, paths: list[str]) -> Picture:
         path = paths[0]
         name = _name(path)
-        notes = ["From Lazarus"] if owner[path] in _TANKS[2:] else []
+        tank = files.owner(path)
+        notes = ["From Lazarus"] if tank and tank.path in own else []
         if _folder(path) == "sfx_text":
             notes.append("Stored mirrored")
         if len(paths) > 1:
             name = name[: -len("_01")]
             # Its folder says in a word what the picture shows.
             place = path.split("/")[-2]
-            notes = [place] if re.match(r"\d\d_", place) else []
+            if re.match(r"\d\d_", place):
+                notes.append(place)
             notes.append(f"{len(paths)} pieces")
         return Picture(number, name, note=", ".join(notes))
 

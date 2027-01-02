@@ -29,6 +29,7 @@ TITAN organises commands into **game-specific sub-apps** and **shared
 ```
 titan <shared-command>          # Flex archives, XMIDI music, config/setup
 titan dialogue <command>        # U8 dialogue web pipeline + local viewer
+titan akalabeth <command>       # Akalabeth: World of Doom for DOS
 titan u1 … u5 <command>        # Ultima I to V for DOS; u3 also has the NES map conversion
 titan u5laz <command>           # Ultima V: Lazarus (the Dungeon Siege remake)
 titan uw1 <command>             # Ultima Underworld: The Stygian Abyss
@@ -36,6 +37,7 @@ titan uw2 <command>             # Ultima Underworld II: Labyrinth of Worlds
 titan u8 <command>              # Ultima 8: Pagan
 titan u7 <command>              # Ultima 7: The Black Gate / Serpent Isle
 titan u6 <command>              # Ultima 6: The False Prophet
+titan se <command>              # Savage Empire (Worlds of Ultima)
 titan md <command>              # Martian Dreams maps, actors, saved state and text
 titan u9 <command>              # Ultima 9: Ascension
 titan uo <command>              # Ultima Online Classic Client
@@ -99,8 +101,8 @@ shows only the new names:
 
 | Old spelling | Now | Where |
 |---|---|---|
-| `--gamedir` | `--game-dir` | U6, Martian Dreams, UW1, UW2 |
-| `--savegame` | `--save` | Martian Dreams |
+| `--gamedir` | `--game-dir` | U6, Savage Empire, Martian Dreams, UW1, UW2 |
+| `--savegame` | `--save` | Savage Empire, Martian Dreams |
 | `--nonfixed` | `--save` | U8 (U9's `--nonfixed` is a region file and is unchanged) |
 | `--gamedat` | `--save` | U7 commands that read a GAMEDAT folder or Exult save |
 | `--output` | `--output-dir` | Commands that write a folder of files (`-o` is unchanged) |
@@ -126,7 +128,7 @@ both the command line and the config, TITAN prints an error pointing to
 Whole-map renderers share `--resolution full|75|50|25`: the output size in percent
 of full resolution. A whole map defaults to `25` (full-size maps run to tens of
 thousands of pixels); a crop (`--region`, a U7 superchunk) defaults to `full`. File
-names say the size (`map_004_iso_classic_25pct.png`). It applies to `u6`, `md`,
+names say the size (`map_004_iso_classic_25pct.png`). It applies to `u6`, `se`, `md`,
 `u7` and `u8 map-render`, `u8 map-render-all`, `uw1` and `uw2 map-render`, `uo map-export`,
 and `u9 map-render`/`map-atlas` (whose presets are pixels per cell). The minimap
 samplers keep their `--scale`, and fixed-size views their `--size`.
@@ -147,9 +149,9 @@ the entries to correct.
 `GLOB.FLX` into `globs/`) into titan's data folder when those are empty, so the
 first render doesn't have to.
 
-U6 and Martian Dreams commands that accept `-g`/`--game-dir` are
-config-aware the same way, falling back to `[u6.game] base` / `[md.game] base`
-(both written by `titan setup`).
+U6, Savage Empire and Martian Dreams commands that accept `-g`/`--game-dir` are
+config-aware the same way, falling back to `[u6.game] base`, `[se.game] base` or
+`[md.game] base` (all written by `titan setup`).
 
 UO commands accept an optional `client` argument. If omitted, they fall back
 to `[uo.game] base` in `titan.toml`.
@@ -160,6 +162,73 @@ respective `[uw1.game] base` or `[uw2.game] base` setting (written by
 Bare names such as `OBJECTS.GR` resolve below install's `DATA` directory.
 
 See [Configuration (titan.toml)](#configuration-titantoml) below.
+
+---
+
+## Akalabeth commands (`titan akalabeth`)
+
+*Akalabeth: World of Doom* in its version for DOS, which GOG sells (1.02). The commands read the
+game's folder from `titan.toml` (`titan setup` finds it) or `-g`:
+
+```toml
+[akalabeth.game]
+base = "C:/Ultima/Akalabeth - World of Doom"
+```
+
+The game has no maps in its files. Whoever makes a new character types a *lucky number*, and the game
+makes the world and the dungeon from it: the same number always gives the same ones. titan makes them
+in the same way, from the number in your saved game, or 7 if there is none. The program `AK.EXE` has
+the game's pictures, which it draws line by line, most of its texts and the letters; titan reads all
+of these from your copy.
+
+Besides the commands here, the group has those of any game for [archives](#archives-of-any-game),
+[sprites](#sprites-of-any-game), [tiles](#tiles-and-textures-of-any-game),
+[fonts](#fonts-of-any-game), [music](#sounds-speech-and-music-of-any-game),
+[objects](#objects-containers-and-eggs-of-any-game),
+[monsters](#people-schedules-and-monsters-of-any-game),
+[goods, spells and places](#object-types-and-places-of-any-game),
+[saves](#saves-and-flags-of-any-game) and
+[texts](#books-names-conversations-and-scripts-of-any-game).
+
+### `akalabeth map-list` and `map-render`
+
+```
+titan akalabeth map-list [-g DIR] [--format json]
+titan akalabeth map-render [--map world|dungeon|all] [--part N] [--lucky-number N | --save SAVE]
+                           [--resolution full|75|50|25] [--no-people]
+                           [--grid] [--grid-size N] [-o DIR] [-g DIR]
+```
+
+There are two maps: the `world`, 21 by 21 squares, and the `dungeon`. All the entrances in a world
+lead into the same dungeon. It has no bottom; titan draws the first ten levels, and the last new
+monster is on the ninth.
+
+| Option | Meaning |
+|--------|---------|
+| `--map NAME` | `world` (default), `dungeon`, or `all` for both |
+| `--part N` | Only this level of the dungeon, 1 to 10 |
+| `--lucky-number N` | Draw the world and dungeon of this number. May be negative |
+| `--save SAVE` | Draw those of this save: a `PLAYER.U0`, or the folder it is in. Not with `--lucky-number` |
+| `--no-people` | Leave out the monsters, and the cross where you are (without a save: where a new character starts) |
+| `--resolution`, `--grid`, `--grid-size N`, `-o` | As for [`map-render`](#map-render) of Ultima I to V |
+
+The monsters are where they are when you come down a ladder; then they move. The plans of the dungeon
+have signs of titan's own, with a legend, as the game only shows it from inside.
+
+```bash
+titan akalabeth map-render --map all
+titan akalabeth map-render --lucky-number 1234 --grid --grid-size 5
+titan akalabeth map-render --map dungeon --part 3 --no-people
+```
+
+### `akalabeth palette-export`
+
+```
+titan akalabeth palette-export [--palette vga] [--swatch-size N] [-o DIR]
+```
+
+Write the 256 colours of a VGA card as a PNG and a text file. The game sets none of its own: the world
+is in colour 11, and each level of the dungeon has the next colour from 31 on.
 
 ---
 
@@ -937,9 +1006,9 @@ Exports all 512 common-object records. Default output: `uw2_objects.json`.
 ### Archives of any game
 
 An archive is one file holding many entries: Flex (Ultima VII, VIII), FLX (IX), the
-libraries of Ultima VI and Martian Dreams, the Underworlds' ARK, Ultima Online's UOP and
-the tanks of Dungeon Siege, which Ultima V: Lazarus runs on. Two commands read them all.
-They are in the `u5laz`, `u6`, `md`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9` groups.
+libraries of Ultima VI, Savage Empire and Martian Dreams, the Underworlds' ARK, Ultima Online's UOP,
+Akalabeth's datafile and the tanks of Dungeon Siege, which Ultima V: Lazarus runs on. Two commands read them all.
+They are in the `akalabeth`, `u5laz`, `u6`, `se`, `md`, `uw1`, `uw2`, `u7`, `u8`, `uo` and `u9` groups.
 
 ---
 
@@ -955,7 +1024,7 @@ titan u7 archive-list [file] [--game bg|si] [--mod MOD] ...
 | Argument | Description |
 |----------|-------------|
 | `file` | An archive's path, or its name in the list. Without it, the game's archives are listed |
-| `--archive-format F` | `flex`, `flx`, `library`, `library16`, `ark`, `uop` or `tank`. Titan finds this from the file, except for Ultima VI's plain libraries outside the game's folder |
+| `--archive-format F` | `flex`, `flx`, `library`, `library16`, `ark`, `uop`, `allegro` or `tank`. Titan finds this from the file, except for Ultima VI's plain libraries outside the game's folder |
 | `--game bg\|si`, `--mod MOD` | `u7` only: which game (default `bg`), and a mod or Exult game whose archives come first |
 | `--format text\|json` | Output format (default: `text`) |
 
@@ -1012,6 +1081,7 @@ way.
 
 | Game | Sets |
 |------|------|
+| `akalabeth` | `creatures` (the monsters) and `things`, as one sees them from 1 to 5 steps away |
 | `u1` | `creatures`, `vehicles` (and the player), `people`, `ships` and `fighters` (in space) |
 | `u2` | `creatures` (and people), `dungeon-monsters` |
 | `u3` | `creatures` (and people) |
@@ -1019,6 +1089,7 @@ way.
 | `u5` | `creatures` (and people), `dungeon-monsters`, `dungeon-things`; the last two also for CGA |
 | `u5laz` | `items` (things in the inventory) |
 | `u6` | `objects` (put together from the game's tiles), `portraits` |
+| `se` | `objects`, `portraits` |
 | `md` | `objects`, `portraits`, `figures` |
 | `uw1`, `uw2` | `objects`, `portraits`, `creature-portraits`, `player-portraits`, `ghost-portraits` (UW2), `weapons`, `effects`, `figures`, `armour-male`, `armour-female` |
 | `u7` | `objects`, `portraits`, `effects`, `figures` (paper dolls: Serpent Isle, some mods) |
@@ -1089,11 +1160,12 @@ What the ground, walls and 3D models are covered with, in every group but `u8`. 
 
 | Game | Sets |
 |------|------|
+| `akalabeth` | `all` (the land) |
 | `u1` | `all` (the land), `town`, `last-fight` |
 | `u2`, `u3`, `u4` | `all` |
 | `u5` | `all`, `dungeon-walls` |
 | `u5laz` | `ground` (and buildings), `objects`, `people` (and creatures and armour), `effects` (and marks on the ground; floating words are stored mirrored) |
-| `u6`, `md` | `ground` (the 256 tiles a map is made of, moving ones with all their frames), `all` (every tile, also the parts objects are put together from) |
+| `u6`, `se`, `md` | `ground` (the 256 tiles a map is made of, moving ones with all their frames), `all` (every tile, also the parts objects are put together from) |
 | `uw1` | `walls`, `floors` (and ceilings), `walls-small`, `floors-small`, `doors`, `furniture`, `switches` |
 | `uw2` | `walls` (floors too), `doors`, `furniture`, `switches` |
 | `u7` | `ground` (8x8 pixels, up to 32 of a kind) |
@@ -1148,7 +1220,7 @@ titan u9 tileset-export objects --tiles 5625
 
 What a game draws on the screen itself: windows and panels, buttons, mouse pointers, the main
 menu. Ultima VII, VIII, IX and Online call these gumps, and titan uses the word for the others
-too, in every group but `u1`, `u2` and `u3`, whose pictures are all
+too, in every group but `akalabeth`, `u1`, `u2` and `u3`, whose pictures are all
 [of the story](#story-pictures-of-any-game).
 
 | Game | Sets |
@@ -1157,6 +1229,7 @@ too, in every group but `u1`, `u2` and `u3`, whose pictures are all
 | `u5` | `title` (and headings; also for CGA), `logos` |
 | `u5laz` | `windows` (panels and buttons too), `menu`, `pointers` |
 | `u6` | `windows`, `menu` (and title), `pointers` |
+| `se` | `windows` (and what is behind the portraits), `pointers` |
 | `md` | `windows`, `menu` (and titles), `pointers` |
 | `uw1`, `uw2` | `windows`, `buttons`, `gauges` (compass, flasks and gems), `icons` (spells), `pointers`, `screens` (map, inventory frame, title and other full screens) |
 | `u7` | `windows` (named after the containers that open them), `pointers`, `menu` |
@@ -1208,7 +1281,7 @@ titan uo gumpset-export clothes-female --gumps 60400-60500
 ### Story pictures of any game
 
 What a game's introduction, its ending and other scenes are put together from: backgrounds,
-people, titles. In the groups `u1` to `u7`, `u5laz`, `md` and `uw2`; the other games tell their stories
+people, titles. In the groups `u1` to `u7`, `u5laz`, `se`, `md` and `uw2`; the other games tell their stories
 with films, which [`animset-list`](#animset-list) has, or on full screens, which are among the
 [gumps](#gumps-of-any-game).
 
@@ -1220,6 +1293,7 @@ with films, which [`animset-list`](#animset-list) has, or on full screens, which
 | `u5` | `introduction`, `creation`, `ending`; also for CGA |
 | `u5laz` | `introduction`, `ending-good`, `ending-evil`, `chapters` (Dungeon Siege's logos and chapter titles). Lazarus cuts its stills into pieces; titan puts them together |
 | `u6` | `introduction`, `creation` (the woods, the gypsy, the portraits to choose from), `rescue` (from the gargoyles), `ending` |
+| `se` | `title`, `introduction`, `creation` (with the menu and the credits), `events` (as in `md`), `ending` |
 | `md` | `title`, `introduction`, `creation`, `events` (what happens in the game, with what is said there), `obelisks`, `ending` |
 | `u7` | `introduction`: all of The Black Gate's; of Serpent Isle's the Guardian's face, as the rest is a film |
 | `uw2` | `cutscenes`: the large backgrounds the view moves over, put together as the scripts do |
@@ -1271,11 +1345,13 @@ games have no font in a file.
 
 | Group | Fonts |
 |-------|-------|
+| `akalabeth` | `normal`; `arial-black` and `neat-font`, which are in `AK.DAT` but not used |
 | `u3` | `normal` |
 | `u4` | `normal`, `normal-cga` |
 | `u5` | `normal`, `runic`, both also for a Hercules card, and `story` (the introduction and ending) |
 | `u5laz` | Those Dungeon Siege and Lazarus declare in `ui/fonts`, e.g. `copperplate-light-12` |
 | `u6` | `normal`, `runic` (runes and Gargish), `story` (the introduction and endings) |
+| `se` | `story`, `normal` |
 | `md` | `story` (conversations and the story), `normal` |
 | `uw1`, `uw2` | `normal`, `italic`, `small`, `big`, `buttons`, `character` |
 | `u7` | `font-0`, `font-1` and so on, the shapes of `FONTS.VGA`; `menu`; Black Gate's `guardian`; Serpent Isle's `font0000` |
@@ -1340,8 +1416,10 @@ every group. They need the game's folder in `titan.toml` (`titan setup`).
 
 | Game | Sounds and speech | Music |
 |------|-------------------|-------|
+| `akalabeth` | none | `music` |
 | `u5laz` | `effects`, `speech` | `music` |
 | `u6` | none recorded | `music` |
+| `se` | none recorded | `music`, with the titles the songs have in the file |
 | `md` | none recorded | `music`, `introduction` (and ending), `introduction-more` |
 | `uw1` | `speech` (with the words) | `music`, `music-adlib` |
 | `uw2` | `speech`, `introduction`, `effects` | `music`, `music-adlib` |
@@ -1350,11 +1428,11 @@ every group. They need the game's folder in `titan.toml` (`titan setup`).
 | `uo` | `effects` | `music` |
 | `u9` | `effects`, `speech` (with the words and who says them) | `music` |
 
-Ultima VI, VII, Martian Dreams and the first Underworld have the music device make their
+Ultima VI, VII, Savage Empire, Martian Dreams and the first Underworld have the music device make their
 effects; there is no recording of them in the game. For Ultima VII titan lists the recordings Exult
 plays instead: `effects` as an MT-32 makes them, `effects-blaster` as a Sound Blaster does. These
 and `recorded` come from Exult's data folder (`[exult.paths]` in `titan.toml`). A mod's own
-folders of recordings are sets called `mod-sfx`, `mod-music` and so on.
+folders of recordings are sets called `mod-sfx`, `mod-music` and so on, before the game's.
 
 Songs written for an AdLib card (`music-adlib`, all of `u6`) come out as MIDI files with the same
 notes, not with that card's sound.
@@ -1425,8 +1503,10 @@ are the same in every group.
 
 | Group | Maps are called | Places are in | Notes |
 |-------|-----------------|---------------|-------|
+| `akalabeth` | `dungeon` | squares; `z` is the level | Objects only: doors, chests, traps, ladders and holes of the first ten levels. `--save` takes the save whose dungeon to list |
 | `u5laz` (Lazarus) | `region:doom1` | metres, in the region's own layout | Chests, crates and barrels with what is in them. People, monsters and the designers' unseen helpers are left out |
 | `u6` | `surface`, `dungeon:0` | tiles | The files don't say what is a container, so only those holding something are listed as one. Eggs say when they hatch (by day, by night) and the `alignment` of who comes, if it isn't their usual one |
+| `se` | `surface`, `underground:0` | tiles | As in `u6`, but an egg works once and at any time, and how many it brings depends on what comes |
 | `md` | `surface`, `underground:0` | tiles | As in `u6` |
 | `uw1` | `level:1` | tiles | Creatures with what they carry, triggers and traps. As a new game starts |
 | `uw2` | `slot:0` | tiles | As in `uw1` |
@@ -1504,8 +1584,10 @@ them.
 
 | Group | Sets of people | Schedules | Monsters | Notes |
 |-------|----------------|-----------|----------|-------|
+| `akalabeth` | – | – | `monsters` | Ten, and at most one of each on a level. `waits` says where, for the lucky number of your saved game, or 7 |
 | `u5laz` (Lazarus) | `people` | `people` | `monsters` | Numbered by template. Places are only told by region. Monsters are the hostile ones Lazarus uses, with how many stand there and how many things bring them |
 | `u6` | `people` | `people` | `monsters` | The people are everyone in a new game, creatures too. The monsters are read from the install's `GAME.EXE`, which has people among them: their strengths, spells, belongings, and which maps they are on. Each one that comes has up to half more or less health and strengths. `open chest` is the mimic |
+| `se` | `people` | `people` | `monsters` | As in `u6`, from `SAVAGE/GAME.EXE`. Those of a tribe go by their own name and their tribe's (`Kawiut (Barrab)`), as far as the conversations name them. A few creatures always have the same weapon with them |
 | `md` | `people` | `people` | `monsters` | As in `u6`, from `MARTIAN/GAME.EXE`. Creatures bring nothing with them there |
 | `uw1`, `uw2` | `people`, `creatures` | – | `monsters` | People have a name and a conversation; the other creatures are a set of their own. A number is the level times 1,000 and the slot there. The games have no schedules |
 | `u7` | `people` | `people` | `monsters` | A day has eight times, and a step lasts until the next one. A mod's monsters replace the game's |
@@ -1579,8 +1661,9 @@ What **kinds of things** a game has and what holds for all of a kind, wherever t
 
 | Group | Sets of types | Sets of places | Notes |
 |-------|---------------|----------------|-------|
-| `u5laz` (Lazarus) | `objects`, `dungeon-siege` | `places` | Types are the templates that show a name in the game. Places are those the makers named, and where a new game starts; they are only told by region |
-| `u6`, `md` | `objects`, `tiles`, `spells` (`u6`) | – | From `TILEFLAG`; ten of a light thing, such as gold, weigh as much as it says there. What weapons and armour do is read from the install's `GAME.EXE`: a blow does anything from 1 to its `damage`, less anything from 1 to the `protection` of all the other one wears. `warmth` (`md`) helps against the cold. The spells are in `GAME.EXE` alone: casting one takes its `mana` and at least the level of its `circle`. `range` counts squares, `lasts` the game's minutes. The more someone has of what a spell is `resisted_by`, and the less intelligent the caster, the more often they resist |
+| `akalabeth` | `objects` (what one can buy), `spells` | `places` | A weapon adds a fifth of one's strength to its `damage`. The spells are the magic amulet's. Places are the castle, towns and dungeons of the world of your saved game |
+| `u5laz` (Lazarus) | `objects`, `dungeon-siege` | `places` | Types are the templates that show a name in the game: Lazarus's own, with those it has in place of Dungeon Siege's, and the others of Dungeon Siege. Places are those the makers named, and where a new game starts; they are only told by region |
+| `u6`, `se`, `md` | `objects`, `tiles`, `spells` (`u6`) | – | From `TILEFLAG`; ten of a light thing, such as gold, weigh as much as it says there. What weapons and armour do is read from the install's `GAME.EXE`: a blow does anything from 1 to its `damage`, less anything from 1 to the `protection` of all the other one wears. `warmth` (`md`) helps against the cold. In Savage Empire no blow misses. The spells are in `GAME.EXE` alone: casting one takes its `mana` and at least the level of its `circle`. `range` counts squares, `lasts` the game's minutes. The more someone has of what a spell is `resisted_by`, and the less intelligent the caster, the more often they resist |
 | `uw1`, `uw2` | `objects`, `spells` | – | From `COMOBJ.DAT` and `OBJECTS.DAT`, with the states a thing can be in, from ruined to new. The spells' runes are read from the install's `UW.EXE` or `UW2.EXE`. Casting one from the rune bag takes its `mana` and the level it `needs`, and may fail, less often the higher the Casting skill. Only three spells can last at a time; those that do have the icon the game shows meanwhile, from the gumps `icons`. A creature that resists magic shrugs it off one time in three, two in three or always. In Britannia (`uw2`) only the first three circles work. A few spells have no runes: in `uw1` only creatures and things cast them, in `uw2` nobody does |
 | `u7` | `objects`, `ground`, `spells` | `towns`, `buildings`, `dungeons` (Black Gate), `zones` (Serpent Isle) | A mod's types replace the game's. Of a mod's map no places are known. A spell's words of power are read from `USECODE`, its picture is a page of the spellbook, from the gumps `windows`, and what it throws is in `WEAPONS.DAT`. Casting one takes its `mana`, one of each of its `reagents` and the level it `needs`. `range` counts squares, `lasts` the game's minutes. What a mod has a script of its own for has `changed`: its words of power are the mod's, all else is what the game's own spell does |
 | `u8` | `objects`, `spells` | – | From `TYPEFLAG.DAT`: things that are drawn or have a name. What weapons and armour do is read from the install's `U8.EXE`: a fifth of the Avatar's strength is added to a weapon's `damage`, and each point of `protection` takes 3% off a blow. The names of the spells and their reagents are read from the usecode, in its language. Reagents are used up when a spell is made ready: in a ritual that makes a token for one use (necromancy), on a pentagram that charges a focus with several `uses` (sorcery), or to enchant the spell's book (thaumaturgy); theurgy takes none. The `mana` of sorcery and thaumaturgy is for that too, and using the focus or book then takes no more. `candles` says which of the pentagram's five are red; its places are the Aphelion, the two Mesostel and the two Perivolcan. A tile is what an object's `size` counts in |
@@ -1653,9 +1736,11 @@ titan reads. They only show; nothing in a save is changed. [`u7 flags-set`](#u7-
 
 | Group | Sets of flags | A flag's number and name | Notes |
 |-------|---------------|--------------------------|-------|
+| `akalabeth` | – | – | Saves only: the character, what they own, the quest and the lucky number. The game keeps one save, `PLAYER.U0` |
 | `u6` | `talk`, `quest` | Eight for each person: 8 times their number, and the flag. `Iolo: met` is the first of a person's | Which words one has to say, from the conversations. `quest` has the two the game keeps elsewhere. `about` says what the game's program does with the few it looks at itself |
+| `se` | `talk` | Sixteen for each person: 16 times their number, and the flag | As in `md`. Those of a tribe share a conversation, but not their flags |
 | `md` | `talk` | As in `u6` | Also those only the game's program uses. `about` says when the program turns a flag on, what it does then, and what switching it doesn't do |
-| `u7` | `global` | From Exult's lists (`exult_bg.flx`, `exult_si.flx`) and a mod's `autonotes.txt`; else after who sets it | With the note Exult's notebook has for it, the scripts of the game or mod, the `person` it is about, its `town`, and what it does in the story (`about`), from titan's own notes. `--save` also takes an original `GAMEnn.U7` |
+| `u7` | `global` | From Exult's lists (`exult_bg.flx`, `exult_si.flx`) and a mod's `autonotes.txt`; else after who sets it | With the note Exult's notebook has for it, the scripts of the game or mod, the `person` it is about, its `town`, and what it does in the story (`about`), from titan's own notes. A mod's own flags come first, with the mod as their `town`; in a mod with another story than the game's, the rest are `From The Black Gate` or `From Serpent Isle`. `--save` also takes an original `GAMEnn.U7` |
 | `u8` | `global` | The names in the game's scripts | Some hold a number, not just on or off (`highest`) |
 | `u9` | `global` | After the object whose trigger sets it. The eight shrines have names | What a new game starts with isn't in a file, so only a save's have a value |
 
@@ -1732,11 +1817,13 @@ a game without one of the four has no commands for it.
 
 | Group | Books & signs | Names & game text | Conversations | Scripts |
 |-------|---------------|-------------------|---------------|---------|
-| `u5laz` | `books` | `objects` | `people` | `skrit`: the source files as they are |
+| `akalabeth` | `books` (what the menu shows) | `messages` | `people` (Lord British) | |
+| `u5laz` | `books` | `objects`; `dungeon-siege` | `people` | `skrit`: the source files as they are; `dungeon-siege` |
 | `u6` | `books` | `objects` | `people` | |
+| `se` | | `objects`, `scenes` | `people`; the tribes have one each, under its first member | |
 | `md` | `books` | `objects`, `scenes` | `people` | |
 | `uw1`, `uw2` | `books`, `signs` | `objects`, `textures`, `messages`, `menus`, `conditions`, `spells`, `talk`, `events`, `debug`, `scenes` | `people` | `people`: the conversations' programs |
-| `u7` | `books`, `scrolls`, `signs`, `plaques`, `graves` (`bg`) | `objects`, `variants`, `messages` | `people` | `usecode` |
+| `u7` | `books`, `scrolls`, `signs`, `plaques`, `graves` (`bg`); `unchanged` | `objects`, `variants`, `messages` | `people`; `unchanged` | `usecode`; `unchanged` |
 | `u8` | `books`, `scrolls`, `plaques`, `graves` | `objects`, `credits`, `quotes` | `people` | `usecode` |
 | `uo` | | `messages` (also `messages-deu`, ...), `objects`, `ground`, `skills`, `words`, `interface` | | |
 | `u9` | `books` (also `books-de`, ...) | `objects`, `messages` | `people` | `triggers` |
@@ -1745,6 +1832,14 @@ Ultima VII's and VIII's books and conversations are in their scripts, so titan f
 to find them. Ultima Online's are the server's. What leads to what in Ultima IX's conversations is
 in the program itself: titan shows a person's lines in the order the game stores them, with who says
 each one where `text.dat` tells.
+
+With an Ultima VII mod that has scripts of its own, the sets have what the mod changes or adds, and
+`unchanged` has what is still the game's: Exult keeps it, but a mod with a story of its own may not
+use it. A mod has only the sets of books it has something for (`signs`, but no `graves`), and one that
+writes nothing has the game's, without `unchanged`.
+
+Lazarus runs on Dungeon Siege and uses some of its things and scripts. Those are in `dungeon-siege`,
+and `objects` and `skrit` have Lazarus's own. A number means the same thing in both sets.
 
 How a conversation reads:
 
@@ -1835,7 +1930,8 @@ the `u5laz`, `uw1`, `uw2` and `u9` groups; the other games have none. They need 
 
 Ultima IX's models have the numbers the game uses. Dungeon Siege's have only names, so titan
 numbers those of a set by name; the name in the list is what the game calls the thing, then the
-model's own.
+model's own. Lazarus uses many of Dungeon Siege's models for something else: its names come first
+("Orc, Orc General, Krug Scout and 10 more").
 
 ---
 
@@ -1891,7 +1987,7 @@ and lava, cutscenes. The commands are the same in every group but `u3`.
 | Group | Sets |
 |-------|------|
 | `u5laz` | `creatures`, `things` (3D) |
-| `u6`, `md` | `creatures`, `things`, `ground` |
+| `u6`, `se`, `md` | `creatures`, `things`, `ground` |
 | `uw1`, `uw2` | `creatures`, `effects`, `walls` and `floors` (water, lava and fire), `cutscenes` |
 | `u7` | `creatures`, `things`, `effects`, `cutscenes` (the films of Black Gate's ending, and of Serpent Isle's introduction and ending) |
 | `u8` | `creatures`, `things`, `cutscenes` |
@@ -6800,7 +6896,8 @@ No arguments. Prompts, each auto-detected from common GOG, Steam, EA, Heroic
 and manual locations where possible, and all optional:
 1. **Ultima 8 base path** and **language folder** (`ENGLISH`, `FRENCH`, `GERMAN`, or flat).
 2. **Ultima 7 Black Gate base** and **Serpent Isle base**.
-3. **Ultima IX base**, **Ultima VI base**, **Ultima Underworld base** and
+3. **Ultima IX base**, **Ultima VI base**, **Savage Empire base** (the `SAVAGE` folder or
+   its parent), **Ultima Underworld base** and
    **Ultima Underworld II base**. A GOG "Ultima Underworld 1+2" folder is
    searched for both games; `W64.TR` marks UW1 data and `T64.TR` UW2.
 4. **Martian Dreams base** (the `MARTIAN` folder or its parent).
@@ -6809,7 +6906,7 @@ and manual locations where possible, and all optional:
 7. **Exult `exult_bg.flx` / `exult_si.flx`** paths.
 
 The wizard writes one section per game found: `[u8.*]`, `[u7bg.*]`, `[u7si.*]`,
-`[u9.*]`, `[u6.*]`, `[uw1.game]`, `[uw2.game]`, `[md.*]`, `[uo.game]` and
+`[u9.*]`, `[u6.*]`, `[se.*]`, `[uw1.game]`, `[uw2.game]`, `[md.*]`, `[uo.game]` and
 `[exult.paths]`.
 
 Front ends can run the same detection without the prompts through
@@ -7452,6 +7549,62 @@ titan u6 schedule-dump <file> [--actor N] [-o DIR]
 ```bash
 titan u6 schedule-dump SCHEDULE --actor 0
 ```
+
+---
+
+## Savage Empire commands (`titan se`)
+
+Worlds of Ultima: The Savage Empire, for DOS, runs on Ultima VI's engine. Besides the commands
+below, it has those that are [the same in every game](#sprites-of-any-game): sprites, tiles,
+gumps, story pictures, animations, fonts, music, archives, what is on the maps, people, saves
+and flags, object types, names, scenes and conversations.
+
+All of them take the install that `titan setup` found, `[se.game] base` in `titan.toml`; it is
+the game's `SAVAGE` folder or the one it is in.
+
+### `map-render`
+
+```text
+titan se map-render --region 396,276,36,28 --objects --actors -o village.png
+titan se map-render --dungeon 1 --objects --resolution full
+titan se map-render --full --objects --actors
+```
+
+| Option | Description |
+|---|---|
+| `-g`, `--game-dir DIR` | The `SAVAGE` folder or the one it is in; defaults to `[se.game] base` |
+| `-p`, `--palette FILE` | Palette file; defaults to the game's `SEPAL` |
+| `--region x,y,w,h` | Crop in tiles; must fit within the map |
+| `--dungeon 0-4` | An underground level instead of the surface. The game uses 0 to 2; 3 is empty, and 4 has bits of ground side by side |
+| `--full` | The whole surface, 1024x1024 tiles |
+| `--objects`, `--actors` | Draw the things on the map, and the people and creatures |
+| `--save DIR` | The things and people of a `SAVEGAME` folder instead of a new game's |
+| `--show-invisible` | Also eggs and what else the game hides; requires `--objects` |
+| `--tick N`, `--palette-tick N` | How far moving tiles and moving colours have got |
+| `--resolution full\|75\|50\|25` | Output size; a whole map defaults to `25`, a crop to `full` |
+| `-o`, `--output FILE` | Output PNG |
+
+Everything is drawn lit and seen from everywhere: the game's darkness isn't.
+
+### `palette-export`
+
+```text
+titan se palette-export [FILE] [--index N] [--palette-tick N] [--swatch-size N] [-o DIR] [-g DIR]
+```
+
+Export palettes of 256 colours as a PNG swatch grid plus text. Without a file it takes the
+game's `SEPAL`. `SAVAGE.PAL` has three, for the introduction and the menu (`--index 0`), the
+story and the ending (`1`) and the title (`2`). The game's folder stands for all four.
+
+### `actor-list`, `gamestate-dump`, `converse-dump`
+
+All accept `-g/--game-dir` and `-o/--output FILE`; without a file they print to the screen.
+
+| Command | Selection | Output |
+|---|---|---|
+| `actor-list` | `--actor 0-255`; defaults to those in use; `--save DIR` | JSON: names, places, strengths and all sixteen flags of each |
+| `gamestate-dump` | `--save DIR`; defaults to a new game | JSON: party, clock, who leads, how drunk the party is |
+| `converse-dump` | `--item N`; defaults to all | The instructions of the conversations in `TALK.LZC` |
 
 ---
 
@@ -11142,7 +11295,7 @@ The legacy flat format is still supported (treated as Ultima 8 config).
 The new multi-game format has sections for each game: `[u8.*]`, `[u7bg.*]`,
 `[u7si.*]`, `[u6.*]`, `[uo.*]` and so on, named after their command groups
 (`u7bg` and `u7si` for the two parts of Ultima 7). `titan setup` finds the
-games and writes them. Ultima 1 to 5, like Ultima 6, need just a `base`, such as
+games and writes them. Akalabeth and Ultima 1 to 5, like Ultima 6, need just a `base`, such as
 `[u4.game] base`.
 
 #### Legacy format (Ultima 8 only)
@@ -11241,6 +11394,9 @@ A value on the command line always wins.
 
 | Command | Summary |
 |---------|---------|
+| `akalabeth map-list` | The world and the dungeon of a lucky number |
+| `akalabeth map-render` | Draw them, for a saved game or any number |
+| `akalabeth palette-export` | The VGA colours the game is drawn in |
 | `u1` … `u5 map-list` | The maps of Ultima I to V |
 | `u1` … `u5 map-render` | Draw worlds, towns, dungeons and battlefields with the game's tiles |
 | `u1` … `u5 palette-export` | The EGA and CGA colours the first five games are drawn in |

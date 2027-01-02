@@ -15,7 +15,7 @@ from typing import Mapping
 from titan_desktop.adapter.titan_meta import path_kind
 from titan_desktop.catalog import Game
 
-CONTRACT = 59
+CONTRACT = 65
 """The ``titan._meta.CONTRACT`` the desktop needs. Raise it when adopting a newer
 entry in titan's ``reference/desktop-impact-log.md``; a dev titan carries it before
 any release. Everything the contract covers is used directly, with no ``hasattr``."""

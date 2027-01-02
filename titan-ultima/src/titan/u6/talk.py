@@ -2,8 +2,8 @@
 
 :mod:`titan.u6.converse` takes a script apart; :func:`read_talk` makes it lines
 (:class:`titan.texts.Line`): what is said, the words that get there, and what a conversation
-checks and does, with people, things and flags by their names. Martian Dreams has the same
-scripts.
+checks and does, with people, things and flags by their names. Martian Dreams and Savage Empire
+have the same scripts.
 
 Values come before what is done with them: ``235 7 FLAG`` is flag 7 of person 235, whoever the
 conversation is with. How many each takes, and in which order, was read in Nuvie's
@@ -23,7 +23,7 @@ __all__ = ["NUMBERS", "SPEAKER", "Script", "TalkWords", "read_talk"]
 
 import re
 from dataclasses import dataclass, field
-from typing import Callable, Mapping, Optional, Sequence, Union
+from typing import Callable, Collection, Mapping, Optional, Sequence, Union
 
 from titan._talk_lines import OTHERWISE, Expr, TalkLines, both, compare, either
 from titan.texts import Text
@@ -85,7 +85,7 @@ _STRINGS = {
     0x22: "[name]",
     0x23: "the answer",
 }
-"""The texts it has ready, which both games number alike."""
+"""The texts it has ready, which all the games number alike."""
 
 
 @dataclass(frozen=True)
@@ -104,6 +104,10 @@ class TalkWords:
     activities: Mapping[int, str] = field(default_factory=lambda: ACTIVITY_NAMES)
     address: str = "milord or milady"
     """How the player is addressed."""
+    actions: Mapping[int, str] = field(default_factory=dict)
+    """What the program does for a conversation that asks for one of its actions."""
+    shared: Collection[int] = ()
+    """The conversations that several people have, each with a name of their own."""
 
     def person(self, number: int) -> str:
         if number in self.people:
@@ -301,7 +305,8 @@ class _Reader:
         if name == "SLEEP":
             return "everyone sleeps until sunrise"
         if name == "MISC_ACTION" and count:
-            return f"the game's own action {values[0].text}"
+            known = self.words.actions.get(values[0].number or 0)
+            return known or f"the game's own action {values[0].text}"
         return ""
 
     def jump(self, target: int) -> None:
@@ -496,7 +501,8 @@ class _Reader:
 
     def value(self, letter: str) -> str:
         if letter == "N":
-            return self.words.person(self.speaker)
+            shared = self.speaker in self.words.shared
+            return "[their name]" if shared else self.words.person(self.speaker)
         return {
             "G": f"[{self.words.address}]",
             "P": "[player]",

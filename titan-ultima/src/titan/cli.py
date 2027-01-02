@@ -6,6 +6,7 @@ Root commands (game-agnostic):
     music-export, music-batch, setup, config.
 
 Sub-apps:
+    akalabeth — Akalabeth commands (DOS: maps, pictures, monsters, texts, saves)
     u1  — Ultima I commands (DOS: maps, tiles, pictures)
     u2  — Ultima II commands (DOS: maps, tiles, pictures)
     u3  — Ultima III commands (DOS: maps, tiles, pictures; NES: map conversion)
@@ -72,7 +73,7 @@ app = typer.Typer(
     name="titan",
     help=(
         "TITAN \u2013 Tool for Interpreting and Transforming Archival Nodes.\n"
-        "Work with Ultima file formats (UW1, UW2, U8, U7, U6, MD, U3 NES, U9, UO)."
+        "Work with Ultima file formats (Akalabeth, U1 to U9, UW1, UW2, SE, MD, U3 NES, UO)."
     ),
     no_args_is_help=True,
     rich_markup_mode=None,
@@ -666,13 +667,17 @@ def cmd_config(args: SimpleNamespace) -> int:
     u7bg = config.get("u7bg", {})
     u7si = config.get("u7si", {})
     uo = config.get("uo", {})
-    early = [config.get(f"u{number}", {}) for number in range(1, 6)]
+    early_ids = ("akalabeth", *(f"u{number}" for number in range(1, 6)))
+    early = {game_id: config.get(game_id, {}) for game_id in early_ids}
     u5laz = config.get("u5laz", {})
     u9 = config.get("u9", {})
+    se = config.get("se", {})
     md = config.get("md", {})
     u6 = config.get("u6", {})
     exult = config.get("exult", {})
-    if any((*early, u5laz, u8, uw1, uw2, u7bg, u7si, uo, u9, md, u6, exult)):
+    if any(
+        (*early.values(), u5laz, u8, uw1, uw2, u7bg, u7si, uo, u9, se, md, u6, exult)
+    ):
         _print_kv_section("[u8.game]", u8.get("game", {}))
         _print_kv_section(
             "[u8.paths]",
@@ -680,9 +685,9 @@ def cmd_config(args: SimpleNamespace) -> int:
             check_exists=True,
             kinds="u8",
         )
-        for number, section in enumerate(early, 1):
+        for game_id, section in early.items():
             _print_kv_section(
-                f"[u{number}.game]", section.get("game", {}), check_exists=True
+                f"[{game_id}.game]", section.get("game", {}), check_exists=True
             )
         _print_kv_section("[u5laz.game]", u5laz.get("game", {}), check_exists=True)
         _print_kv_section(
@@ -701,6 +706,14 @@ def cmd_config(args: SimpleNamespace) -> int:
             check_exists=True,
             base=u6.get("game", {}).get("base"),
             kinds="u6",
+        )
+        _print_kv_section("[se.game]", se.get("game", {}), check_exists=True)
+        _print_kv_section(
+            "[se.paths]",
+            se.get("paths", {}),
+            check_exists=True,
+            base=se.get("game", {}).get("base"),
+            kinds="se",
         )
         _print_kv_section("[md.game]", md.get("game", {}), check_exists=True)
         _print_kv_section(
@@ -925,7 +938,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
     print("TITAN Setup Wizard")
     print("=" * 55)
     print(
-        "This will create titan.toml for Ultima 6, Ultima 7, Ultima 8, Ultima 9, Martian Dreams,\n"
+        "This will create titan.toml for Akalabeth, Ultima 1 to 9, Savage Empire, Martian Dreams,\n"
         "Ultima Underworld I and II, Ultima V: Lazarus, and UO installs.\n"
     )
     if toml_path.exists():
@@ -1071,7 +1084,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
         if correction:
             setup_updates[section_key] = correction
 
-    # -- U9, U1 to U6, UW1, UW2 and U5 Lazarus install detection ---
+    # -- U9, Akalabeth, U1 to U6, Savage Empire, UW1, UW2 and U5 Lazarus -----
     simple_games = (
         # game id, label, prompt, what a rejected path lacks
         (
@@ -1079,6 +1092,12 @@ def cmd_setup(args: SimpleNamespace) -> int:
             "Ultima 9",
             "Ultima IX base",
             "No valid U9 bitmap installation at that path",
+        ),
+        (
+            "akalabeth",
+            "Akalabeth",
+            "Akalabeth base",
+            "No Akalabeth for DOS at that path",
         ),
         *(
             (
@@ -1090,6 +1109,12 @@ def cmd_setup(args: SimpleNamespace) -> int:
             for number, roman in enumerate(("I", "II", "III", "IV", "V"), 1)
         ),
         ("u6", "Ultima 6", "Ultima VI base", "No Ultima VI map data at that path"),
+        (
+            "se",
+            "Savage Empire",
+            "Savage Empire base",
+            "No Savage Empire map data at that path",
+        ),
         (
             "uw1",
             "Ultima Underworld",
@@ -1241,7 +1266,7 @@ def cmd_setup(args: SimpleNamespace) -> int:
     print(f"  MD base:      {md_base or '(empty)'}")
     for game_id, selected in selected_installs.items():
         label = f"{game_id.upper()} base:"
-        print(f"  {label:<14}{selected.root if selected else '(empty)'}")
+        print(f"  {label:<13} {selected.root if selected else '(empty)'}")
     if selected_md:
         for key, resource in martian_installation(selected_md).resources.items():
             print(f"  MD {key}: {resource} [OK]")
@@ -1339,8 +1364,10 @@ def cmd_setup(args: SimpleNamespace) -> int:
         )
         manual_prompts = {
             "u9": "U9 installation base",
+            "akalabeth": "Akalabeth game directory",
             **{f"u{number}": f"U{number} game directory" for number in range(1, 6)},
             "u6": "U6 game directory",
+            "se": "SE SAVAGE directory or installation parent",
             "uw1": "UW1 installation base",
             "uw2": "UW2 installation base",
             "u5laz": "U5 Lazarus: Dungeon Siege or Lazarus folder",
@@ -1692,7 +1719,8 @@ def music_batch_cmd(
 @app.command("setup")
 @meta(subject="setup", action="setup", interactive=True)
 def setup_cmd() -> None:
-    """Create titan.toml by detecting Ultima, Martian Dreams and UO installs."""
+    """Create titan.toml by detecting Akalabeth, Ultima, Martian Dreams, Savage Empire and UO
+    installs."""
     try:
         raise SystemExit(cmd_setup(SimpleNamespace(config=None)))
     except (ui.PromptCancelled, KeyboardInterrupt, EOFError):
@@ -1769,6 +1797,7 @@ def config_cmd(
 
 from titan.u8.cli import u8_app  # noqa: E402
 from titan.u7.cli import u7_app  # noqa: E402
+from titan.akalabeth.cli import akalabeth_app  # noqa: E402
 from titan.u1.cli import u1_app  # noqa: E402
 from titan.u2.cli import u2_app  # noqa: E402
 from titan.u3.cli import u3_app  # noqa: E402
@@ -1776,6 +1805,7 @@ from titan.u4.cli import u4_app  # noqa: E402
 from titan.u5.cli import u5_app  # noqa: E402
 from titan.u5laz.cli import u5laz_app  # noqa: E402
 from titan.u6.cli import u6_app  # noqa: E402
+from titan.se.cli import se_app  # noqa: E402
 from titan.md.cli import md_app  # noqa: E402
 from titan.u9.cli import u9_app  # noqa: E402
 from titan.uo.cli import uo_app  # noqa: E402
@@ -1785,6 +1815,7 @@ from titan.dialogue.cli import dialogue_app  # noqa: E402
 
 app.add_typer(u8_app)
 app.add_typer(u7_app)
+app.add_typer(akalabeth_app)
 app.add_typer(u1_app)
 app.add_typer(u2_app)
 app.add_typer(u3_app)
@@ -1792,6 +1823,7 @@ app.add_typer(u4_app)
 app.add_typer(u5_app)
 app.add_typer(u5laz_app)
 app.add_typer(u6_app)
+app.add_typer(se_app)
 app.add_typer(md_app)
 app.add_typer(u9_app)
 app.add_typer(uo_app)

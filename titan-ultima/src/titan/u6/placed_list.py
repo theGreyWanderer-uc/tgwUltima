@@ -1,7 +1,7 @@
 """What is on an Ultima VI install's maps (``titan._meta.list_placed`` provider).
 
 A new game's objects are in ``LZOBJBLK`` (the surface) and ``LZDNGBLK`` (the dungeons); a save
-has them in its ``OBJBLK`` files. Martian Dreams works the same way and uses
+has them in its ``OBJBLK`` files. Martian Dreams and Savage Empire work the same way and use
 :func:`engine_maps` too.
 
 The game's files don't say which things are containers, so only those holding something count
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 __all__ = ["block_things", "engine_maps", "list_placed"]
 
+from functools import partial
 from pathlib import Path
 from typing import Callable, Collection, Iterable, Optional
 
@@ -46,10 +47,13 @@ def block_things(
     on_map: bool = True,
     alone: Collection[int] = (),
     hatches: Callable[[int], bool] = lambda quality: True,
+    comes: Optional[Callable[[U6Object, U6Object], str]] = None,
 ) -> list[Thing]:
     """*objects* and what is in them. *find* gives an object's picture. What someone carries
     isn't *on_map*. Of the things *alone*, an egg brings one whatever number it has. *hatches*
-    says of an egg's quality whether it ever brings anything."""
+    says of an egg's quality whether it ever brings anything. *comes* says how many of something
+    an egg brings (``"up to 3"``, ``""`` for one), for a game where that isn't as in Ultima VI, and
+    whose eggs have no time of day and take no side."""
 
     def convert(obj: U6Object, top: bool = on_map) -> Thing:
         entry = names.get_entry(obj.tile_num(basetile))
@@ -64,11 +68,14 @@ def block_things(
         is_egg = obj.obj_n == egg
         if is_egg:
             name = "egg"
-            note = _egg_note(obj, contents, alone)
+            note = _egg_note(
+                obj, contents, comes or partial(_many, alone), comes is None
+            )
             if not hatches(obj.quality):
                 note = f"never hatches ({note})"
         when, side = divmod(obj.quality, 10) if is_egg else (0, 0)
         known = is_egg and when < len(_TIMES) and side <= len(ALIGNMENT_NAMES)
+        known = known and comes is None
         return Thing(
             obj.obj_n,
             name,
@@ -99,15 +106,25 @@ def block_things(
     return [convert(obj) for obj in objects]
 
 
-def _egg_note(egg: U6Object, brings: tuple[Thing, ...], alone: Collection[int]) -> str:
+def _many(alone: Collection[int], egg: U6Object, template: U6Object) -> str:
+    """How many like *template* an egg of Ultima VI or Martian Dreams brings."""
+    many = template.qty if template.obj_n not in alone else 1
+    most = "up to " if egg.qty != CERTAIN else ""
+    return f"{most}{many}" if many > 1 else ""
+
+
+def _egg_note(
+    egg: U6Object,
+    brings: tuple[Thing, ...],
+    comes: Callable[[U6Object, U6Object], str],
+    timed: bool,
+) -> str:
     """``"up to 2 sea serpent, by night, 75% of the time"``."""
-    said = []
-    for template, thing in zip(egg.contains, brings):
-        many = template.qty if template.obj_n not in alone else 1
-        most = "up to " if egg.qty != CERTAIN else ""
-        most = f"{most}{many} " if many > 1 else ""
-        said.append(most + (thing.name or f"#{thing.kind}"))
-    when = egg.quality // 10
+    said = [
+        f"{comes(egg, template)} {thing.name or f'#{thing.kind}'}".strip()
+        for template, thing in zip(egg.contains, brings)
+    ]
+    when = egg.quality // 10 if timed else 0
     known = [
         " and ".join(said) if len(said) < 4 else contents_text(brings),
         _TIMES[when] if when < len(_TIMES) else "",
@@ -125,9 +142,11 @@ def engine_maps(
     egg: int = EGG_OBJ_N,
     alone: Collection[int] = (),
     hatches: Callable[[int], bool] = lambda quality: True,
+    comes: Optional[Callable[[U6Object, U6Object], str]] = None,
+    below: int = DUNGEON_LEVELS,
 ) -> list[PlacedSetInfo]:
-    """The sets of the surface and the five *levels* (their key and their title) of a game
-    with this engine."""
+    """The sets of the surface and of the *levels* (their key and their title) *below* it, of a
+    game with this engine."""
     blocks = files(root, "LZOBJBLK")
     tables = files(root, "BASETILE")
     if save is not None:
@@ -144,19 +163,26 @@ def engine_maps(
         basetile = read_basetile(tables[0])
         find = object_frame_finder(root)
         return block_things(
-            there, names(), basetile, find, egg, alone=alone, hatches=hatches
+            there,
+            names(),
+            basetile,
+            find,
+            egg,
+            alone=alone,
+            hatches=hatches,
+            comes=comes,
         )
 
     where = f"Save {save.name}" if save is not None else ""
     path = save if save is not None else blocks[0]
     more = dict(pictures="objects", saves=True)
     found = map_sets("surface", "Surface", path, lambda: read(None), where, **more)
-    below = files(root, "LZDNGBLK")
+    dungeons = files(root, "LZDNGBLK")
     if save is None:
-        if not below:
+        if not dungeons:
             return found
-        path = below[0]
-    for level in range(DUNGEON_LEVELS):
+        path = dungeons[0]
+    for level in range(below):
         key, title = f"{levels[0]}:{level}", f"{levels[1]} {level}"
         found += map_sets(
             key, title, path, lambda level=level: read(level), where, **more

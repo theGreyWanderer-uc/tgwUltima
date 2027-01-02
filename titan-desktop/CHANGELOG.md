@@ -5,6 +5,14 @@ Notable user-visible changes in **titan-desktop**, grouped by version. Entries m
 
 ---
 
+## [0.1.1]
+
+- **Two more games to open:** Akalabeth and The Savage Empire.
+- From a saved game, the app only offers to open the pages that the game has.
+- It needs `titan-ultima` 0.8.2 or newer, which comes with the update.
+
+---
+
 ## [0.1.0]
 
 The first release: an app for Windows and Linux to look around in your own Ultima games. See their

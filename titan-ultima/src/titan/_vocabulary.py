@@ -99,10 +99,10 @@ SUBJECTS: tuple[Subject, ...] = (
     # Invisible things that make something happen.
     Subject(
         "eggs", "Eggs & triggers", "world",
-        {"u5laz": "triggers", "u6": "eggs", "md": "eggs", "uw1": "traps, triggers",
+        {"u5laz": "triggers", "u6": "eggs", "se": "eggs", "md": "eggs", "uw1": "traps, triggers",
          "u7": "eggs", "uw2": "traps, triggers", "u8": "eggs", "u9": "triggers"},
     ),
-    Subject("npcs", "NPCs", "characters", {"u6": "actors", "md": "actors"}),
+    Subject("npcs", "NPCs", "characters", {"u6": "actors", "se": "actors", "md": "actors"}),
     Subject("schedules", "Schedules", "characters", {"u9": "activities"}),
     Subject("monsters", "Monsters", "characters"),
     Subject("saves", "Saves", "saves"),
@@ -113,6 +113,7 @@ SUBJECTS: tuple[Subject, ...] = (
         "saves",
         {
             "u6": "talk, quest",
+            "se": "talk",
             "md": "talk",
             "u7": "global",
             "u8": "global",
@@ -132,7 +133,8 @@ SUBJECTS: tuple[Subject, ...] = (
     # What a kind of thing is: its size, weight, name, flags.
     Subject(
         "types", "Object types", "data",
-        {"u5laz": "templates", "u6": "TILEFLAG", "md": "TILEFLAG", "uw1": "COMOBJ", "uw2": "COMOBJ",
+        {"u5laz": "templates", "u6": "TILEFLAG", "se": "TILEFLAG", "md": "TILEFLAG",
+         "uw1": "COMOBJ", "uw2": "COMOBJ",
          "u7": "TFA", "u8": "TYPEFLAG", "uo": "tiledata", "u9": "TYPES, TYPENAME"},
     ),
     # Numbered containers and their raw entries.

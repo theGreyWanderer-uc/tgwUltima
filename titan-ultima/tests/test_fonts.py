@@ -323,6 +323,11 @@ def _configured(
         (folder / "FONTS.LZC").write_bytes(martian_library([_story_font()]))
         items = [b"\1", b"\1", b"\1", bytes(letters)]
         (folder / "SYSTEM.LZC").write_bytes(martian_library(items))
+    elif game_id == "se":
+        folder = base / "SAVAGE"
+        (folder / "SAVAGE.FNT").write_bytes(martian_library([_story_font()]))
+        items = [b"\1", b"\1", b"\1", bytes(letters)]
+        (folder / "SYSTEM.LZC").write_bytes(martian_library(items))
     elif game_id in ("uw1", "uw2"):
         for name in ("FONTBIG.SYS", "FONT5X6P.SYS"):
             (base / "DATA" / name).write_bytes(_underworld_font())
@@ -359,6 +364,7 @@ FOUND: dict[str, dict[str, tuple]] = {
         "story": ("The story at the start and the end", 2, 2, 3),
     },
     "md": {"story": ("Conversations and the story", 2, 2, 3), "normal": _NORMAL},
+    "se": {"story": ("The story", 2, 2, 3), "normal": _NORMAL},
     "uw1": {"normal": ("Normal text", 2, 4, 3), "big": ("Big letters", 2, 4, 3)},
     "u7bg": {
         "font-0": ("Normal yellow", 2, 1, 1),

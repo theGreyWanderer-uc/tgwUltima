@@ -1,4 +1,4 @@
-"""Maps made of a grid of tiles, for Ultima I to V.
+"""Maps made of a grid of tiles, for Akalabeth and Ultima I to V.
 
 A game's ``maps`` module gives a list of :class:`TileMap`: the world, a town with its floors, a
 dungeon with its levels. Each is made of :class:`Area`\\ s, grids of tile numbers with the
@@ -42,6 +42,8 @@ class Standing:
     y: int
     tile: int
     name: str = ""
+    sign: Optional[Image.Image] = None
+    """Its picture beside its name in the legend, if that is to have it."""
 
 
 @dataclass(frozen=True)
@@ -143,7 +145,7 @@ def draw_map(
             raise ValueError(f"{info.title} has {count}, no part {only}")
         areas = [areas[only - 1]]
     drawn = [draw_area(area, standing, grid) for area in areas]
-    legend = _legend(areas)
+    legend = _legend(areas, standing)
     if len(drawn) == 1 and legend is None:
         return drawn[0]
     wide = max(image.width for image in drawn)
@@ -168,12 +170,17 @@ def draw_map(
     return sheet
 
 
-def _legend(areas: Iterable[Area]) -> Optional[Image.Image]:
-    """The pictures of all *areas* that need words, each once."""
+def _legend(areas: Iterable[Area], standing: bool) -> Optional[Image.Image]:
+    """The pictures of all *areas* that need words, each once; those of what stands on them
+    last."""
     entries: dict[str, Image.Image] = {}
-    for area in areas:
+    found = list(areas)
+    for area in found:
         for picture, words in area.legend:
             entries.setdefault(words, picture)
+    for one in (one for area in found if standing for one in area.standing):
+        if one.sign is not None:
+            entries.setdefault(one.name, one.sign)
     if not entries:
         return None
     font = ImageFont.load_default()

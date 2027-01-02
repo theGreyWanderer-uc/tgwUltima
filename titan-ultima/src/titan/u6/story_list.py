@@ -5,13 +5,15 @@ provider).
 each of the 256 people (:mod:`titan.u6.flags`), which only the conversations set, and check but
 for two (:mod:`titan.u6.flag_notes`): what each is for shows in who does so, and what is said
 then. Two more are the game's own: whether the Avatar is on a sacred quest, and whether they
-know Gargish. Martian Dreams works the same way and uses :func:`engine_story` too.
+know Gargish. Martian Dreams and Savage Empire work the same way and use :func:`engine_story`
+too; in the second, each person has sixteen flags.
 """
 
 from __future__ import annotations
 
 __all__ = ["EngineStory", "engine_story", "list_story", "read_scripts"]
 
+from collections import Counter
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -45,7 +47,7 @@ Script = Sequence[Union[U6ConverseInstruction, U6ConverseTextRun]]
 _AVATAR = 1
 _SPEAKER = 235
 """In a conversation, whoever it is with."""
-_TALK_FLAGS = 8
+_PER_TABLE = 8
 _MET = 0
 _SETF, _CLEARF, _DECL, _ASSIGN = 0xA4, 0xA5, 0xA6, 0xA8
 _FLAG, _VAR = 0xAB, 0xB2
@@ -55,17 +57,18 @@ _ENDIF, _JUMP = 0xA2, 0xB0
 
 @dataclass(frozen=True)
 class EngineStory:
-    """What differs between the two games with this engine."""
+    """What differs between the games with this engine."""
 
     root: Path
     talk: Sequence[str]
     """The files with the conversations."""
     scripts: Callable[[], tuple[Mapping[int, str], Mapping[int, Script]]]
-    """Reads what people are called, and the conversations, by who they are with."""
+    """Reads what people are called, and the conversations, by who they are with. Several people
+    can have the same one."""
     state: Callable[[bytes], SaveState]
     """What an ``OBJLIST`` says of the game."""
-    talk_flags: int = OFFSET_TALK_FLAGS
-    """Where people's flags are in it."""
+    talk_flags: tuple[int, ...] = (OFFSET_TALK_FLAGS,)
+    """Where people's flags are in it: tables with eight for each person."""
     known: Mapping[tuple[int, int], str] = field(default_factory=dict)
     """Flags known by more than whose they are."""
     about: Mapping[tuple[int, int], str] = field(default_factory=dict)
@@ -93,13 +96,15 @@ class EngineStory:
         """Each flag of a person that a conversation or the program uses, or that is set."""
         there = self.objlist(save)
         names, scripts = self.scripts()
-        uses, _ = _uses_of(scripts, names)
+        each = _PER_TABLE * len(self.talk_flags)
+        uses, _ = _uses_of(scripts, names, each)
         faces = portrait_numbers(
             files(self.root, *self.faces), self.first_face, self.shared_faces(there)
         )
-        for number in range(NUM_ACTORS * _TALK_FLAGS):
-            person, bit = divmod(number, _TALK_FLAGS)
-            value = there[self.talk_flags + person] >> bit & 1
+        for number in range(NUM_ACTORS * each):
+            person, bit = divmod(number, each)
+            table = self.talk_flags[bit // _PER_TABLE]
+            value = there[table + person] >> bit % _PER_TABLE & 1
             found = uses.of(number)
             about = self.about.get((person, bit))
             if not found and not value and not about:
@@ -126,18 +131,24 @@ class EngineStory:
     def read_variables(self, save: Optional[Path]) -> Iterator[tuple[int, Thing]]:
         there = self.objlist(save)
         names, scripts = self.scripts()
-        _, uses = _uses_of(scripts, names)
+        _, uses = _uses_of(scripts, names, _PER_TABLE * len(self.talk_flags))
         for number, (name, at, about) in self.variables.items():
             found = uses.of(number)
             yield number, flag(number, there[at], found, name, about=about)
 
 
 def _uses_of(
-    scripts: Mapping[int, Script], names: Mapping[int, str]
+    scripts: Mapping[int, Script], names: Mapping[int, str], each: int
 ) -> tuple[Uses, Uses]:
-    """Where conversations set and check people's flags, and the game's own variables."""
+    """Where conversations set and check people's flags, of which everyone has *each*, and the
+    game's own variables."""
     talk, variables = Uses(), Uses()
+    speakers = Counter(map(id, scripts.values()))
+    heard: set[int] = set()
     for speaker, script in scripts.items():
+        # What a conversation of several people does to others is said once.
+        again = id(script) in heard
+        heard.add(id(script))
         name = names.get(speaker) or f"Person {speaker}"
         asked = said = ""
         written = None
@@ -145,10 +156,14 @@ def _uses_of(
         def add(
             uses: Uses, number: int, sets: str = "", *, near: tuple[str, str]
         ) -> None:
+            own = uses is talk and number // each == speaker
+            if again and not own:
+                return
+            others = speakers[id(script)] - 1
             uses.add(
                 number,
                 speaker,
-                name,
+                name if own or not others else f"{name} and {others} others",
                 sets,
                 "" if sets else "checks it",
                 when_told=near[0],
@@ -170,10 +185,10 @@ def _uses_of(
                 said = ""
             plain = [o.value for o in item.operands if not o.is_op]
             if code in (_SETF, _CLEARF):
-                if len(plain) == 2 and len(item.operands) == 4 and plain[1] < 8:
+                if len(plain) == 2 and len(item.operands) == 4 and plain[1] < each:
                     person = speaker if plain[0] == _SPEAKER else plain[0]
                     does = "turns it on" if code == _SETF else "turns it off"
-                    add(talk, person * 8 + plain[1], does, near=near)
+                    add(talk, person * each + plain[1], does, near=near)
                 continue
             if code == _ASSIGN and written is not None:
                 value = plain[0] if len(plain) == 1 else None
@@ -189,11 +204,11 @@ def _uses_of(
                         written = last
                     else:
                         add(variables, last, near=near)
-                elif operand.value == _FLAG and at > 1 and last < _TALK_FLAGS:
+                elif operand.value == _FLAG and at > 1 and last < each:
                     person = item.operands[at - 2]
                     if not person.is_op and person.value < NUM_ACTORS:
                         whose = speaker if person.value == _SPEAKER else person.value
-                        add(talk, whose * _TALK_FLAGS + last, near=near)
+                        add(talk, whose * each + last, near=near)
     return talk, variables
 
 
@@ -216,7 +231,7 @@ def engine_story(
     if path is None or not files(game.root, *game.talk):
         return found
     note = f"Save {save.name}" if save else ""
-    switch_talk = partial(switch_talk_flag, table=game.talk_flags)
+    switch_talk = partial(switch_talk_flag, tables=game.talk_flags)
     sets = [("talk", "Talk flags", game.read_talk, faces, switch_talk)]
     if game.variables:
         sets.append(("quest", "Quest flags", game.read_variables, "", switch_game_flag))

@@ -28,7 +28,7 @@ MAP_OPTIONS = ("full", "view", "grid", "max_lift")
 """The options worth showing first; ``full``'s resolution and area options come with it
 (``option_groups``/``option_alternatives``). With no area chosen, the full world renders at 25%."""
 
-_GAME_TITLES = {"u7bg": "The Black Gate", "u7si": "Serpent Isle"}
+GAME_TITLES = {"u7bg": "The Black Gate", "u7si": "Serpent Isle"}
 _IFIX = re.compile(r"^u7ifix[0-9a-f]{2}$", re.IGNORECASE)
 _EXULT_CHUNKS = b"\xff\xff\xff\xffexlt\x00\x00"  # Exult's 3-byte-tile U7CHUNKS
 
@@ -162,7 +162,7 @@ def mod_map_note(
 ) -> str:
     """What a mod does to map *number*: edits the base game's map (with counts),
     replaces it (over half its superchunks laid out differently), or adds a new map."""
-    base_name = _GAME_TITLES.get(game_id, "The base game") + (
+    base_name = GAME_TITLES.get(game_id, "The base game") + (
         "" if number == 0 else f"'s map {number:02x}"
     )
     try:

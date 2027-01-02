@@ -16,7 +16,7 @@ __all__ = [
     "latest_release",
 ]
 
-__version__ = "0.8.1"
+__version__ = "0.8.2"
 TITAN_VERSION = __version__
 
 PYPI_URL = "https://pypi.org/pypi/titan-ultima/json"

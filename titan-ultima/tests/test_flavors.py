@@ -366,6 +366,17 @@ def test_u6_and_md_maps_are_the_surface_and_five_levels(workspace) -> None:
     ]
     assert maps[3].args == {"full": "false", "dungeon": "2"}
 
+    se = workspace / "se" / "SAVAGE"
+    se.mkdir(parents=True)
+    for name in ("SEPAL", "CHUNKS", "MAPTILES.VGA", "LZMAP"):
+        (se / name).write_bytes(b"\0")
+    config = {"se": {"game": {"base": str(se.parent)}}}
+    maps = _meta.list_maps(_only_flavor("se", config), config)
+    # Nobody gets to the other two levels.
+    assert [m.title for m in maps] == ["Surface"] + [
+        f"Underground level {n}" for n in range(3)
+    ]
+
 
 def test_uw2_maps_are_the_populated_lev_ark_slots(workspace) -> None:
     import struct
@@ -459,6 +470,7 @@ def test_map_commands_take_every_map_argument() -> None:
 
     root = typer.main.get_command(app)
     argument_names = {
+        "akalabeth": {"map_name"},
         **{game_id: {"map_name"} for game_id in ("u1", "u2", "u3", "u4", "u5")},
         "u7bg": {"map_num", "mod"},
         "u8": {"map_num"},

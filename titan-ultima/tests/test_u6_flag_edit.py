@@ -12,6 +12,7 @@ from titan import _dos_saves, _meta
 from titan._dos_saves import copy_save, next_folder
 from titan._files import game_file
 from titan.md.actor import MD_ACTOR_LAYOUT
+from titan.se.actor import TALK_FLAGS
 from titan.placed import FlagWriter
 from titan.u6.flag_edit import flag_writer, switch_game_flag, switch_talk_flag
 from titan.u6.flags import compare_flags
@@ -78,12 +79,26 @@ def test_martian_dreams_has_its_flags_elsewhere(tmp_path: Path) -> None:
     save = _save(tmp_path / "SAVEGAME")
     before = bytes(range(251)) * 30
     (save / "OBJLIST").write_bytes(before)
-    switch = partial(switch_talk_flag, table=MD_ACTOR_LAYOUT.talk_flags)
+    switch = partial(switch_talk_flag, tables=(MD_ACTOR_LAYOUT.talk_flags,))
     for on in (True, False):
         copy = flag_writer(save, switch).write({115 * 8 + 2: on}, "")
         after = (copy / "OBJLIST").read_bytes()
         expected = before[0x1964] | 4 if on else before[0x1964] & ~4
         assert after == before[:0x1964] + bytes([expected]) + before[0x1965:]
+
+
+def test_savage_empire_has_two_bytes_of_flags_for_everyone(tmp_path: Path) -> None:
+    save = _save(tmp_path / "SAVEGAME")
+    before = bytes(range(251)) * 30
+    (save / "OBJLIST").write_bytes(before)
+    switch = partial(switch_talk_flag, tables=TALK_FLAGS)
+    for flag, at in ((2, 0x18F1 + 40), (10, 0x12F1 + 40)):
+        bit = 1 << 2
+        for on in (True, False):
+            copy = flag_writer(save, switch).write({40 * 16 + flag: on}, "")
+            after = (copy / "OBJLIST").read_bytes()
+            expected = before[at] | bit if on else before[at] & ~bit
+            assert after == before[:at] + bytes([expected]) + before[at + 1 :]
 
 
 def test_what_cannot_be_written_leaves_nothing(

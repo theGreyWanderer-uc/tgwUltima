@@ -123,7 +123,7 @@ if TYPE_CHECKING:
     from titan.placed import FlagWriter, PlacedSet
     from titan.texts import TextSet
 
-CONTRACT = 60
+CONTRACT = 65
 """Version of the front-end contract: this module, ``titan._config``, ``titan._results``,
 ``titan.errors`` exit codes, ``titan._version``'s update check and the ``@meta`` tags.
 
@@ -208,6 +208,8 @@ class GameMeta:
     story: Optional[str] = None
     """Module with ``list_story(flavor, config, save)``, like :attr:`placed`, when titan
     says what is in the game's saves and lists its story flags (:func:`list_placed`)."""
+    story_subjects: tuple[str, ...] = ("saves", "flags")
+    """What :attr:`story` lists, for a game whose saves keep no flags."""
     writes_flags: bool = False
     """Whether titan can write a copy of a save with other story flags set: then the flags of a
     save have a :attr:`PlacedSetInfo.writer`."""
@@ -232,6 +234,21 @@ class GameMeta:
 
 
 GAMES: tuple[GameMeta, ...] = (
+    GameMeta(
+        "akalabeth", "akalabeth", "akalabeth", "dos", "akalabeth",
+        install="titan.akalabeth.install", saves="titan.akalabeth.saves",
+        maps="titan.akalabeth.map_list", palettes="titan.akalabeth.palette_list",
+        archives="titan.akalabeth.archive_list", pictures="titan.akalabeth.picture_list",
+        picture_subjects=("sprites", "tiles"),
+        fonts="titan.akalabeth.font_list", types="titan.akalabeth.type_list",
+        places="titan.akalabeth.place_list",
+        sounds="titan.akalabeth.sound_list", sound_subjects=("music",),
+        placed="titan.akalabeth.placed_list", placed_subjects=("objects",),
+        people="titan.akalabeth.people_list", people_subjects=("monsters",),
+        story="titan.akalabeth.story_list", story_subjects=("saves",),
+        texts="titan.akalabeth.text_list",
+        text_subjects=("books", "text", "conversations"),
+    ),
     GameMeta(
         "u1", "u1", "u1", "dos", "u1",
         install="titan.u1.install", maps="titan.u1.map_list",
@@ -295,6 +312,20 @@ GAMES: tuple[GameMeta, ...] = (
         story="titan.u6.story_list", writes_flags=True,
         texts="titan.u6.text_list", text_subjects=("books", "text", "conversations"),
         animations="titan.u6.animation_list",
+    ),
+    GameMeta(
+        "se", "se", "se", "dos", "se",
+        install="titan.se.install", saves="titan.se.saves", path_kinds="SE_PATH_KINDS",
+        maps="titan.se.map_list", palettes="titan.se.palette_list",
+        archives="titan.se.archive_list", pictures="titan.se.picture_list",
+        picture_subjects=("sprites", "tiles", "gumps", "scenes"),
+        fonts="titan.se.font_list", types="titan.se.type_list",
+        sounds="titan.se.sound_list", sound_subjects=("music",),
+        placed="titan.se.placed_list",
+        people="titan.se.people_list",
+        story="titan.se.story_list", writes_flags=True,
+        texts="titan.se.text_list", text_subjects=("text", "conversations"),
+        animations="titan.se.animation_list",
     ),
     GameMeta(
         "md", "md", "md", "dos", "md",
@@ -1832,8 +1863,9 @@ def _placed_module(game: Optional[GameMeta], subject: str) -> Optional[str]:
         return game.placed
     if subject in game.people_subjects:
         return game.people
-    own = {"saves": game.story, "flags": game.story}
-    return {**own, "types": game.types, "places": game.places}.get(subject)
+    if subject in game.story_subjects:
+        return game.story
+    return {"types": game.types, "places": game.places}.get(subject)
 
 
 def has_placed(game_id: str, subject: str = "objects") -> bool:
@@ -1959,9 +1991,10 @@ def text_command(game_id: str, subject: str = "books") -> Optional[tuple[str, ..
 def list_texts(
     flavor: Flavor, config: Optional[dict] = None, subject: Optional[str] = None
 ) -> list[TextSetInfo]:
-    """The sets of texts *flavor* has, or those of one *subject*, the most useful first; only
-    whether their files are there is looked at. ``[]`` when the game lists none, or its files
-    aren't there."""
+    """The sets of texts *flavor* has, or those of one *subject*, the most useful first; a
+    mod's own come before what is left of the game's (``"unchanged"``). Only whether their files
+    are there is looked at, and in the scripts of an Ultima VII mod what kinds of books it has.
+    ``[]`` when the game lists none, or its files aren't there."""
     game = get_game(flavor.game_id)
     if game is None or game.texts is None:
         return []

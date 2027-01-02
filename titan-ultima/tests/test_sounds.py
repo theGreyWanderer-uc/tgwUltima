@@ -45,8 +45,8 @@ from titan.u7.sound import VocDecoder
 from titan.u9.flx_writer import write_flx
 from titan.uw2.strings import GameStrings
 
-GAMES = ["u5laz", "u6", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
-WITHOUT_SOUNDS = ("u6", "md")
+GAMES = ["u5laz", "u6", "se", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
+WITHOUT_SOUNDS = ("u6", "md", "se")
 
 RATE = 8000
 WAV = wav_file(b"\x80" * 4000, RATE).data
@@ -271,6 +271,11 @@ def _configured(
         (folder / "MDD_MUS.LZC").write_bytes(martian_library([TITLED]))
         own = b"\1" + b"Frog      ".ljust(246, b"\1") + bytes([0x58 + 1])
         (folder / "MD.TIM").write_bytes(martian_library([own]))
+    elif game_id == "se":
+        folder = base / "SAVAGE"
+        (folder / "MUSIC.LZC").write_bytes(martian_library([SONG, None, TITLED]))
+        own = b"\1" + b"Frog      ".ljust(246, b"\1") + bytes([0x58 + 1])
+        (folder / "SAVAGE.TIM").write_bytes(martian_library([own]))
     elif game_id in ("uw1", "uw2"):
         (base / "CUTS").mkdir()
         folder = base / "SOUND"
@@ -414,6 +419,10 @@ SETS: dict[str, dict[str, dict[str, list[tuple[int, str, float, str]]]]] = {
             "music": [(0, "", 0.5, ""), (2, "Dawn", 0.5, "")],
             "introduction": [(0, "", 0.5, "")],
         },
+    },
+    "se": {
+        "sounds": {},
+        "music": {"music": [(0, "", 0.5, ""), (2, "3.21 Dawn", 0.5, "")]},
     },
     "uw1": {
         "sounds": {
@@ -579,7 +588,9 @@ def test_a_games_sets_all_have_keys_and_titles_of_their_own(
             assert len({info.title for info in sets}) == len(sets)
 
 
-@pytest.mark.parametrize("game_id, key", [("u7bg", "music"), ("md", "music")])
+@pytest.mark.parametrize(
+    "game_id, key", [("u7bg", "music"), ("md", "music"), ("se", "music")]
+)
 def test_a_games_own_timbres_choose_the_instrument(
     game_id: str, key: str, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -645,7 +656,7 @@ def test_a_damaged_sound_is_listed_without_a_length(
 
 def test_games_and_installs_without_sounds(workspace: Path) -> None:
     listed = [g.id for g in _meta.GAMES if _meta.has_sounds(g.id, "music")]
-    assert listed == GAMES
+    assert listed == ["akalabeth", *GAMES]
     listed = [g.id for g in _meta.GAMES if _meta.has_sounds(g.id)]
     assert listed == [game for game in GAMES if game not in WITHOUT_SOUNDS]
     for subject in ("sounds", "music"):
@@ -733,9 +744,14 @@ def test_a_mods_sounds(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None
     assert sets["effects"].notes == ("sqsfxbg.flx", "Recorded for Exult")
     assert sets["effects-blaster"].notes == ("jmsfx.flx", "With changes from My Mod")
     assert found("effects-blaster")[0] == (1, "Bow Twang", 1.0, "From My Mod")
-    assert [key for key in sets if key.startswith("mod-")] == [
-        "mod-intro", "mod-sfx", "mod-music",
-    ]  # fmt: skip
+    # They come before the game's.
+    for subject, first in {
+        "sounds": ["mod-intro", "mod-sfx", "speech"],
+        "music": ["mod-music", "music"],
+    }.items():
+        keys = [info.key for info in _meta.list_sounds(flavor, config, subject)]
+        assert keys[: len(first)] == first
+        assert not any(key.startswith("mod-") for key in keys[len(first) :])
     assert sets["mod-sfx"].title == "Sound effects, My Mod"
     assert found("mod-sfx") == [(175, "175.wav", 0.5, "")]
     assert found("mod-intro") == [(0, "pagan.voc", 0.5, "")]

@@ -15,11 +15,11 @@ from titan._archive_list import install_of
 from titan._meta import Flavor, SoundSetInfo
 from titan._sound_list import AUDIO_FILES, Clip, numbered, sound_set
 from titan.audio import SoundFile, SoundSet, file_seconds
-from titan.dungeon_siege.tank import Tank, TankEntry
+from titan.dungeon_siege.tank import TankSet
+from titan.u5laz.lazarus import own_tanks
 
 _TANKS = ("sound", "voices", "britannia_sound", "lazarus_sound")
-"""The tanks with sounds, the later ones going over the earlier where they agree on a
-name. The last two are the mod's."""
+"""The tanks with sounds."""
 _FOLDER = "sound/"
 _SETS = (
     ("effects", "Sound effects", "effects", "sounds", ""),
@@ -29,39 +29,28 @@ _SETS = (
 
 
 def _open(tanks: Mapping[str, Path], folder: str) -> SoundSet:
-    indexes: dict[str, dict[str, TankEntry]] = {}
-    priority: dict[str, int] = {}
-    owner: dict[str, str] = {}
-    lengths: dict[str, float | None] = {}
-    for name, path in tanks.items():
-        with Tank(path) as tank:
-            indexes[name], priority[name] = tank.entries, tank.priority
-    for name in sorted(tanks, key=lambda name: priority[name]):
-        owner.update(
-            (path, name)
-            for path in indexes[name]
-            if path.startswith(f"{_FOLDER}{folder}/") and path.endswith(AUDIO_FILES)
+    own = own_tanks(tanks)
+
+    def read(path: str) -> SoundFile:
+        return SoundFile(files.read(path), path.rpartition(".")[2])
+
+    with TankSet(tanks.values()) as files:  # read again when a sound is asked for
+        paths = sorted(
+            (
+                path
+                for path in files
+                if path.startswith(f"{_FOLDER}{folder}/") and path.endswith(AUDIO_FILES)
+            ),
+            key=lambda path: (path.rpartition("/")[2], path),
         )
-
-    def file_of(path: str, tank: Tank) -> SoundFile:
-        return SoundFile(tank.read(path), path.rpartition(".")[2])
-
-    for name in tanks:
-        with Tank(tanks[name], indexes[name]) as tank:
-            for path in (path for path, own in owner.items() if own == name):
-                lengths[path] = file_seconds(file_of(path, tank))
+        lengths = {path: file_seconds(read(path)) for path in paths}
 
     def clip(path: str) -> Clip:
-        name = owner[path]
+        tank = files.owner(path)
+        note = "From Lazarus" if tank and tank.path in own else ""
+        name = path.rpartition("/")[2][:-4]
+        return Clip(lambda _gm: read(path), name, lengths[path], note)
 
-        def read(_gm: bool) -> SoundFile:
-            with Tank(tanks[name], indexes[name]) as tank:
-                return file_of(path, tank)
-
-        note = "From Lazarus" if name in _TANKS[2:] else ""
-        return Clip(read, path.rpartition("/")[2][:-4], lengths[path], note)
-
-    paths = sorted(owner, key=lambda path: (path.rpartition("/")[2], path))
     return numbered(clip(path) for path in paths)
 
 

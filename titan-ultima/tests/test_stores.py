@@ -173,6 +173,7 @@ def test_every_game_with_installs_is_in_the_catalogue() -> None:
 @pytest.mark.parametrize(
     "title, games",
     [
+        ("Akalabeth: World of Doom", {"akalabeth"}),
         ("Ultima™ 1", {"u1"}),
         ("Ultima™ I: The First Age of Darkness", {"u1"}),
         ("Ultima", {"u1"}),
@@ -194,6 +195,8 @@ def test_every_game_with_installs_is_in_the_catalogue() -> None:
         ("Ultima Underworld II: Labyrinth of Worlds", {"uw2"}),
         ("Ultima™ 6: The False Prophet", {"u6"}),
         ("Worlds of Ultima: Martian Dreams", {"md"}),
+        ("Worlds of Ultima™: The Savage Empire", {"se"}),
+        ("The Savage Empire", {"se"}),
         ("Ultima™ 8 Gold Edition", {"u8"}),
         ("Ultima Online", {"uo"}),
         ("Dungeon Siege", {"u5laz"}),

@@ -1,4 +1,4 @@
-"""Saves for DOS games that keep one ``SAVEGAME`` folder (Ultima VI, Martian Dreams).
+"""Saves for DOS games that keep one ``SAVEGAME`` folder (Ultima VI, Savage Empire, Martian Dreams).
 
 The original games have a single save, the folder holding ``OBJLIST``. Copies of it beside it
 that keep its name and add to it (``SAVEGAME.001``, ``SAVEGAME - old``) are listed too. The games
@@ -29,12 +29,18 @@ _COPIES = 999
 """As many as DOS has endings for with three digits."""
 
 
-def save_folder(config: dict, section: str) -> Optional[Path]:
-    """``[<section>.paths] savegame`` resolved against the base (default ``SAVEGAME``)."""
+def save_folder(config: dict, section: str, inside: str = "") -> Optional[Path]:
+    """``[<section>.paths] savegame`` resolved against the base (default ``SAVEGAME``), or
+    against the folder *inside* the base that has the game itself."""
     game = config.get(section, {})
     base = game.get("game", {}).get("base")
     value = game.get("paths", {}).get("savegame") or ("SAVEGAME" if base else None)
-    return resolve_config_path(value, base)
+    folder = resolve_config_path(value, base)
+    if inside and base and folder is not None and not folder.is_dir():
+        game_folder = case_insensitive_child(Path(base).expanduser(), inside)
+        if game_folder is not None:
+            return resolve_config_path(value, game_folder)
+    return folder
 
 
 def _beside(folder: Path) -> Iterator[Path]:
@@ -48,9 +54,10 @@ def _beside(folder: Path) -> Iterator[Path]:
     yield from (path for path in there if path.name.casefold().startswith(name))
 
 
-def list_folder_save(config: dict, section: str) -> list[SaveInfo]:
-    """The save the game goes on with first: GOG's, where there is one."""
-    folder = save_folder(config, section)
+def list_folder_save(config: dict, section: str, inside: str = "") -> list[SaveInfo]:
+    """The save the game goes on with first: GOG's, where there is one. *inside* is the folder
+    with the game in what a store installs."""
+    folder = save_folder(config, section, inside)
     if folder is None:
         return []
     # GOG's folder is beside the game's, which can be one up from the save's (MARTIAN).

@@ -1,4 +1,4 @@
-"""The colours and the ways to store pixels of the DOS games before VGA, for Ultima I to V.
+"""The colours and the ways to store pixels of the early DOS games: Akalabeth and Ultima I to V.
 
 A picture for EGA has 16 colours: four bits a pixel, either packed two to a byte or in four
 planes of one bit each. One for CGA has four, two bits a pixel; a whole CGA screen has its even
@@ -13,6 +13,7 @@ __all__ = [
     "CGA",
     "CGA_BRIGHT",
     "EGA",
+    "VGA",
     "Sheet",
     "bits",
     "cga_screen",
@@ -26,7 +27,7 @@ __all__ = [
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, Iterator, Optional, Sequence
 
 import numpy as np
 from PIL import Image
@@ -48,6 +49,35 @@ CGA: tuple[RGB, ...] = (EGA[0], EGA[3], EGA[5], EGA[7])
 """The four colours of CGA graphics as Ultima I to V set them up."""
 CGA_BRIGHT: tuple[RGB, ...] = (EGA[0], EGA[11], EGA[13], EGA[15])
 """The bright version of :data:`CGA`, which most games use."""
+
+
+def _vga() -> Iterator[RGB]:
+    """The colours of a VGA with 256 of them: those of an EGA, 16 greys, and 24 hues from blue
+    over red and green, each in three strengths and three depths. The last eight are black."""
+    yield from EGA
+    greys = (0, 5, 8, 11, 14, 17, 20, 24, 28, 32, 36, 40, 45, 50, 56, 63)
+    yield from ((_full(grey),) * 3 for grey in greys)
+    rising = (0, 1, 2, 3, *[4] * 9, 3, 2, 1, *[0] * 8)
+    for steps in (
+        *((0, 16, 31, 47, 63), (31, 39, 47, 55, 63), (45, 49, 54, 58, 63)),
+        *((0, 7, 14, 21, 28), (14, 17, 21, 24, 28), (20, 22, 24, 26, 28)),
+        *((0, 4, 8, 12, 16), (8, 10, 12, 14, 16), (11, 12, 13, 15, 16)),
+    ):
+        for hue in range(24):
+            red, green, blue = (
+                _full(steps[rising[(hue + turned) % 24]]) for turned in (0, 16, 8)
+            )
+            yield red, green, blue
+    yield from [(0, 0, 0)] * 8
+
+
+def _full(value: int) -> int:
+    """One of a VGA's 64 steps as one of 256."""
+    return value << 2 | value >> 4
+
+
+VGA: tuple[RGB, ...] = tuple(_vga())
+"""The 256 colours a VGA starts with."""
 
 SCREEN = (320, 200)
 _CGA_LINE, _CGA_ODD = 80, 0x2000

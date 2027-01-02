@@ -3,7 +3,8 @@
 The game has no sprites as such: things are drawn with 16x16 tiles. ``BASETILE`` says which
 tile each object number starts at, so an object's frames are the tiles from there to where
 the next object starts, and ``TILEFLAG`` which of them stand for two or four tiles drawn
-together. Martian Dreams works the same way and uses :func:`object_pictures` too.
+together. Martian Dreams and Savage Empire work the same way and use :func:`object_pictures`
+too.
 
 The parts of the screen and the pictures of the story are in ``.SHP`` and ``.PTR``
 libraries, one frame of an Ultima VII shape in each entry, and in ``.BMP`` files: the width and
@@ -153,11 +154,15 @@ def object_frames(
 ) -> dict[int, list[tuple[Cell, ...]]]:
     """Object number -> its frames, each the ``(dx, dy, tile)`` it is drawn with."""
     found = {}
-    starts = sorted(set(basetile)) + [len(flags)]
+    last = len(flags) - 1
+    # In Savage Empire, several unused numbers start at the last tile, which is another's.
+    taken = {last} if basetile.count(last) > 1 else set()
+    starts = sorted({*basetile} - taken) + [len(flags)]
     for number, start in enumerate(basetile):
         # Object 0 is "nothing": its tiles are the ground's. Unused numbers repeat a start.
-        if number == 0 or start == 0 or basetile[number - 1] == start:
+        if number == 0 or start == 0 or start in taken:
             continue
+        taken.add(start)
         end = starts[starts.index(start) + 1]
         cells = [
             tuple(flags[tile].double_size_footprint(tile)) for tile in range(start, end)

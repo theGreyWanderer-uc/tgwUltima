@@ -50,7 +50,7 @@ def test_ids_are_unique_and_match_config_sections() -> None:
         if meta.config_section is not None:
             assert meta.id == meta.config_section
         assert _meta.get_game(meta.id) is meta
-    assert _meta.get_game("akalabeth") is None
+    assert _meta.get_game("ultima") is None
 
 
 def test_every_cli_group_exists() -> None:
@@ -300,6 +300,7 @@ def test_every_save_spelling_is_tagged() -> None:
 
     assert kind(("u8", "map-render"), "nonfixed") == "save"
     assert kind(("md", "map-render"), "savegame") == "save"
+    assert kind(("se", "map-render"), "savegame") == "save"
     assert kind(("u7", "map-render"), "gamedat") == "save"
     assert kind(("u6", "flags-set"), "savegame") == "save"
     assert kind(("u9", "npc-diff"), "save_file") == "save"
@@ -347,6 +348,7 @@ def test_results_for_known_commands() -> None:
 
 def test_path_kinds_use_the_vocabulary_and_cover_install_tables() -> None:
     from titan.md.install import MD_RESOURCE_NAMES
+    from titan.se.install import SE_RESOURCE_NAMES
     from titan.u6.install import U6_RESOURCE_NAMES
     from titan.u7.install import RESOURCE_NAMES
     from titan.u8.install import U8_STATIC_FILES
@@ -355,6 +357,7 @@ def test_path_kinds_use_the_vocabulary_and_cover_install_tables() -> None:
     install_keys = {
         "u6": U6_RESOURCE_NAMES,
         "md": MD_RESOURCE_NAMES,
+        "se": SE_RESOURCE_NAMES,
         "u7bg": RESOURCE_NAMES,
         "u7si": RESOURCE_NAMES,
         "u8": U8_STATIC_FILES,
@@ -384,6 +387,7 @@ def test_path_kind_for_known_keys() -> None:
     assert _meta.path_kind("u9", "runtime") == "install-dir"
     assert _meta.path_kind("u6", "savegame") == "save-dir"
     assert _meta.path_kind("md", "objlist") == "save"
+    assert _meta.path_kind("se", "savegame") == "save-dir"
     assert _meta.path_kind("u8", "no-such-key") is None
     assert _meta.path_kind("uo", "base") is None
 
@@ -391,7 +395,7 @@ def test_path_kind_for_known_keys() -> None:
 def test_path_kind_loads_no_command_tree() -> None:
     code = (
         "import sys, titan._meta as m; "
-        "[m.path_kind(s, 'x') for s in ('u6', 'md', 'u7bg', 'u8', 'u9')]; "
+        "[m.path_kind(s, 'x') for s in ('u6', 'se', 'md', 'u7bg', 'u8', 'u9')]; "
         "bad = [n for n in ('typer', 'click', 'titan.cli') if n in sys.modules]; "
         "print(','.join(bad))"
     )

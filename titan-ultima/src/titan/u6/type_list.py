@@ -3,7 +3,8 @@
 armour do is from the program (:mod:`titan.u6.weapons`), and so are the spells
 (:mod:`titan.u6.spells`).
 
-Martian Dreams works the same way and uses :func:`engine_types` too. It has no spells.
+Martian Dreams and Savage Empire work the same way and use :func:`engine_types` too. They have
+no book of spells.
 """
 
 from __future__ import annotations
@@ -79,6 +80,12 @@ def _weapons(program: Optional[Path], game: EngineWeapons) -> Optional[Weapons]:
         return None
 
 
+def _aimed(number: int, game: EngineWeapons) -> Optional[str]:
+    if not game.can_miss:
+        return None
+    return "strength" if number in game.by_strength else "dexterity"
+
+
 def _fights(
     number: int,
     tile: int,
@@ -102,7 +109,7 @@ def _fights(
         facts = {
             "damage": damage,
             "range": weapons.reach.get(number, 1),
-            "hits_by": "strength" if number in game.by_strength else "dexterity",
+            "hits_by": _aimed(number, game),
             "ammunition": "its own charges"
             if loaded_with == OWN_CHARGES
             else [name_of(load) for load in loads],

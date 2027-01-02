@@ -1,5 +1,5 @@
-"""The creatures in the programs of Ultima VI and Martian Dreams (titan.u6.monsters), and what
-the lists say of them (titan.u6.monster_list). The lists themselves are in test_people.py."""
+"""The creatures in the programs of Ultima VI, Martian Dreams and Savage Empire
+(titan.u6.monsters), and what the lists say of them (titan.u6.monster_list). The lists themselves are in test_people.py."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from titan.errors import InvalidDataError
 from titan.md.monster_list import MD_MONSTERS, MD_TABLES
 from titan.md.placed_list import hatches
 from titan.placed import Thing
+from titan.se.monster_list import SE_MONSTERS, SE_TABLES
 from titan.u6.look import U6ObjectNames
 from titan.u6.monster_list import U6_MONSTERS, EngineMonsters, monster_things
 from titan.u6.monsters import (
@@ -27,13 +28,14 @@ from titan.u6.monsters import (
 from titan.u6.object import U6WorldObjects
 
 STRENGTHS = ("strength", "dexterity", "intelligence", "armour", "damage", "health")
-SHIP, WALKING_TREE = 0x19C, 0x1A8
+UNLISTED = {U6_TABLES: 0x19C, MD_TABLES: 0x1A8, SE_TABLES: 0x11A}
+"""A ship, a walking tree and a vine: nobody's kind."""
 
 
 def creatures(tables: MonsterTables, kinds: Mapping[int, dict]) -> bytes:
     """A program's image with these *kinds* by their numbers. The others are nothing but
     their objects, those behind the first ones what isn't listed."""
-    other = SHIP if tables is U6_TABLES else WALKING_TREE
+    other = UNLISTED[tables]
     count, first = tables.count, tables.first
     objects = [*first, *[other] * (count - len(first))]
     size = tables.belongings[1] if tables.belongings else tables.flags + 2 * count
@@ -57,7 +59,7 @@ def creatures(tables: MonsterTables, kinds: Mapping[int, dict]) -> bytes:
 # -- the tables ------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("tables", [U6_TABLES, MD_TABLES])
+@pytest.mark.parametrize("tables", [*UNLISTED])
 def test_the_tables_of_a_program(tables: MonsterTables) -> None:
     strengths = dict(zip(STRENGTHS, (11, 22, 33, 44, 55, 66)))
     has = ((0x15, 0x80), (0x29,), (), (0x58, 0x62))
@@ -133,6 +135,16 @@ def _kind(number: int = 40, obj_n: int = 1, **more: object) -> MonsterKind:
         (MD_MONSTERS, _kind(flags=0x0300),
          {"flies": True, "swims": True, "hits_by": "dexterity"}),
         (MD_MONSTERS, _kind(flags=0x0400), {"flies": True, "hits_by": "dexterity"}),
+        (SE_MONSTERS, _kind(), {}),  # blows don't miss
+        (SE_MONSTERS, _kind(flags=0x0748), {
+            "flies": True, "swims": True, "walks_through_walls": True,
+            "poisons": "one blow in four", "immune_to": "fire",
+        }),
+        (SE_MONSTERS, _kind(obj_n=0x143, flags=0x10),
+         {"vulnerable_to": ["fire", "black staff"]}),
+        (SE_MONSTERS, _kind(obj_n=0x126), {
+            "special": "only a falling boulder kills it; the spear of Shamap puts it to sleep",
+        }),
     ],
 )  # fmt: skip
 def test_what_is_special_about_a_kind(
@@ -150,6 +162,10 @@ def test_what_killing_one_is_worth() -> None:
     assert MD_MONSTERS.experience(_kind(**strengths)) == (20 * 12 + lasts) // 16
     strong = _kind(**strengths, flags=0x20)
     assert MD_MONSTERS.experience(strong) == (10 * 12 + lasts) // 16
+    # So does Savage Empire, where nobody gets anything for a tyrannosaurus.
+    assert SE_MONSTERS.experience(_kind(**strengths)) == (20 * 12 + lasts) // 16
+    assert SE_MONSTERS.experience(strong) == (10 * 12 + lasts) // 16
+    assert SE_MONSTERS.experience(_kind(obj_n=0x126, **strengths)) is None
 
 
 def test_which_eggs_of_martian_dreams_hatch() -> None:
@@ -167,7 +183,7 @@ GOLD, CHEST, POUCH, POTION = 0x58, 0x62, 0x3A, 0x113
 def _listed(
     folder: Path, kinds: Mapping[int, dict], game: EngineMonsters = U6_MONSTERS
 ) -> dict[int, Thing]:
-    _tile_objects(folder, martian=False)
+    _tile_objects(folder, "u6")
     # What the pockets may hold has names of its own; the rest is "#" and its number.
     starts = [0, *range(1, 1024)]
     (folder / "BASETILE").write_bytes(struct.pack("<1024H", *starts))
@@ -240,6 +256,21 @@ def test_whom_no_blow_kills_and_who_is_not_listed(tmp_path: Path) -> None:
     assert (found[9].name, found[9].note) == ("#409", "good, health 255, damage 255")
     assert found[9].details["cannot_die"] and "experience" not in found[9].details
     assert found[11].note == "neutral, health 0, damage 1"
+
+
+def test_what_a_creature_always_has(tmp_path: Path) -> None:
+    uraguard, tyrannosaurus = 0x13C, 0x126
+    found = _listed(tmp_path, {20: {"obj_n": tyrannosaurus}}, SE_MONSTERS)
+    [number] = [n for n, thing in found.items() if thing.kind == uraguard]
+    blowgun, darts = found[number].contents
+    assert (blowgun.name, blowgun.note, dict(blowgun.details)) == ("#32", "always", {})
+    assert (darts.name, darts.note, darts.details) == (
+        "#36",
+        "always 30",
+        {"amount": 30},
+    )
+    assert found[0].contents == () and "experience" in found[0].details
+    assert "experience" not in found[20].details
 
 
 def test_a_name_that_says_nothing_in_a_list(tmp_path: Path) -> None:

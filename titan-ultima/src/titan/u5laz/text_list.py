@@ -2,7 +2,8 @@
 
 Its books are scripts, one each, that put the text together line by line, and so are the
 conversations (:mod:`titan.u5laz.talk`). The names of things are those of the templates they are
-made from.
+made from. Dungeon Siege has templates and scripts too, some of which Lazarus uses: they are in
+sets of their own, after Lazarus's, and both number them together.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from titan.u5laz.talk import TalkWords, has_talk, read_talk
 
 _BOOKS = "world/global/lorebooks/"
 _TALKS = "world/global/conversations/"
+_GAMES = "From Dungeon Siege"
 _PERSON = "_npc"
 """What the names of people's templates end with."""
 _QUOTED = r'"((?:[^"\\]|\\.)*)"'
@@ -70,15 +72,21 @@ def _open_books(install: Installation) -> TextSet:
     return written(texts, names)
 
 
-def _open_names(install: Installation) -> TextSet:
+def _open_names(install: Installation, own: bool) -> TextSet:
+    """The names of Lazarus's things if *own*, else of Dungeon Siege's."""
     with LazarusMap(install) as lazarus:
         templates = Templates(lazarus)
+        numbers = {
+            number: name
+            for name, number in templates.numbers.items()
+            if lazarus.is_own(templates.set.file(name)) is own
+        }
         return strings(
             {
                 number: templates.get(name).get("common:screen_name", "").strip()
-                for name, number in templates.numbers.items()
+                for number, name in numbers.items()
             },
-            {number: name for name, number in templates.numbers.items()},
+            numbers,
         )
 
 
@@ -111,16 +119,21 @@ def _open_talks(install: Installation) -> TextSet:
     )
 
 
-def _open_scripts(install: Installation) -> TextSet:
+def _open_scripts(install: Installation, own: bool) -> TextSet:
+    """Lazarus's scripts if *own*, else Dungeon Siege's."""
     with LazarusMap(install) as lazarus:
-        scripts = list(_scripts(lazarus, ""))
+        scripts = {
+            number: (stem, script)
+            for number, (stem, script) in enumerate(_scripts(lazarus, ""))
+            if lazarus.is_own(f"{stem}.skrit") is own
+        }
     return talks(
-        {n: stem.rpartition("/")[2] for n, (stem, _) in enumerate(scripts)},
+        {n: stem.rpartition("/")[2] for n, (stem, _) in scripts.items()},
         lambda number: script_text(
             scripts[number][1].replace("\r\n", "\n").replace("\t", "    "),
             file=f"{scripts[number][0]}.skrit",
         ),
-        {n: stem.rpartition("/")[0] for n, (stem, _) in enumerate(scripts)},
+        {n: stem.rpartition("/")[0] for n, (stem, _) in scripts.items()},
     )
 
 
@@ -130,6 +143,7 @@ def list_texts(flavor: Flavor, config: dict) -> list[TextSetInfo]:
     if install is None or path is None:
         return []
     logic = install.resources.get("lazarus_logic", path)
+    game = install.resources.get("logic", path)
     return [
         text_set(
             "books", "books", "Books and signs", logic, partial(_open_books, install)
@@ -139,7 +153,15 @@ def list_texts(flavor: Flavor, config: dict) -> list[TextSetInfo]:
             "objects",
             "Names of things",
             logic,
-            partial(_open_names, install),
+            partial(_open_names, install, own=True),
+            noun="name",
+        ),
+        text_set(
+            "text",
+            "dungeon-siege",
+            _GAMES,
+            game,
+            partial(_open_names, install, own=False),
             noun="name",
         ),
         text_set(
@@ -149,5 +171,18 @@ def list_texts(flavor: Flavor, config: dict) -> list[TextSetInfo]:
             logic,
             partial(_open_talks, install),
         ),
-        text_set("scripts", "skrit", "Skrit", logic, partial(_open_scripts, install)),
+        text_set(
+            "scripts",
+            "skrit",
+            "Skrit",
+            logic,
+            partial(_open_scripts, install, own=True),
+        ),
+        text_set(
+            "scripts",
+            "dungeon-siege",
+            _GAMES,
+            game,
+            partial(_open_scripts, install, own=False),
+        ),
     ]

@@ -30,6 +30,7 @@ __all__ = [
     "flag_set",
     "listed_set",
     "map_sets",
+    "named_by",
     "people_set",
     "place_at",
     "quoted",
@@ -381,19 +382,20 @@ def flag_set(
     title: str = "Global flags",
     units: str = "tiles",
     portraits: str = "",
-    towns: Sequence[str] = (),
+    towns: Callable[[], Sequence[str]] = tuple,
     talk: Optional[Callable[[], FlagTalk]] = None,
     stages: Callable[[], Sequence[StoryStage]] = tuple,
     writer: Optional[FlagWriter] = None,
 ) -> PlacedSetInfo:
     """A set of the game's story flags, which *load* reads, each with its number. *note* says
-    which save's they are; without one, the name of the file does. *towns* and *talk* are
-    :class:`titan.placed.PlacedSet`'s, and so is what *stages* gives as the set is opened."""
+    which save's they are; without one, the name of the file does. *talk* is
+    :class:`titan.placed.PlacedSet`'s, and so is what *towns* and *stages* give as the set is
+    opened."""
     return PlacedSetInfo(
         key,
         title,
         path,
-        lambda: numbered(load(), towns=towns, talk=talk, stages=stages()),
+        lambda: numbered(load(), towns=towns(), talk=talk, stages=stages()),
         subject="flags",
         noun="flag",
         units=units,
@@ -414,10 +416,7 @@ def flag(
 ) -> Thing:
     """The flag *number*. One without a *name* goes by who sets it, or else by who checks it.
     *portrait* is the face of the one it is about."""
-    if not name and uses:
-        sets = [thing.name for thing in uses if thing.does]
-        who = listed_names(sets or (thing.name for thing in uses), shown=2)
-        name = f"{'Set' if sets else 'Checked'} by {who}"
+    name = name or named_by(uses)
     if not uses:
         details = {**details, "used": "by none of the game's scripts"}
     return Thing(
@@ -429,6 +428,15 @@ def flag(
         portrait=portrait,
         value=value,
     )
+
+
+def named_by(uses: Sequence[Thing]) -> str:
+    """What to call a flag without a name: by who sets it, or else by who checks it."""
+    if not uses:
+        return ""
+    sets = [thing.name for thing in uses if thing.does]
+    who = listed_names(sets or (thing.name for thing in uses), shown=2)
+    return f"{'Set' if sets else 'Checked'} by {who}"
 
 
 class Uses:

@@ -160,7 +160,8 @@ class Tank:
 
 class TankSet:
     """Several tanks read as one tree. Where two have the same file, the tank with the
-    higher :attr:`Tank.priority` wins, as in the game; between equals, the later one.
+    higher :attr:`Tank.priority` wins, as in the game; between equals, the one given first.
+    The game goes through a folder's tanks by name.
 
     A closed set can still be read: that opens a tank for one file at a time, which suits a
     list kept for long, of which little is looked at.
@@ -176,7 +177,7 @@ class TankSet:
         except BaseException:
             self.close()
             raise
-        for tank in sorted(self.tanks, key=lambda tank: tank.priority):
+        for tank in sorted(reversed(self.tanks), key=lambda tank: tank.priority):
             self._owner.update(dict.fromkeys(tank.entries, tank))
 
     def __enter__(self) -> TankSet:

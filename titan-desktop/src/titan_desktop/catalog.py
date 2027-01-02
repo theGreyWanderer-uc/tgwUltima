@@ -99,7 +99,16 @@ _UNSUPPORTED = "titan doesn't read this game's files yet."
 # Chronological; the picker shows them in this order. Each card is a game, not a
 # release: titan's platform versions of one game share its card.
 _CARDS: tuple[_Card, ...] = (
-    _Card("akalabeth", "Akalabeth", "World of Doom", "AK", 1980, "#8A7F6A"),
+    _Card(
+        "akalabeth",
+        "Akalabeth",
+        "World of Doom",
+        "AK",
+        1980,
+        "#8A7F6A",
+        blurb="The world and dungeon of your lucky number, monsters, goods, spells, texts and "
+        "music.",
+    ),
     _Card(
         "u1",
         "Ultima I",
@@ -163,7 +172,15 @@ _CARDS: tuple[_Card, ...] = (
         "#2FA36B",
         blurb="Tiles, maps, libraries, conversations, books and saves.",
     ),
-    _Card("se", "Savage Empire", "Worlds of Ultima", "SE", 1990, "#6FA83A"),
+    _Card(
+        "se",
+        "Savage Empire",
+        "Worlds of Ultima",
+        "SE",
+        1990,
+        "#6FA83A",
+        blurb="Maps of the valley and its caves, people, creatures, conversations, pictures and music.",
+    ),
     _Card(
         "md",
         "Martian Dreams",

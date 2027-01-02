@@ -70,7 +70,7 @@ def list_story(
             ("TALK.LZC",),
             lambda: read_scripts(root),
             _state,
-            MD_ACTOR_LAYOUT.talk_flags,
+            (MD_ACTOR_LAYOUT.talk_flags,),
             KNOWN_FLAGS,
             ABOUT_FLAGS,
             faces=("MDFACES.LZC",),

@@ -9,6 +9,7 @@ from typing import Callable
 
 import pytest
 
+from tests.engine_fixtures import ENGINE_GAMES, FIRST_TALK, engine_folder
 from tests.md_fixtures import martian_library
 from tests.test_archives import _library
 from tests.test_palette_list import workspace as workspace
@@ -17,6 +18,7 @@ from tests.test_u6_flag_edit import _save
 from titan import _meta
 from titan.md.placed_list import hatches
 from titan.md.references import MARTIAN_ACTIVITIES
+from titan.se.references import SAVAGE_ACTIVITIES
 from titan.u6.flag_edit import flag_writer, switch_game_flag
 from titan.u6.gamestate import REQUIRED_SIZE, U6GameState
 from titan.u6.look import U6ObjectNames
@@ -191,7 +193,11 @@ def test_what_always_comes_alone() -> None:
 
 @pytest.mark.parametrize(
     "game_id, light, heavy",
-    [("u6", (0x41, 0x48, 0x58), (0x40, 0x49)), ("md", (0x18, 0x4B, 0x14B), (0x41, 0x58))],
+    [
+        ("u6", (0x41, 0x48, 0x58), (0x40, 0x49)),
+        ("md", (0x18, 0x4B, 0x14B), (0x41, 0x58)),
+        ("se", (0x29, 0x4A, 0xBF), (0x18, 0x41)),
+    ],
 )  # fmt: skip
 def test_ten_of_some_things_weigh_as_much_as_one(
     game_id: str,
@@ -201,7 +207,7 @@ def test_ten_of_some_things_weigh_as_much_as_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _, config, flavor = _configured(game_id, workspace, monkeypatch)
-    folder = workspace / "game" / ("MARTIAN" if game_id == "md" else ".")
+    folder = engine_folder(workspace / "game", game_id)
     weights = 0x1000
     flags = bytearray((folder / "TILEFLAG").read_bytes())
     # Every object needs tiles of its own to be listed.
@@ -267,22 +273,30 @@ SAID = {
         "person 6 starts to load coal on the belt",
         "person 6 starts to stand still",
     ],
+    "se": [
+        '"Well met, [milord or milady]."',
+        "if which of the eight this is > 2",
+        "if how many others are in the party > 2",
+        "if the hour > 2",
+        "if the answer is the player's name",
+        "person 6 starts to stand still",
+    ],
 }
 
 
-@pytest.mark.parametrize("game_id", ["u6", "md"])
+@pytest.mark.parametrize("game_id", ENGINE_GAMES)
 def test_what_the_numbers_of_a_conversation_are(
     game_id: str, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The two games count the party differently, and have other activities."""
+    """The games count the party differently, and have other activities."""
     _, config, flavor = _configured(game_id, workspace, monkeypatch)
     base = workspace / "game"
     if game_id == "u6":
         (base / "CONVERSE.A").write_bytes(_library({0: SCRIPT}, sized=False))
     else:
-        talk: list[bytes | None] = [None] * 5
-        talk.append(SCRIPT)
-        (base / "MARTIAN" / "TALK.LZC").write_bytes(martian_library(talk))
+        talk = [*[None] * (5 - FIRST_TALK[game_id]), SCRIPT]
+        path = engine_folder(base, game_id) / "TALK.LZC"
+        path.write_bytes(martian_library(talk))
     [info] = _meta.list_texts(flavor, config, "conversations")
     first, *said = [line.text.strip() for line in info.open().read(5).lines]
     assert first == "You see a bard. " + SAID[game_id][0]
@@ -291,5 +305,7 @@ def test_what_the_numbers_of_a_conversation_are(
 
 def test_what_people_do_all_day() -> None:
     assert ACTIVITY_NAMES[0x92] == "sit" and MARTIAN_ACTIVITIES[0x92] == "stand still"
+    assert SAVAGE_ACTIVITIES[0x92] == "stand still"
     assert ACTIVITY_NAMES[0x91] == MARTIAN_ACTIVITIES[0x91] == "sleep"
+    assert SAVAGE_ACTIVITIES[0x91] == "sleep"
     assert not MARTIAN_ACTIVITIES.keys() & {0x8B, 0x93, 0x94, 0x97}  # only in Ultima VI

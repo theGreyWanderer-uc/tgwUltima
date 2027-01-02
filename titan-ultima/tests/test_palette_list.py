@@ -12,11 +12,12 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from tests.early_fixtures import EARLY
+from tests.md_fixtures import martian_library
 from titan import _config, _meta, _results
 from titan.cli import app
 from titan.u7.flex import U7FlexArchive
 
-GAMES = ["u6", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
+GAMES = ["u6", "se", "md", "uw1", "u7bg", "u7si", "uw2", "u8", "uo", "u9"]
 """Games with palettes in their files; those of Ultima I to V are the graphics card's, and
 tested in ``test_early_ultimas.py``."""
 
@@ -107,6 +108,11 @@ def _install(game_id: str, base: Path) -> dict:
         (data / "MDPAL").write_bytes(_vga() + bytes(256))
         (data / "STRAX.PAL").write_bytes(painted(_vga(41), b"PBM "))
         (data / "MD_TITLE.PAL").write_bytes(painted(_vga(42), b"PBM "))
+    elif game_id == "se":
+        data = files(base / "SAVAGE", "CHUNKS", "MAPTILES.VGA", "MAP")
+        (data / "SEPAL").write_bytes(_vga() + bytes(256))
+        story = b"".join(bytes(v * 4 for v in _vga(n)) for n in (43, 44, 45))
+        (data / "SAVAGE.PAL").write_bytes(martian_library([story + b"\0\0"]))
     elif game_id in ("uw1", "uw2"):
         walls = "W64.TR" if game_id == "uw1" else "T64.TR"
         data = files(base / "DATA", "LEV.ARK", walls)
@@ -206,7 +212,7 @@ def test_every_game_with_a_palette_export_lists_its_palettes() -> None:
             group, name = _meta.palette_command(game.id)  # type: ignore[misc]
             assert group == game.cli_group and name in exports, game.id
     listed = [g.id for g in _meta.GAMES if _meta.has_palettes(g.id)]
-    assert listed == [*EARLY, *GAMES]
+    assert listed == ["akalabeth", *EARLY, *GAMES]
 
 
 @pytest.mark.parametrize("game_id", GAMES)
@@ -250,9 +256,9 @@ def test_a_palette_file_that_is_missing_or_damaged(
         for path in (workspace / "game").rglob("*")
         if path.name.lower()
         in ("u6pal", "mdpal", "pals.dat", "palettes.flx", "u8pal.pal", "hues.mul", "ankh.pal",
-            "palettes.int", "endpal.lbm", "strax.pal", "md_title.pal")
+            "palettes.int", "endpal.lbm", "strax.pal", "md_title.pal", "sepal", "savage.pal")
     ]  # fmt: skip
-    assert len(files) == (3 if game_id in ("u6", "md") else 1)
+    assert len(files) == {"u6": 3, "md": 3, "se": 2}.get(game_id, 1)
     for file in files:
         file.write_bytes(file.read_bytes()[:100])
     for palette in _meta.list_palettes(flavor, config):
@@ -309,6 +315,8 @@ def test_the_scenes_of_ultima_6_and_martian_dreams_have_palettes_of_their_own(
         ["u6", "palette-export"],
         ["md", "palette-export"],
         ["md", "palette-export", "-g"],
+        ["se", "palette-export"],
+        ["se", "palette-export", "-g"],
     ],
 )
 def test_a_folder_without_the_game_has_no_palettes_to_export(

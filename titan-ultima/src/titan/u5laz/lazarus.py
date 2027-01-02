@@ -20,6 +20,7 @@ __all__ = [
     "FileCheck",
     "LazarusReport",
     "TankInfo",
+    "own_tanks",
     "read_tank",
     "user_data_folder",
     "verify_install",
@@ -28,7 +29,7 @@ __all__ = [
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Mapping, Optional
 
 from titan._files import sha256_file
 from titan._meta import Installation
@@ -65,6 +66,13 @@ LAZARUS_FILES: dict[str, str] = {
     "britannia_sound": "britannia_sound.dsres",
 }
 """Resource key -> file name in the Lazarus folder's ``resources``. All are needed."""
+
+
+def own_tanks(tanks: Mapping[str, Path]) -> set[Path]:
+    """Those of *tanks* (resource key -> path) that are Lazarus's own. The game reads them
+    together with Dungeon Siege's, so only the tank a file is in says whose it is."""
+    return {path for key, path in tanks.items() if key in LAZARUS_FILES}
+
 
 KNOWN_SHA256: dict[str, str] = {
     # Dungeon Siege build 1486

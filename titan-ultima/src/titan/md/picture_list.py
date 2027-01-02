@@ -2,9 +2,9 @@
 objects drawn with tiles, as in Ultima VI, and portraits, parts of the screen and the
 pictures of its story stored as Ultima VII shapes.
 
-A ``MIDGAME`` file shows what happens at some point of the game in up to three steps. Entry 0
-says nothing; each step has five: three lines of text, a picture, and the Avatar to put in
-front of it, as a man and as a woman. ``*END*`` stands for a line that isn't there.
+A ``MIDGAME`` file shows what happens at some point of the game in up to three steps
+(:mod:`titan.u6.midgame`). Entry 0 says nothing; each step has a second picture, the Avatar to put
+in front of the first, as a man and as a woman.
 """
 
 from __future__ import annotations
@@ -12,19 +12,18 @@ from __future__ import annotations
 __all__ = ["list_pictures"]
 
 from pathlib import Path
-from typing import Optional
 
 from titan._archive_list import files, install_of
 from titan._meta import Flavor, PictureSetInfo
-from titan._picture_list import Part, part_name, picture_set, shape_frames, shape_parts
+from titan._picture_list import Part, picture_set, shape_frames, shape_parts
 from titan.archives import open_archive
 from titan.md.actor import AVATAR_FACES
 from titan.md.game_profile import MD_PROFILE, resolve_martian_directory
 from titan.md.palette_list import palette_files
 from titan.md.references import read_martian_names
-from titan.md.text_list import QUOTE_ENDS
-from titan.pictures import ColorTable, Frame, PictureSet
+from titan.pictures import Frame, PictureSet
 from titan.protocols import Palette
+from titan.u6.midgame import scene_parts
 from titan.u6.palette import U6Palette
 from titan.u6.picture_list import (
     GetPalette,
@@ -102,8 +101,6 @@ _SETS = (
     LibrarySet("ending", "Ending", "scenes", {"ENDGAME.LZC": "scenes"}),
 )
 """The files with parts of the screen and with the pictures of the story."""
-_STEP = 5
-_NO_LINE = "*END*"
 _AVATAR = "The Avatar, as a man and as a woman"
 
 
@@ -113,7 +110,7 @@ def _shape(data: bytes, palette: Palette) -> list[Frame]:
 
 def _parts(path: Path, colors: GetPalette) -> list[Part]:
     if path.stem.upper().startswith("MIDGAME"):
-        return _event(path, colors(0))
+        return scene_parts(path, colors(0), 1, [_AVATAR])
     if path.suffix.upper() != ".PTR":
         return library_shapes(path, U7Shape.from_data, colors)
     parts: list[Part] = []  # one shape, whose frames are the pointers
@@ -121,33 +118,6 @@ def _parts(path: Path, colors: GetPalette) -> list[Part]:
         for entry in library.entries:
             shape = U7Shape.from_data(library.read(entry.index))
             parts += shape_parts(shape, colors(entry.index), lambda _n: "")
-    return parts
-
-
-def _event(path: Path, palette: Palette) -> list[Part]:
-    """The pictures of a ``MIDGAME`` file, with what is said there."""
-    with open_archive(path) as library:
-        entries = {entry.index: library.read(entry.index) for entry in library.entries}
-        slots = library.slots
-    parts = []
-    for first in range(1, slots, _STEP):
-        lines = [
-            " ".join(entries.get(n, b"").split(b"\0")[0].decode("cp437").split())
-            for n in range(first, first + 3)
-        ]
-        said = " ".join(line for line in lines if line and line != _NO_LINE)
-        for number, note in (
-            (first + 3, said.replace("&", QUOTE_ENDS["&"])),
-            (first + 4, _AVATAR),
-        ):
-            data = entries.get(number, b"")
-
-            def draw(given: Optional[ColorTable], data: bytes = data) -> list[Frame]:
-                return _shape(data, given or palette)
-
-            count = U7Shape.count_frames_from_data(data)
-            if count:
-                parts.append(Part(part_name(path, number, slots), draw, count, note))
     return parts
 
 

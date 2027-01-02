@@ -14,6 +14,7 @@ from types import ModuleType
 import pytest
 import typer.main
 
+from tests.engine_fixtures import ENGINE_GAMES, FIRST_TALK, engine_folder
 from tests.md_fixtures import martian_library
 from tests.test_archives import _library
 from tests.test_palette_list import workspace as workspace
@@ -40,6 +41,7 @@ from titan.placed import (
     thing_rows,
     value_text,
 )
+from titan.se import flag_notes as se_notes
 from titan.u6 import flag_notes as u6_notes
 from titan.u6.actor import OFFSET_STATUS_FLAGS, OFFSET_TALK_FLAGS
 from titan.u6.gamestate import OFFSET_GAMETIME, OFFSET_KARMA, OFFSET_WIND_DIR
@@ -56,7 +58,7 @@ from titan.u8.flag_uses import find_flag_uses
 from titan.u9.flx_writer import write_flx
 
 SUBJECTS = ("saves", "flags")
-GAMES = ("u6", "md", "u7bg", "u7si", "u8", "u9")
+GAMES = ("u6", "se", "md", "u7bg", "u7si", "u8", "u9")
 """Those whose saves titan reads."""
 
 
@@ -119,18 +121,22 @@ def _conversation() -> bytes:
     )  # fmt: skip
 
 
-def _tile_story(folder: Path, *, martian: bool) -> None:
+def _tile_story(folder: Path, game_id: str) -> None:
     script = _conversation()
-    if martian:
-        items: list[bytes | None] = [None] * IOLO + [script]
+    if game_id != "u6":
+        items = [*[None] * (IOLO - FIRST_TALK[game_id]), script]
         (folder / "TALK.LZC").write_bytes(martian_library(items))
     else:
         (folder / "CONVERSE.A").write_bytes(_library({0: script}, sized=False))
     path = folder / "SAVEGAME" / "OBJLIST"
     state = bytearray(path.read_bytes())
-    if martian:
+    if game_id == "md":
         flags = 0x18F1
         state[flags + 115] = 1 << 2
+    elif game_id == "se":
+        flags = 0x18F1
+        state[flags + 1] = 1 << 2  # the generators
+        state[0x12F1 + 6] = 1 << 7  # each has eight more there: 15 of person 6
     else:
         flags = OFFSET_TALK_FLAGS
         state[OFFSET_STATUS_FLAGS + IOLO] |= 0x80  # in the party
@@ -292,7 +298,8 @@ def _u9_story(base: Path) -> None:
 
 
 SAVES = {
-    "u6": "SAVEGAME", "md": "MARTIAN/SAVEGAME", "u7bg": "exult00bg.sav",
+    "u6": "SAVEGAME", "md": "MARTIAN/SAVEGAME", "se": "SAVAGE/SAVEGAME",
+    "u7bg": "exult00bg.sav",
     "u7si": "exult00si.sav", "u8": "ENGLISH/U8SAVE.001", "u9": "u9game1.sav",
 }  # fmt: skip
 
@@ -304,9 +311,8 @@ def _game(
     config_path, config, flavor = _configured(game_id, workspace, monkeypatch)
     base = workspace / "game"
     save = base / SAVES[game_id]
-    if game_id in ("u6", "md"):
-        martian = game_id == "md"
-        _tile_story(base / "MARTIAN" if martian else base, martian=martian)
+    if game_id in ENGINE_GAMES:
+        _tile_story(engine_folder(base, game_id), game_id)
     elif game_id in ("u7bg", "u7si"):
         _u7_story(base, save, config, config_path)
     elif game_id == "u8":
@@ -382,6 +388,17 @@ FLAGS: dict[str, dict[str, dict]] = {
         },
     },
     "md": {"talk": {**IOLO_TALK, 922: ("Person 115: the power is on", 1, [])}},
+    # Sixteen flags for each person, not eight.
+    "se": {
+        "talk": {
+            18: ("Avatar: the generators are destroyed", 1, []),
+            80: IOLO_TALK[40],
+            85: IOLO_TALK[45],
+            99: IOLO_TALK[51],
+            101: IOLO_TALK[53],
+            111: ("Person 6: stays and waits", 1, []),
+        }
+    },
     "u7bg": {"global": U7_FLAGS},
     # Of flag 9 titan's notes on Serpent Isle know more than its number.
     "u7si": {"global": {**U7_FLAGS, 9: ("Temporary Flag 3", 1, [])}},
@@ -459,7 +476,7 @@ def test_the_flags_of_a_save(
         assert bool(info.writer) == _meta.get_game(game_id).writes_flags
 
 
-@pytest.mark.parametrize("game_id, face", [("u6", 4), ("md", 5)])
+@pytest.mark.parametrize("game_id, face", [("u6", 4), ("md", 5), ("se", 4)])
 def test_whose_flag_it_is(
     game_id: str, face: int, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -467,7 +484,8 @@ def test_whose_flag_it_is(
     _, config, flavor, save = _game(game_id, workspace, monkeypatch)
     [info, *_] = _meta.list_placed(flavor, config, "flags", str(save))
     placed = info.open()
-    whose = {n: placed.read(n)[0] for n in (40, 53)}
+    each = 16 if game_id == "se" else 8
+    whose = {n: placed.read(n)[0] for n in (5 * each, 6 * each + 5)}
     assert info.key == "talk" and info.portraits == "portraits"
     assert [flag.details["person"] for flag in whose.values()] == ["Iolo", "Person 6"]
     assert [flag.portrait for flag in whose.values()] == [(face, 0), None]
@@ -497,10 +515,11 @@ def test_a_flag_that_only_the_program_uses(
     assert debug.name == "Avatar: the debug keys work"
 
 
-@pytest.mark.parametrize("notes", [u6_notes, md_notes])
+@pytest.mark.parametrize("notes", [u6_notes, md_notes, se_notes])
 def test_the_notes_on_peoples_flags(notes: ModuleType) -> None:
     """What a note calls another flag is what that one is called."""
-    assert notes.KNOWN_FLAGS.keys() <= notes.ABOUT_FLAGS.keys()
+    waits = {(person, 15) for person in range(256)} if notes is se_notes else set()
+    assert notes.KNOWN_FLAGS.keys() - waits <= notes.ABOUT_FLAGS.keys()
     for (person, bit), about in notes.ABOUT_FLAGS.items():
         assert 0 < person < 256 and 0 <= bit < 8 and about.endswith(".")
         assert set(re.findall('"(.+?)"', about)) <= {*notes.KNOWN_FLAGS.values()}
@@ -727,10 +746,30 @@ def test_a_mods_flags(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         entries = _sets(flavor, config, save)["global"].entries
         return {entry.index: entry.name for entry in entries}
 
+    def towns() -> tuple[tuple[str, ...], dict[int, object]]:
+        flags = _sets(flavor, config, save)["global"]
+        numbers = [entry.index for entry in flags.entries]
+        return flags.towns, {
+            n: thing.details.get("town") for n in numbers for thing in flags.read(n)
+        }
+
+    in_game = _sets(base, config, save)["global"].towns
+    assert in_game == flag_towns("bg")
     (patch / "usecode").write_bytes(_function(0x901, b"\x13\x43\x07\0\x25"))
     assert names() == {
         5: "Met Iolo", 6: "Set by Function 0900", 7: "Set by Function 0901", 9: "Flag 9",
     }  # fmt: skip
+    # It tells another story: its own flags are first, then what is left of the game's.
+    left = "From The Black Gate"
+    assert towns() == (
+        ("My Mod", left), {7: "My Mod", 9: "My Mod", 5: left, 6: left},
+    )  # fmt: skip
+    assert list(towns()[1]) == [7, 9, 5, 6]
+    # What the game calls a flag is no name for what such a mod does with it.
+    own_use = _function(0x902, b"\x42\5\0\x25")
+    (patch / "usecode").write_bytes(own_use)
+    assert names()[5] == "Checked by Function 0902" and towns()[1][5] == "My Mod"
+    (patch / "usecode").write_bytes(_function(0x901, b"\x13\x43\x07\0\x25") + own_use)
     stages = [
         StoryStage("Met", "", {5: True}, {}),
         StoryStage("More", "", {5: True, 6: False}, {}),
@@ -739,6 +778,11 @@ def test_a_mods_flags(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "titan.u7.story_list.read_story_stages", lambda game: tuple(stages)
     )
     assert _sets(flavor, config, save)["global"].stages == tuple(stages)
+    # With the game's story, the game's flags stay where they are.
+    assert names()[5] == "Met Iolo"
+    listed, of = towns()
+    assert listed == ("My Mod", *in_game)
+    assert (list(of)[0], of[7], of[5] in in_game) == (7, "My Mod", True)
     # Now it's somebody else's.
     others = _function(0x400, b"\x25") + _function(0x900, b"\x13\x43\7\0\x25")
     (patch / "usecode").write_bytes(others + _function(0x902, b"\x42\5\0\x25"))
@@ -800,6 +844,10 @@ CONTENTS: dict[str, tuple] = {
     "md": (
         {"map": "Surface", "game_time": "1895-01-06, 08:00", "avatar": "male", "power_on": True},
         "1895-01-06, 08:00", (0, 0, 0), "surface", ["Avatar", "Spector", "Nellie Bly"],
+    ),
+    "se": (
+        {"map": "Surface", "game_time": "month 1, day 1, 08:30"},
+        "month 1, day 1, 08:30", (0, 0, 0), "surface", ["Avatar", "Triolo"],
     ),
     "u7bg": U7_PARTS,
     "u7si": U7_PARTS,
@@ -896,7 +944,8 @@ COMMANDS = {"saves": ("saveset", "--parts"), "flags": ("flagset", "--flags")}
 
 def test_every_game_with_saves_has_the_commands() -> None:
     assert {g.id for g in _meta.GAMES if _meta.has_placed(g.id, "flags")} == set(GAMES)
-    assert {g.id for g in _meta.GAMES if g.saves} == set(GAMES)
+    assert {g.id for g in _meta.GAMES if g.saves} == {"akalabeth", *GAMES}
+    assert _meta.has_placed("akalabeth", "saves")  # without any flags
     root = typer.main.get_command(app)
     for subject, (start, option) in COMMANDS.items():
         for game in _meta.GAMES:
@@ -1016,6 +1065,7 @@ def test_flags_with_places_as_text(
     [
         ("u6", "CONVERSE.A", ["saves"]),
         ("md", "MARTIAN/TALK.LZC", ["saves"]),
+        ("se", "SAVAGE/TALK.LZC", ["saves"]),
         ("u7bg", "STATIC/USECODE", ["saves"]),
         ("u8", "ENGLISH/USECODE/EUSECODE.FLX", ["saves"]),
         ("u9", "static/TRIGGERS.FLX", ["saves"]),

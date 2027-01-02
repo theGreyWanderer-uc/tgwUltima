@@ -1,4 +1,4 @@
-"""What the ``map_list`` modules of Ultima I to V share (providers of
+"""What the ``map_list`` modules of Akalabeth and Ultima I to V share (providers of
 ``titan._meta.list_maps``): each lists what the game's ``maps`` module finds."""
 
 from __future__ import annotations

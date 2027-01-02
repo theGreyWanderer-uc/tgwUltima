@@ -15,6 +15,7 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from tests.test_animations import _install as _moving_install
+from tests.test_dungeon_siege import make_tank
 from tests.test_palette_list import workspace as workspace
 from tests.test_pictures import _configured as _pictures_install
 from tests.test_pictures import _gr
@@ -33,6 +34,7 @@ from titan.models import (
     draw_model,
     export_models,
 )
+from titan.u5laz.lazarus import GAME_FILES, LAZARUS_FILES
 from titan.uw2.exe_models import UW1_BASE, UW1_INFO_ROWS, UW1_SIGNATURE
 from titan.uw2.strings import GameStrings
 
@@ -373,6 +375,33 @@ def test_lazarus_uses_textures_there_are(
         200,
         0,
     )  # the first by name, and not clear
+
+
+def test_models_have_the_names_lazarus_gives_them_first(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, config, flavor = _install("u5laz", workspace, monkeypatch)
+    named = (
+        "[t:template,n:%s] { [aspect] { model = %s; } [common] { screen_name = %s; } }"
+    )
+    krugs = named % ("krug", "m_c_man", "Krug") + named % ("sham", "m_c_statue", "Sham")
+    folder = "world/contentdb/templates/"
+    make_tank(
+        workspace / "game" / GAME_FILES["logic"][0],
+        {folder + "regular/krugs.gas": krugs.encode()},
+    )
+    make_tank(
+        workspace / "lazarus" / "resources" / LAZARUS_FILES["lazarus_logic"],
+        {folder + "lazarus/orcs.gas": (named % ("orc", "m_c_man", "Orc")).encode()},
+        priority=1,  # the game goes through it after Dungeon Siege's
+    )
+    [creatures] = [
+        info.open()
+        for info in _meta.list_models(flavor, config)
+        if info.key == "creatures"
+    ]
+    names = [entry.name for entry in creatures.entries]
+    assert names == ["Orc, Krug (m_c_man)", "Sham (m_c_statue)"]
 
 
 def test_u9_models_stand_upright(
