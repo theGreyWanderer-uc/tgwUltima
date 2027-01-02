@@ -293,18 +293,10 @@ def _type_name(p) -> str:
 
 
 def _choices(p) -> list[str]:
-    choices = getattr(
-        getattr(p, "type", None), "choices", None
-    )  # click Choice / TyperChoice
-    if choices is None:  # typer >= 0.29 describes the annotation instead
-        import typing
-
-        ann = getattr(getattr(p, "type_descriptor", None), "annotation", None)
-        for candidate in (ann, *typing.get_args(ann)):  # Optional[Literal[...]] too
-            if typing.get_origin(candidate) is typing.Literal:
-                choices = typing.get_args(candidate)
-                break
-    return [str(choice) for choice in choices or ()]
+    # typer < 0.29 / plain click keep them on the type, later ones on the descriptor.
+    described = getattr(p, "type", None) or getattr(p, "type_descriptor", None)
+    choices = getattr(described, "choices", None) or ()
+    return [str(getattr(choice, "value", choice)) for choice in choices]  # enums too
 
 
 def _default(p) -> str:

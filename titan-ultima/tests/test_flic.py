@@ -79,14 +79,18 @@ def test_a_proper_film_stays_as_it_is(
 
 
 @pytest.mark.parametrize("more", [1, 2, 100])
-def test_any_other_wrong_length_is_damage(more: int) -> None:
+def test_any_other_wrong_length_is_left_to_pillow(more: int) -> None:
     data = bytearray(flic([COLORS, ODD], [flic_change(0, 0, b"\1")]))
     at, length = _pixels_block(bytes(data))
     struct.pack_into("<I", data, at, length + more)
     assert mended(bytes(data)) == data
     film, _time = read_film(bytes(data))
-    with pytest.raises(InvalidDataError, match="picture 0 of the film is damaged"):
-        film.image(0)
+    try:
+        first, _second = _shown(film)
+    except InvalidDataError as error:
+        assert str(error) == "picture 0 of the film is damaged"
+    else:  # newer Pillow reads past a length that is a little too long
+        assert more < 100 and first == [[RED] * 3] * 3
 
 
 # -- pictures, colours and time ----------------------------------------------------------

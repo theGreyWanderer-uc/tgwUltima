@@ -6,6 +6,16 @@ work for the next release.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Maps and other commands work again after a fresh install.** With the newest version of Typer, a
+  package titan is built on, `titan u8 map-render` and many commands for other games stopped with
+  "'TyperOption' object has no attribute 'type'", in the terminal and in Titan Desktop.
+
+---
+
 ## [0.8.2]
 
 This release adds Akalabeth and The Savage Empire, and shows a mod's own content before the original

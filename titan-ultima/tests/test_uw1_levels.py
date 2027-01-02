@@ -300,10 +300,11 @@ def test_map_render_draws_the_floor_the_walls_and_the_stairs(
     counts = {color: n for n, color in picture.getcolors(1 << 20) or []}
     assert counts[_color(install, 11 + FLOOR)] > 4000
     # the stairs hang on the room's far wall, which is darker than their texture
-    shades = [
-        tuple(int(part * shade) for part in _color(install, 5))
+    shades = {
+        tuple(whole(part * shade) for part in _color(install, 5))
         for shade in (0.68, 0.74, 0.86, 0.94)
-    ]
+        for whole in (int, round)  # older Pillow cuts off, newer rounds
+    }
     assert any(counts.get(shade, 0) > 500 for shade in shades), counts
     plain = tmp_path / "plain"
     assert (
@@ -311,7 +312,7 @@ def test_map_render_draws_the_floor_the_walls_and_the_stairs(
     )
     without = Image.open(next(plain.glob("level_001*"))).convert("RGB")
     colors = {color for _, color in without.getcolors(1 << 20) or []}
-    assert not colors & set(shades)
+    assert not colors & shades
 
 
 def test_map_grid_and_map_extract_take_the_games_own_level_numbers(

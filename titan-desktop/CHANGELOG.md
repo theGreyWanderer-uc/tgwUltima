@@ -5,6 +5,13 @@ Notable user-visible changes in **titan-desktop**, grouped by version. Entries m
 
 ---
 
+## [Unreleased]
+
+- Options with a fixed list of choices, such as what to leave out of an Ultima VII map, show the list
+  again. With the newest version of Typer, a package titan is built on, some were plain text boxes.
+
+---
+
 ## [0.1.1]
 
 - **Two more games to open:** Akalabeth and The Savage Empire.
