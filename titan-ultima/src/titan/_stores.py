@@ -56,6 +56,9 @@ class CatalogueEntry:
 
 
 CATALOGUE: dict[str, CatalogueEntry] = {
+    "akalabeth": CatalogueEntry(
+        (r"\bakalabeth\b",), frozenset({("gog", "1207666073")})
+    ),
     "u1": CatalogueEntry(
         (r"\bultima ?(i|1)\b", r"^ultima$", r"first age of darkness"),
         frozenset({("gog", "1207662593")}),

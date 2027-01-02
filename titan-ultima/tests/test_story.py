@@ -944,7 +944,8 @@ COMMANDS = {"saves": ("saveset", "--parts"), "flags": ("flagset", "--flags")}
 
 def test_every_game_with_saves_has_the_commands() -> None:
     assert {g.id for g in _meta.GAMES if _meta.has_placed(g.id, "flags")} == set(GAMES)
-    assert {g.id for g in _meta.GAMES if g.saves} == set(GAMES)
+    assert {g.id for g in _meta.GAMES if g.saves} == {"akalabeth", *GAMES}
+    assert _meta.has_placed("akalabeth", "saves")  # without any flags
     root = typer.main.get_command(app)
     for subject, (start, option) in COMMANDS.items():
         for game in _meta.GAMES:

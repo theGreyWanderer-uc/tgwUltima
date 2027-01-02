@@ -546,7 +546,7 @@ def test_what_the_texts_say_of_themselves(
 
 
 def test_every_game_has_the_commands() -> None:
-    assert {game.id for game in _meta.GAMES if game.texts} == set(GAMES)
+    assert {game.id for game in _meta.GAMES if game.texts} == {"akalabeth", *GAMES}
     root = typer.main.get_command(app)
     for subject, (start, option) in COMMANDS.items():
         for game in _meta.GAMES:

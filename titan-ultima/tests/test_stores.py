@@ -173,6 +173,7 @@ def test_every_game_with_installs_is_in_the_catalogue() -> None:
 @pytest.mark.parametrize(
     "title, games",
     [
+        ("Akalabeth: World of Doom", {"akalabeth"}),
         ("Ultima™ 1", {"u1"}),
         ("Ultima™ I: The First Age of Darkness", {"u1"}),
         ("Ultima", {"u1"}),

@@ -1,4 +1,5 @@
-"""Finding the installs of Ultima I to V for DOS, for each game's ``install`` module.
+"""Finding the installs of Akalabeth and Ultima I to V for DOS, for each game's ``install``
+module.
 
 These games are one folder of files with fixed names, though the case of the names differs from
 copy to copy, so files are looked up without it.
@@ -38,13 +39,17 @@ class EarlyGame:
     """Keys of :attr:`files` that together no other game has."""
     files: Mapping[str, str]
     """Resource name -> file name."""
+    called: str = ""
+    """What is in its folders' names, as a regex, for a game that isn't called Ultima."""
 
     def install_candidates(self, config: dict) -> list[Path]:
         candidates = []
         base = config.get(self.game_id, {}).get("game", {}).get("base")
         if base:
             candidates.append(Path(base).expanduser())
-        named = re.compile(rf"ultima[\s_-]*(?:{self.number})(?![a-z0-9])")
+        named = re.compile(
+            self.called or rf"ultima[\s_-]*(?:{self.number})(?![a-z0-9])"
+        )
         for root in guess_roots(
             "Program Files (x86)/GOG Galaxy/Games", "GOG Games", "Ultima", ""
         ):

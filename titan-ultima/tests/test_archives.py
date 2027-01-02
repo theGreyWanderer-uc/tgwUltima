@@ -460,7 +460,8 @@ LISTED["u7si"] = LISTED["u7bg"]
 
 def test_every_game_with_archives_lists_and_extracts_them() -> None:
     root = typer.main.get_command(app)
-    assert [game.id for game in _meta.GAMES if _meta.has_archives(game.id)] == GAMES
+    listed = [game.id for game in _meta.GAMES if _meta.has_archives(game.id)]
+    assert listed == ["akalabeth", *GAMES]
     for game in _meta.GAMES:
         command = _meta.archive_command(game.id)
         if not game.archives:

@@ -8,10 +8,22 @@ work for the next release.
 
 ## [0.8.2]
 
-This release adds The Savage Empire, and shows a mod's own content before the original game's.
+This release adds Akalabeth and The Savage Empire, and shows a mod's own content before the original
+game's.
 
-### New game
+### New games
 
+- **Akalabeth: World of Doom** (`titan akalabeth`), the game it all began with, in the version for DOS
+  that GOG sells. Run `titan setup` and titan finds your copy. Then you can:
+  - **See the world of your lucky number:** the game makes its world and its dungeon from the number
+    you type for a new character. titan draws both for your saved game or for any number you like
+    (`titan akalabeth map-render --map all --lucky-number 1234`).
+  - **Plan your way down:** where the ladders, chests, traps and hidden doors are on each level, and
+    where the monsters wait.
+  - **Look things up:** how strong each monster is, what the weapons and the magic amulet do, and
+    what is in your saved game.
+  - **Look, listen and read:** the monsters as you meet them, the music, all that Lord British says,
+    and the game's other texts.
 - **The Savage Empire** (`titan se`), the first of the Worlds of Ultima. Run `titan setup` and titan
   finds your copy, from GOG or anywhere else. Then you can:
   - **Explore the Valley of Eodon:** draw the whole valley and its caves, with everything and
@@ -44,7 +56,7 @@ This release adds The Savage Empire, and shows a mod's own content before the or
 - For Ultima VII mods, `people`, `usecode` and the sets of books now have only what the mod changes
   or adds; the rest is in the new set `unchanged`. For Lazarus, `objects` and `skrit` have only its
   own, and the rest is in `dungeon-siege`, with the same numbers as before.
-- `titan._meta.CONTRACT` is now 64.
+- `titan._meta.CONTRACT` is now 65.
 
 ---
 

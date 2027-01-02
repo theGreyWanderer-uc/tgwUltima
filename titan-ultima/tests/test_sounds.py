@@ -656,7 +656,7 @@ def test_a_damaged_sound_is_listed_without_a_length(
 
 def test_games_and_installs_without_sounds(workspace: Path) -> None:
     listed = [g.id for g in _meta.GAMES if _meta.has_sounds(g.id, "music")]
-    assert listed == GAMES
+    assert listed == ["akalabeth", *GAMES]
     listed = [g.id for g in _meta.GAMES if _meta.has_sounds(g.id)]
     assert listed == [game for game in GAMES if game not in WITHOUT_SOUNDS]
     for subject in ("sounds", "music"):

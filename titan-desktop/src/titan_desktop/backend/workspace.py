@@ -655,7 +655,9 @@ class Workspace(QObject):
                 hint = "titan's export folder"
             elif meaning == "save":
                 hint = (
-                    "choose a save" if param.required else "the game's starting state"
+                    "choose a save"
+                    if param.required
+                    else default or "the game's starting state"
                 )
             elif default and not param.is_flag:
                 hint = f"{default} (default)"
@@ -1018,6 +1020,11 @@ class Workspace(QObject):
         if isinstance(screen, PictureScreen):
             screen.go_to(key, number)
             self.selectPage(page)
+
+    @Slot(str, result=bool)
+    def hasPage(self, page: str) -> bool:
+        """Whether the game has the page *page*: some have saves but no people or flags."""
+        return self._pages.indexOf("id", page) >= 0
 
     @Slot(str, str)
     def openSave(self, slot: str, page: str) -> None:

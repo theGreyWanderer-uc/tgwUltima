@@ -22,6 +22,7 @@ from titan._input_kinds import ROOT
 _U8_MAP_INPUTS = frozenset({"fixed", "shapes", "globs", "palette", "typeflag"})
 
 FILLED: dict[str, frozenset[str] | dict[str, frozenset[str]]] = {
+    "akalabeth": frozenset({ROOT}),
     "u1": frozenset({ROOT}),
     "u2": frozenset({ROOT}),
     "u3": frozenset({ROOT}),

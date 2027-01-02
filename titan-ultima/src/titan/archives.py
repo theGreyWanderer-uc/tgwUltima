@@ -2,7 +2,7 @@
 
 An archive is one file holding many entries: Ultima VII's and VIII's Flex files,
 Ultima IX's FLX, Ultima VI's and Martian Dreams' libraries, the Underworlds' ARK,
-Ultima Online's UOP and Dungeon Siege's tanks. Each game keeps its own reader
+Ultima Online's UOP, Dungeon Siege's tanks and Akalabeth's datafile. Each game keeps its own reader
 (:class:`titan.protocols.IndexedArchive` and friends); :func:`open_archive` finds
 the right one and gives its entries a number, a size and, where the archive or
 titan knows one, a name.
@@ -50,6 +50,7 @@ ARCHIVE_FORMATS: dict[str, str] = {
     "ark": "ARK",
     "uop": "UOP",
     "tank": "Tank",
+    "allegro": "Datafile",
 }
 """``{format id: what to call it}``. ``library16`` is a library with 16-bit offsets,
 which only Ultima VI's ``BOOK.DAT`` is; a file doesn't say so itself."""
@@ -209,6 +210,10 @@ def identify(path: str | Path) -> tuple[str, int] | None:
             stream.seek(struct.unpack_from("<I", head, 16)[0])
             count = stream.read(4)
             return ("tank", struct.unpack("<I", count)[0]) if len(count) == 4 else None
+    from titan.akalabeth.datafile import count_objects
+
+    if (objects := count_objects(head)) is not None:
+        return "allegro", objects
     if head[:4] == b"MYP\0" and len(head) >= 28:
         return "uop", struct.unpack_from("<I", head, 24)[0]
 
@@ -442,6 +447,35 @@ def _open_tank(path: Path) -> Archive:
     )
 
 
+_ALLEGRO_FONT = "FONT"
+
+
+def _open_allegro(path: Path) -> Archive:
+    from titan.akalabeth.datafile import Datafile
+
+    objects = Datafile.from_file(path).objects
+
+    def file_name(entry: ArchiveEntry, data: bytes) -> str:
+        extension = "bin"
+        if objects[entry.index].kind != _ALLEGRO_FONT and as_text(data) is not None:
+            extension = "txt"
+        return f"{entry.index:04d}_{entry.name}.{extension}"
+
+    return Archive(
+        path,
+        "allegro",
+        len(objects),
+        (
+            ArchiveEntry(index, len(one.data), one.name)
+            for index, one in enumerate(objects)
+            if one.data
+        ),
+        lambda index: objects[index].data,
+        file_name,
+        source=objects,
+    )
+
+
 _OPENERS: dict[str, Callable[[Path], Archive]] = {
     "flex": _open_flex,
     "flx": _open_flx,
@@ -450,6 +484,7 @@ _OPENERS: dict[str, Callable[[Path], Archive]] = {
     "ark": _open_ark,
     "uop": _open_uop,
     "tank": _open_tank,
+    "allegro": _open_allegro,
 }
 
 
@@ -593,6 +628,10 @@ def content_label(archive: Archive, entry: ArchiveEntry, data: bytes) -> str:
     for magic, label in _MAGIC:
         if data.startswith(magic):
             return label
+    if archive.format == "allegro" and archive._source[entry.index].kind == (
+        _ALLEGRO_FONT
+    ):
+        return "Font"
     if _is_u7_shape(data):
         return "Sprite"
     if archive.format == "flex":

@@ -85,6 +85,10 @@ savegame  = "cloud_saves/SAVEGAME"
 # globs    = "globs/"
 # savegame = "cloud_saves/SAVEGAME"
 #
+# [akalabeth.game]
+# # Detected by `titan setup`; the directory containing AK.EXE and AK.DAT.
+# base = "C:/Program Files (x86)/GOG Galaxy/Games/Akalabeth - World of Doom"
+#
 # [u5laz.game]
 # # Ultima V: Lazarus, detected by `titan setup`: the Dungeon Siege 1 folder.
 # base = "C:/Program Files (x86)/Steam/steamapps/common/Dungeon Siege 1"

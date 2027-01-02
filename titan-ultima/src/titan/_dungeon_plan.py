@@ -1,4 +1,4 @@
-"""Plans of the dungeons of Ultima II to V, as they would look from above.
+"""Plans of the dungeons of Akalabeth and Ultima II to V, as they would look from above.
 
 These games show their dungeons from inside, so they have no tiles for them. Here each kind of
 cell gets a sign of titan's own, and the map that :mod:`titan._tile_maps` draws has a legend.

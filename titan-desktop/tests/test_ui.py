@@ -5362,6 +5362,21 @@ def test_from_a_save_to_the_other_pages(placed_page):
     assert _plain(named("mapForm").property("values")) == {}
 
 
+def test_a_save_only_opens_in_pages_the_game_has(placed_page):
+    ui = placed_page(_story, "saves", "akalabeth")  # without people and flags
+    links = [
+        i.property("text")
+        for i in _items(ui.window.contentItem())
+        if i.objectName() == "openSave"
+    ]
+    ws = ui.ctl.workspace
+    assert links == [] and ws.hasPage("monsters") and not ws.hasPage("flags")
+    # Its world without a save isn't a new game's: titan says whose.
+    ws.selectPage("maps")
+    [hint] = [f["hint"] for f in ws.formFields if f["name"] == "save"]
+    assert "the game's own save" in hint
+
+
 def test_the_saves_page_starts_at_the_save_in_use(placed_page):
     ui = placed_page(_story, "flags")
     ui.named("savePicker").activated.emit(2)

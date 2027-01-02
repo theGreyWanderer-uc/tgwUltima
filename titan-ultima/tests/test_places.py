@@ -489,7 +489,8 @@ def test_houses_are_drawn_from_their_pieces(
 def test_the_games_with_places_have_the_commands() -> None:
     root = typer.main.get_command(app)
     for game in _meta.GAMES:
-        assert _meta.has_placed(game.id, "places") == (game.id in LISTED)
+        listed = game.id in LISTED or game.id == "akalabeth"
+        assert _meta.has_placed(game.id, "places") == listed
         commands = root.commands[game.cli_group].commands
         path = _meta.placed_command(game.id, "places")
         assert (path is None) != ("placeset-export" in commands), game.id

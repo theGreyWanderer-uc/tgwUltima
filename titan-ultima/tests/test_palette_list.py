@@ -212,7 +212,7 @@ def test_every_game_with_a_palette_export_lists_its_palettes() -> None:
             group, name = _meta.palette_command(game.id)  # type: ignore[misc]
             assert group == game.cli_group and name in exports, game.id
     listed = [g.id for g in _meta.GAMES if _meta.has_palettes(g.id)]
-    assert listed == [*EARLY, *GAMES]
+    assert listed == ["akalabeth", *EARLY, *GAMES]
 
 
 @pytest.mark.parametrize("game_id", GAMES)

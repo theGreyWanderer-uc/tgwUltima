@@ -1094,7 +1094,8 @@ def test_ultima_ixs_spells(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def test_every_game_with_types_has_the_commands() -> None:
     root = typer.main.get_command(app)
     for game in _meta.GAMES:
-        assert _meta.has_placed(game.id, "types") == (game.id in GAMES)
+        listed = game.id in GAMES or game.id == "akalabeth"
+        assert _meta.has_placed(game.id, "types") == listed
         commands = root.commands[game.cli_group].commands
         path = _meta.placed_command(game.id, "types")
         assert (path is None) != ("typeset-export" in commands), game.id

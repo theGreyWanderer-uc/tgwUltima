@@ -1,8 +1,9 @@
-"""The palettes of Ultima I to V (what each ``palette_list`` module gives
+"""The palettes of Akalabeth and Ultima I to V (what each ``palette_list`` module gives
 ``titan._meta.list_palettes``).
 
 The games have none of their own: they draw in the 16 colours an EGA starts with or in the four
-of CGA. Ultima I alone changes the 16 for its title picture.
+of CGA, and Akalabeth, which came to DOS much later, in the 256 of a VGA. Ultima I alone changes
+the 16 for its title picture.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 __all__ = ["TITLE", "early_palettes", "list_early_palettes"]
 
 from titan._archive_list import install_of
-from titan._dos_pixels import CGA, CGA_BRIGHT, EGA, RGB
+from titan._dos_pixels import CGA, CGA_BRIGHT, EGA, RGB, VGA
 from titan._meta import Flavor, PaletteInfo
 
 TITLE: tuple[RGB, ...] = (
@@ -25,6 +26,7 @@ _CGA = {
 }
 _EGA = {"ega": ("EGA and Tandy, 16 colours", EGA)}
 _GAMES = {
+    "akalabeth": {"vga": ("VGA, 256 colours", VGA)},
     "u1": {**_EGA, "title": ("Title picture", TITLE), **_CGA},
     "u2": _CGA,
     "u3": _CGA,
@@ -32,6 +34,7 @@ _GAMES = {
     "u5": {**_EGA, **_CGA},
 }
 _NOTES = {
+    "vga": "The colours the card starts with; the game doesn't change them",
     "ega": "The colours the card starts with; the game doesn't change them",
     "title": "What the program makes of the 16 colours for its title picture",
     "cga": "What the game sets",

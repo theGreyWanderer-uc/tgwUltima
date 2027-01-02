@@ -50,7 +50,7 @@ def test_ids_are_unique_and_match_config_sections() -> None:
         if meta.config_section is not None:
             assert meta.id == meta.config_section
         assert _meta.get_game(meta.id) is meta
-    assert _meta.get_game("akalabeth") is None
+    assert _meta.get_game("ultima") is None
 
 
 def test_every_cli_group_exists() -> None:

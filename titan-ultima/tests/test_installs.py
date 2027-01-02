@@ -129,6 +129,12 @@ def _early(game_id: str):
     return lambda root: early_install(game_id, root)
 
 
+def _akalabeth(root: Path) -> Path:
+    from tests.akalabeth_fixtures import akalabeth_install
+
+    return akalabeth_install(root)
+
+
 def _u5laz(root: Path) -> Path:
     from tests.test_u5_lazarus import make_game, make_lazarus
 
@@ -137,6 +143,7 @@ def _u5laz(root: Path) -> Path:
 
 
 BUILDERS = {
+    "akalabeth": _akalabeth,
     **{game_id: _early(game_id) for game_id in ("u1", "u2", "u3", "u4", "u5")},
     "u5laz": _u5laz,
     "u6": _u6,
@@ -416,6 +423,7 @@ def test_files_outside_a_gone_folder_are_still_reported(workspace: Path) -> None
 
 
 STANDARD = {
+    "akalabeth": "GOG Games/Akalabeth - World of Doom",
     "u1": "GOG Games/Ultima 1",
     "u2": "GOG Games/Ultima 2",
     "u3": "GOG Games/Ultima 3",

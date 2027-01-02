@@ -1105,7 +1105,8 @@ def test_things_without_the_files_that_name_them(
 def test_games_that_list_nothing() -> None:
     for subject in VIEWS:
         listed = {g.id for g in _meta.GAMES if _meta.has_placed(g.id, subject)}
-        assert listed == set(GAMES) - ({"uo"} if subject != "objects" else set())
+        alone = {"uo", "akalabeth"} if subject != "objects" else set()
+        assert listed == {"akalabeth", *GAMES} - alone
     assert _meta.placed_command("u3nes") is None
     assert _meta.placed_command("uo", "eggs") is None
     nes = _meta.Flavor("u3nes", "configured", "NES", "install")

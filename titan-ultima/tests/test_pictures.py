@@ -1264,8 +1264,8 @@ def test_a_damaged_or_missing_file(
 
 def test_games_and_installs_without_pictures(workspace: Path) -> None:
     for subject, games in (
-        ("sprites", [*EARLY, *GAMES]),
-        ("tiles", [*EARLY, *(game for game in GAMES if game not in WITHOUT_TILES)]),
+        ("sprites", ["akalabeth", *EARLY, *GAMES]),
+        ("tiles", ["akalabeth", *EARLY, *(g for g in GAMES if g not in WITHOUT_TILES)]),
         ("gumps", [*WITH_WINDOWS, *GAMES]),
         ("scenes", [*EARLY, *WITH_SCENES]),
     ):

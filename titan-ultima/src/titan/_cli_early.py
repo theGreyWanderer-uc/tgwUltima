@@ -1,4 +1,5 @@
-"""``palette-export``, ``map-list`` and ``map-render``: the same commands for Ultima I to V.
+"""``palette-export``, ``map-list`` and ``map-render``: the same commands for Akalabeth and
+Ultima I to V.
 
 A game's group adds them with :func:`add_early_commands`. Its colours are those of the
 graphics card, so nothing is read for them; which maps it has comes from its ``maps`` module
@@ -19,7 +20,7 @@ import typer
 from titan._cli_aliases import TextOrJson, without_options
 from titan._config import DEFAULT_OUTPUT, export_output
 from titan._early_palettes import early_palettes
-from titan._meta import meta
+from titan._meta import meta, resolve_save
 from titan._palettes import write_palette
 from titan._resolution import Resolution, resolution_factor, scaled, size_tag
 from titan._results import record_output
@@ -130,14 +131,17 @@ def _list_command(game_id: str) -> Callable:
     return map_list_cmd
 
 
-def _render_command(game_id: str, graphics: tuple[str, ...], hours: bool) -> Callable:
+def _render_command(
+    game_id: str, graphics: tuple[str, ...], hours: bool, lucky: bool
+) -> Callable:
     @meta(
         subject="maps",
         action="render",
         results=("files",),
-        params={"output": "output-dir"},
+        params={"output": "output-dir", **({"save": "save"} if lucky else {})},
         option_groups={"grid": ("grid_size",)},
         option_alternatives={"no_people": ("hour",)} if hours else {},
+        defaults={"save": "the game's own save, else number 7"} if lucky else {},
         labels={"map_name": "Map"},
     )
     def map_render_cmd(
@@ -171,6 +175,18 @@ def _render_command(game_id: str, graphics: tuple[str, ...], hours: bool) -> Cal
             int,
             typer.Option("--hour", min=0, max=23, help="Where people are at this hour"),
         ] = 12,
+        lucky_number: Annotated[
+            Optional[int],
+            typer.Option(
+                "--lucky-number",
+                help="Whose world to draw: the number typed for a new character "
+                "(default: the saved game's, else 7)",
+            ),
+        ] = None,
+        save: Annotated[
+            Optional[str],
+            typer.Option("--save", help="Draw the world of this save (PLAYER.U0)"),
+        ] = None,
         grid: Annotated[
             bool, typer.Option("--grid", help="Draw lines with the coordinates")
         ] = False,
@@ -186,6 +202,13 @@ def _render_command(game_id: str, graphics: tuple[str, ...], hours: bool) -> Cal
             options["graphics"] = graphics_mode
         if hours:
             options["hour"] = hour
+        if lucky:
+            if save is not None and lucky_number is not None:
+                raise typer.BadParameter(
+                    "a save has a lucky number of its own", param_hint="--lucky-number"
+                )
+            options["lucky"] = lucky_number
+            options["save"] = resolve_save(game_id, save)
         try:
             maps = _maps(game_id, _root(game_id, gamedir), **options)
             if map_name is None:
@@ -216,7 +239,8 @@ def _render_command(game_id: str, graphics: tuple[str, ...], hours: bool) -> Cal
                 name = info.key.replace(":", "_") + tag + size_tag(factor)
                 path = folder / f"{name}.png"
                 scaled(image, factor).save(path)
-                typer.echo(f"{info.title}: {path}")
+                about = f" ({info.notes[0]})" if lucky and info.notes else ""
+                typer.echo(f"{info.title}{about}: {path}")
                 record_output(path)
         except typer.BadParameter:
             raise
@@ -229,6 +253,8 @@ def _render_command(game_id: str, graphics: tuple[str, ...], hours: bool) -> Cal
         unused.add("graphics_mode")
     if not hours:
         unused.add("hour")
+    if not lucky:
+        unused.update(("lucky_number", "save"))
     return without_options(map_render_cmd, unused)
 
 
@@ -238,9 +264,11 @@ def add_early_commands(
     *,
     graphics: tuple[str, ...] = ("ega", "cga"),
     hours: bool = False,
+    lucky: bool = False,
 ) -> None:
     """Add the three commands to *app*. *graphics* are the cards the game has tiles for;
-    *hours* is for a game whose people go about their day."""
+    *hours* is for a game whose people go about their day, and *lucky* for Akalabeth, whose
+    maps are made of a number."""
     app.command("palette-export")(_palette_command(game_id))
     app.command("map-list")(_list_command(game_id))
-    app.command("map-render")(_render_command(game_id, graphics, hours))
+    app.command("map-render")(_render_command(game_id, graphics, hours, lucky))

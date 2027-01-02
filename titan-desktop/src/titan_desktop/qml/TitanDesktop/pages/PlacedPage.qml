@@ -160,7 +160,8 @@ SplitView {
                     }
                     // The other pages, for the save that is shown.
                     Repeater {
-                        model: page.ofSaves ? [["npcs", "NPCs", "everyone"], ["flags", "Flags", "the flags"]] : []
+                        model: page.ofSaves ? [["npcs", "NPCs", "everyone"], ["flags", "Flags", "the flags"]]
+                                              .filter(other => page.ws.hasPage(other[0])) : []
                         Button {
                             required property var modelData
                             objectName: "openSave"

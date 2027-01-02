@@ -123,7 +123,7 @@ if TYPE_CHECKING:
     from titan.placed import FlagWriter, PlacedSet
     from titan.texts import TextSet
 
-CONTRACT = 64
+CONTRACT = 65
 """Version of the front-end contract: this module, ``titan._config``, ``titan._results``,
 ``titan.errors`` exit codes, ``titan._version``'s update check and the ``@meta`` tags.
 
@@ -208,6 +208,8 @@ class GameMeta:
     story: Optional[str] = None
     """Module with ``list_story(flavor, config, save)``, like :attr:`placed`, when titan
     says what is in the game's saves and lists its story flags (:func:`list_placed`)."""
+    story_subjects: tuple[str, ...] = ("saves", "flags")
+    """What :attr:`story` lists, for a game whose saves keep no flags."""
     writes_flags: bool = False
     """Whether titan can write a copy of a save with other story flags set: then the flags of a
     save have a :attr:`PlacedSetInfo.writer`."""
@@ -232,6 +234,21 @@ class GameMeta:
 
 
 GAMES: tuple[GameMeta, ...] = (
+    GameMeta(
+        "akalabeth", "akalabeth", "akalabeth", "dos", "akalabeth",
+        install="titan.akalabeth.install", saves="titan.akalabeth.saves",
+        maps="titan.akalabeth.map_list", palettes="titan.akalabeth.palette_list",
+        archives="titan.akalabeth.archive_list", pictures="titan.akalabeth.picture_list",
+        picture_subjects=("sprites", "tiles"),
+        fonts="titan.akalabeth.font_list", types="titan.akalabeth.type_list",
+        places="titan.akalabeth.place_list",
+        sounds="titan.akalabeth.sound_list", sound_subjects=("music",),
+        placed="titan.akalabeth.placed_list", placed_subjects=("objects",),
+        people="titan.akalabeth.people_list", people_subjects=("monsters",),
+        story="titan.akalabeth.story_list", story_subjects=("saves",),
+        texts="titan.akalabeth.text_list",
+        text_subjects=("books", "text", "conversations"),
+    ),
     GameMeta(
         "u1", "u1", "u1", "dos", "u1",
         install="titan.u1.install", maps="titan.u1.map_list",
@@ -1846,8 +1863,9 @@ def _placed_module(game: Optional[GameMeta], subject: str) -> Optional[str]:
         return game.placed
     if subject in game.people_subjects:
         return game.people
-    own = {"saves": game.story, "flags": game.story}
-    return {**own, "types": game.types, "places": game.places}.get(subject)
+    if subject in game.story_subjects:
+        return game.story
+    return {"types": game.types, "places": game.places}.get(subject)
 
 
 def has_placed(game_id: str, subject: str = "objects") -> bool:

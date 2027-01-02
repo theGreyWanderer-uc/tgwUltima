@@ -470,6 +470,7 @@ def test_map_commands_take_every_map_argument() -> None:
 
     root = typer.main.get_command(app)
     argument_names = {
+        "akalabeth": {"map_name"},
         **{game_id: {"map_name"} for game_id in ("u1", "u2", "u3", "u4", "u5")},
         "u7bg": {"map_num", "mod"},
         "u8": {"map_num"},

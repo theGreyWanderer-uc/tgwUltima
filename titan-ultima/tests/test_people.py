@@ -900,6 +900,7 @@ def test_every_game_with_people_has_the_commands() -> None:
         game.id: tuple(s for s in SUBJECTS if _meta.has_placed(game.id, s))
         for game in _meta.GAMES
     }
+    assert found.pop("akalabeth") == ("monsters",)
     assert {game: subjects for game, subjects in found.items() if subjects} == LISTED
     root = typer.main.get_command(app)
     for subject, (start, option) in COMMANDS.items():

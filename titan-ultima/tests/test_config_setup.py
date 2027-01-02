@@ -376,6 +376,29 @@ def test_setup_rejects_incomplete_savage_data(setup_workspace, monkeypatch, miss
     assert "se" not in tomllib.loads((Path.cwd() / "titan.toml").read_text())
 
 
+def test_setup_finds_or_asks_for_akalabeth(setup_workspace, monkeypatch, capsys):
+    from tests.akalabeth_fixtures import akalabeth_install
+
+    root = akalabeth_install(setup_workspace / "elsewhere/game")
+    _answer_setup(monkeypatch, {"Akalabeth base": f'"{root}"'})
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    path = Path.cwd() / "titan.toml"
+    saved = tomllib.loads(path.read_text())
+    assert saved["akalabeth"] == {"game": {"base": root.as_posix()}}
+    capsys.readouterr()
+    assert cli.cmd_config(SimpleNamespace(config=str(path), edit=False)) == 0
+    report = capsys.readouterr().out
+    assert "[akalabeth.game]" in report and "[NOT FOUND]" not in report
+    path.unlink()
+    there = setup_workspace / "home/GOG Games/Akalabeth - World of Doom"
+    there.parent.mkdir(parents=True, exist_ok=True)
+    root.rename(there)
+    _answer_setup(monkeypatch)
+    assert cli.cmd_setup(SimpleNamespace(config=None)) == 0
+    saved = tomllib.loads(path.read_text())
+    assert saved["akalabeth"]["game"]["base"] == there.as_posix()
+
+
 def test_martian_only_config_inspects_relative_and_missing_paths(
     setup_workspace, capsys
 ):
@@ -1163,8 +1186,20 @@ def test_library_modules_read_no_config():
         for path in package.iterdir()
         if (path / "__init__.py").is_file() and path.name != "third_party"
     )
-    games = {"md", "se", "u5laz", "u6", "u7", "u8", "u9", "uo", "uw1", "uw2", "fonts"}
-    assert games <= {folder.name for folder in folders}
+    games = {
+        "akalabeth",
+        "md",
+        "se",
+        "u5laz",
+        "u6",
+        "u7",
+        "u8",
+        "u9",
+        "uo",
+        "uw1",
+        "uw2",
+    }
+    assert games | {"fonts"} <= {folder.name for folder in folders}
     offenders = []
     for folder in folders:
         for path in sorted(folder.rglob("*.py")):
